@@ -109,6 +109,109 @@ public sealed class LinkRepository
             .ToList();
     }
 
+    // ---------------------------------------------------------------------
+    // Manual URL cleanup
+    // ---------------------------------------------------------------------
+
+    public async Task<LinkCleanupPreview> PreviewLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<LinkEntity>()
+            .OrderBy(l => l.ImportedAtUtc)
+            .OrderBy(l => l.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        return new LinkCleanupPreview(ComputeLinkCleanup(entities, rules));
+    }
+
+    public async Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+    {
+        if (rules == LinkCleanupRules.None)
+            return new LinkCleanupApplyResult(0, 0);
+
+        return await RunWriteAsync(() =>
+        {
+            var result = new LinkCleanupApplyResult(0, 0);
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<LinkEntity>()
+                    .OrderBy(l => l.ImportedAtUtc)
+                    .OrderBy(l => l.Id)
+                    .ToList();
+                var changes = ComputeLinkCleanup(entities, rules);
+                var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+                var updated = 0;
+                var skipped = 0;
+                foreach (var change in changes)
+                {
+                    if (change.Conflict)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (!UrlNormalizer.TryNormalize(change.NewUrl, out var normalized, out var uri) || uri is null)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var entity = byId[change.LinkId];
+                    entity.Url = change.NewUrl;
+                    entity.NormalizedUrl = normalized;
+                    entity.ActiveUrlKey = normalized;
+                    entity.Domain = UrlNormalizer.GetDomain(change.NewUrl);
+                    if (GitHubUrl.TryParseRepo(change.NewUrl, out var owner, out var repo))
+                    {
+                        entity.IsGitHub = true;
+                        entity.GitHubOwner = owner;
+                        entity.GitHubRepo = repo;
+                    }
+
+                    _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
+                    updated++;
+                }
+
+                result = new LinkCleanupApplyResult(updated, skipped);
+            });
+            return result;
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static List<LinkCleanupChange> ComputeLinkCleanup(IReadOnlyList<LinkEntity> entities, LinkCleanupRules rules)
+    {
+        var changes = new List<LinkCleanupChange>();
+        if (rules == LinkCleanupRules.None)
+            return changes;
+
+        var occupied = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            var normalized = string.IsNullOrWhiteSpace(entity.NormalizedUrl)
+                ? (UrlNormalizer.TryNormalize(entity.Url, out var parsed, out _) ? parsed : entity.Url)
+                : entity.NormalizedUrl;
+            occupied[normalized] = entity.Id;
+        }
+
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!LinkCleaner.TryCleanUrl(entity.Url, rules, out var newUrl))
+                continue;
+            if (string.Equals(newUrl, entity.Url, StringComparison.Ordinal))
+                continue;
+
+            var normalized = UrlNormalizer.TryNormalize(newUrl, out var parsedNew, out _) ? parsedNew : newUrl;
+            var conflict = (occupied.TryGetValue(normalized, out var existingId) &&
+                            !string.Equals(existingId, entity.Id, StringComparison.Ordinal)) ||
+                           claimed.Contains(normalized);
+            if (!conflict)
+                claimed.Add(normalized);
+            changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict));
+        }
+
+        return changes;
+    }
+
     /// <summary>Lists soft-deleted links in the trash (newest deletion first), including their preserved tags.</summary>
     public async Task<IReadOnlyList<LinkRecord>> GetDeletedLinksAsync(CancellationToken ct = default)
     {

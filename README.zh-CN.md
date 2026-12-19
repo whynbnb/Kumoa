@@ -17,6 +17,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 - 可选 AI 分析：基于 Microsoft Agent Framework（`AIAgent`），支持多个 OpenAI 兼容端点、按模型配置温度 / 上下文预算 / 并发数，并提供分析历史与离线网页快照。
 - GitHub 仓库信息增强（Star、Fork、语言、许可证、Topics、最新 Release / Tag / 提交、README）；遇到 DMCA（HTTP 451）自动跳过 LLM、添加 `DMCA` 标签并保留全部已有标签。
 - 失效链接检测、离线阅读、完整备份与恢复、HTML / CSV / Markdown 导出、每日与手动快照、批量清理。
+- 链接清理（仅手动执行）：快速清理，或打开深度清理面板选择风格 / 规则并预览后应用，支持移除追踪参数、GitHub 仓库子页面归并到主目录等。
 - 支持 HTTP / HTTPS / SOCKS5 代理及本地 / 局域网绕过；API Key、GitHub Token 与代理凭据使用 AES-256-GCM 加密保存。
 - 简洁的中文 / English 界面，支持跟随系统 / 浅色 / 深色主题。
 

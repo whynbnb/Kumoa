@@ -1,0 +1,143 @@
+using Kumoa.Core.Models;
+using Kumoa.Core.Storage;
+using Kumoa.Core.Utilities;
+
+namespace Kumoa.Core.Tests;
+
+public class LinkCleanupTests
+{
+    [Theory]
+    [InlineData("https://www.bilibili.com/?spm_id_from=333.881.0.0", "https://www.bilibili.com")]
+    [InlineData("https://example.com/article?utm_source=newsletter&utm_medium=email&id=42", "https://example.com/article?id=42")]
+    [InlineData("https://example.com/page?utm_campaign=x&fbclid=abc#top", "https://example.com/page#top")]
+    [InlineData("https://example.com/page?a=1&spm_id_from=333.1007&b=2", "https://example.com/page?a=1&b=2")]
+    public void QuickCleanup_RemovesTrackingParameters(string input, string expected)
+    {
+        Assert.True(LinkCleaner.TryCleanUrl(input, LinkCleanupPresets.Quick, out var cleaned));
+        Assert.Equal(expected, cleaned);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor", "https://github.com/wtdcode/CelesteExtractor")]
+    [InlineData("https://github.com/wtdcode/CelesteExtractor/blob/main/README.md", "https://github.com/wtdcode/CelesteExtractor")]
+    [InlineData("http://www.github.com/wtdcode/CelesteExtractor/issues/12?utm_source=x", "https://github.com/wtdcode/CelesteExtractor")]
+    [InlineData("https://github.com/wtdcode/CelesteExtractor.git", "https://github.com/wtdcode/CelesteExtractor")]
+    [InlineData("https://github.com/wtdcode/CelesteExtractor/", "https://github.com/wtdcode/CelesteExtractor")]
+    public void GitHubRepositorySubpages_AreCollapsedToRepositoryRoot(string input, string expected)
+    {
+        Assert.True(LinkCleaner.TryCleanUrl(input, LinkCleanupPresets.Quick, out var cleaned));
+        Assert.Equal(expected, cleaned);
+    }
+
+    [Fact]
+    public void GitHubCleanup_LeavesNonRepositoryPagesUntouched()
+    {
+        const string url = "https://github.com/explore?utm_source=x";
+        Assert.True(LinkCleaner.TryCleanUrl(url, LinkCleanupPresets.Quick, out var cleaned));
+        Assert.Equal("https://github.com/explore", cleaned);
+    }
+
+    [Fact]
+    public void DeepRules_CanRemoveFragmentsAndNormalizeSchemeHost()
+    {
+        const string url = "http://www.Example.com/docs/?utm_source=x&ref=home&lang=en#intro";
+
+        Assert.True(LinkCleaner.TryCleanUrl(url, LinkCleanupPresets.Standard, out var standard));
+        Assert.Equal("http://www.example.com/docs/?ref=home&lang=en", standard);
+
+        Assert.True(LinkCleaner.TryCleanUrl(url, LinkCleanupPresets.Aggressive, out var aggressive));
+        Assert.Equal("https://example.com/docs/?lang=en", aggressive);
+
+        Assert.True(LinkCleaner.TryCleanUrl(
+            "https://example.com/docs?ref=abc&id=1",
+            LinkCleanupRules.RemoveAggressiveTrackingParameters,
+            out var aggressiveOnly));
+        Assert.Equal("https://example.com/docs?id=1", aggressiveOnly);
+
+        Assert.True(LinkCleaner.TryCleanUrl(url, LinkCleanupRules.None, out var unchanged));
+        Assert.Equal(url, unchanged);
+    }
+
+    [Fact]
+    public async Task RepositoryCleanup_IsManualAndUpdatesUrlMetadata()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var bilibili = LinkFactory.CreateManual(
+            "https://www.bilibili.com/?spm_id_from=333.881.0.0", "Bilibili", "", "", []);
+        var github = LinkFactory.CreateManual(
+            "https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor", "Celeste", "", "", []);
+        await repo.AddLinkAsync(bilibili, []);
+        await repo.AddLinkAsync(github, []);
+
+        // Adding a link never rewrites its URL automatically.
+        var before = await repo.GetLinksAsync();
+        Assert.Contains(before, l => l.Url.Contains("spm_id_from", StringComparison.Ordinal));
+        Assert.Contains(before, l => l.Url.Contains("/tree/master/", StringComparison.Ordinal));
+
+        var preview = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        Assert.Equal(2, preview.TotalCount);
+        Assert.Equal(2, preview.UpdateCount);
+        Assert.Equal(0, preview.ConflictCount);
+
+        var result = await repo.ApplyLinkCleanupAsync(LinkCleanupPresets.Quick);
+        Assert.Equal(2, result.Updated);
+        Assert.Equal(0, result.SkippedConflicts);
+
+        var after = await repo.GetLinksAsync();
+        var cleanedBilibili = Assert.Single(after, l => l.Id == bilibili.Id);
+        Assert.Equal("https://www.bilibili.com", cleanedBilibili.Url);
+        Assert.Equal("https://www.bilibili.com", cleanedBilibili.NormalizedUrl);
+        Assert.Equal("bilibili.com", cleanedBilibili.Domain);
+
+        var cleanedGithub = Assert.Single(after, l => l.Id == github.Id);
+        Assert.Equal("https://github.com/wtdcode/CelesteExtractor", cleanedGithub.Url);
+        Assert.Equal("https://github.com/wtdcode/CelesteExtractor", cleanedGithub.NormalizedUrl);
+        Assert.True(cleanedGithub.IsGitHub);
+        Assert.Equal("wtdcode", cleanedGithub.GitHubOwner);
+        Assert.Equal("CelesteExtractor", cleanedGithub.GitHubRepo);
+
+        // Running it again finds nothing to change.
+        var second = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        Assert.False(second.HasChanges);
+    }
+
+    [Fact]
+    public async Task RepositoryCleanup_SkipsLinksWhoseCleanedUrlConflictsWithAnotherLink()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var tracked = LinkFactory.CreateManual("https://example.com/page?utm_source=feed", "Tracked", "", "", []);
+        var existing = LinkFactory.CreateManual("https://example.com/page", "Existing", "", "", []);
+        var other = LinkFactory.CreateManual("https://example.org/x?utm_medium=mail", "Other", "", "", []);
+        await repo.AddLinkAsync(tracked, []);
+        await repo.AddLinkAsync(existing, []);
+        await repo.AddLinkAsync(other, []);
+
+        var preview = await repo.PreviewLinkCleanupAsync(LinkCleanupRules.RemoveTrackingParameters);
+        Assert.Equal(2, preview.TotalCount);
+        Assert.Equal(1, preview.UpdateCount);
+        Assert.Equal(1, preview.ConflictCount);
+        Assert.True(preview.Changes.Single(c => c.LinkId == tracked.Id).Conflict);
+
+        var result = await repo.ApplyLinkCleanupAsync(LinkCleanupRules.RemoveTrackingParameters);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal(1, result.SkippedConflicts);
+
+        var links = await repo.GetLinksAsync();
+        Assert.Equal("https://example.com/page?utm_source=feed", Assert.Single(links, l => l.Id == tracked.Id).Url);
+        Assert.Equal("https://example.org/x", Assert.Single(links, l => l.Id == other.Id).Url);
+        Assert.Equal("https://example.com/page", Assert.Single(links, l => l.Id == existing.Id).Url);
+    }
+
+    [Fact]
+    public async Task NonHttpUrls_AreRejectedByCleaner()
+    {
+        Assert.False(LinkCleaner.TryCleanUrl("ftp://example.com/file", LinkCleanupPresets.Quick, out _));
+        Assert.False(LinkCleaner.TryCleanUrl("not a url", LinkCleanupPresets.Quick, out _));
+    }
+}

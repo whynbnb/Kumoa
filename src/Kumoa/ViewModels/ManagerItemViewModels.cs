@@ -67,6 +67,7 @@ public sealed partial class SnapshotItemViewModel : ObservableObject
         "auto-import" => loc.Get("SnapshotKindAutoImport"),
         "auto-delete" => loc.Get("SnapshotKindAutoDelete"),
         "auto-restore" => loc.Get("SnapshotKindAutoRestore"),
+        "auto-cleanup" => loc.Get("SnapshotKindAutoCleanup"),
         _ => loc.Get("SnapshotKindAuto"),
     };
 

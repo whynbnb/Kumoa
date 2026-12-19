@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kumoa.Core.Models;
+using Kumoa.Core.Utilities;
 using Kumoa.Services;
 
 namespace Kumoa.ViewModels;
@@ -33,6 +34,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public Func<string, Task<string?>>? PickHtmlExportPath { get; set; }
     public Func<Task<string?>>? PickBackupImportPath { get; set; }
     public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
+    /// <summary>Opens the deep link-cleanup panel and returns true when any link was updated.</summary>
+    public Func<Task<bool>>? OpenDeepCleanHandler { get; set; }
 
     /// <summary>Raised after a restore or deletion actually changes library contents.</summary>
     public event EventHandler? LibraryChanged;
@@ -101,6 +104,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StatusIsError { get; set; }
 
+    [ObservableProperty]
+    public partial string QuickCleanupSummary { get; set; } = string.Empty;
+
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasSnapshots => Snapshots.Count > 0;
     public bool HasNoSnapshots => Snapshots.Count == 0;
@@ -123,6 +129,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool IsOverviewTab => _selectedTab == "overview";
     public bool IsBackupTab => _selectedTab == "backup";
     public bool IsCleanupTab => _selectedTab == "cleanup";
+    public bool IsLinkCleanupTab => _selectedTab == "linkcleanup";
     public bool IsTrashTab => _selectedTab == "trash";
     public bool IsImportsTab => _selectedTab == "imports";
 
@@ -130,6 +137,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     {
         "overview" => "ManagerTitleOverview",
         "cleanup" => "ManagerTitleCleanup",
+        "linkcleanup" => "ManagerTitleLinkCleanup",
         "trash" => "ManagerTitleTrash",
         "imports" => "ManagerTitleImports",
         _ => "ManagerTitleBackup",
@@ -139,6 +147,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     {
         "overview" => "ManagerSubtitleOverview",
         "cleanup" => "ManagerSubtitleCleanup",
+        "linkcleanup" => "ManagerSubtitleLinkCleanup",
         "trash" => "ManagerSubtitleTrash",
         "imports" => "ManagerSubtitleImports",
         _ => "ManagerSubtitleBackup",
@@ -148,6 +157,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     {
         "overview" => "ManagerTipOverview",
         "cleanup" => "ManagerTipCleanup",
+        "linkcleanup" => "ManagerTipLinkCleanup",
         "trash" => "ManagerTipTrash",
         "imports" => "ManagerTipImports",
         _ => "ManagerTipBackup",
@@ -172,6 +182,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             await LoadStatsAsync();
             await LoadSnapshotsAsync();
             await LoadCleanupGroupsAsync();
+            await LoadLinkCleanupSummaryAsync();
             await LoadTrashAsync();
             await LoadImportsAsync();
         });
@@ -180,12 +191,13 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task SelectTabAsync(string tab)
     {
-        if (tab is not ("overview" or "backup" or "cleanup" or "trash" or "imports") || _selectedTab == tab)
+        if (tab is not ("overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports") || _selectedTab == tab)
             return;
         _selectedTab = tab;
         OnPropertyChanged(nameof(IsOverviewTab));
         OnPropertyChanged(nameof(IsBackupTab));
         OnPropertyChanged(nameof(IsCleanupTab));
+        OnPropertyChanged(nameof(IsLinkCleanupTab));
         OnPropertyChanged(nameof(IsTrashTab));
         OnPropertyChanged(nameof(IsImportsTab));
         OnPropertyChanged(nameof(PageTitle));
@@ -201,6 +213,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 break;
             case "cleanup":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadCleanupGroupsAsync);
+                break;
+            case "linkcleanup":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadLinkCleanupSummaryAsync);
                 break;
             case "trash":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadTrashAsync);
@@ -615,6 +630,83 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             }
         }
         return ids;
+    }
+
+    // ---------------------------------------------------------------------
+    // Link cleanup (manual URL cleanup)
+    // ---------------------------------------------------------------------
+
+    private async Task LoadLinkCleanupSummaryAsync()
+    {
+        var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        if (preview.TotalCount == 0)
+            QuickCleanupSummary = _loc.Get("LinkCleanupNone");
+        else if (preview.ConflictCount > 0)
+            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryWithConflictsFormat", preview.UpdateCount, preview.ConflictCount);
+        else
+            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryFormat", preview.UpdateCount);
+    }
+
+    [RelayCommand]
+    private async Task QuickCleanLinksAsync()
+    {
+        if (IsBusy)
+            return;
+        await RunBusyAsync(_loc.Get("LinkCleanupRunning"), async () =>
+        {
+            var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+            if (preview.UpdateCount == 0)
+            {
+                await LoadLinkCleanupSummaryAsync();
+                SetStatus(preview.TotalCount > 0
+                    ? _loc.Format("LinkCleanupAllConflictsFormat", preview.ConflictCount)
+                    : _loc.Get("LinkCleanupNoCandidates"));
+                return;
+            }
+
+            if (ConfirmAsync is not null &&
+                !await ConfirmAsync(
+                    _loc.Get("LinkCleanupQuickConfirmTitle"),
+                    _loc.Format("LinkCleanupQuickConfirmMessageFormat", preview.UpdateCount, preview.ConflictCount)))
+            {
+                return;
+            }
+
+            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
+            var result = await _services.Repository.ApplyLinkCleanupAsync(LinkCleanupPresets.Quick);
+            await LoadLinkCleanupSummaryAsync();
+            await LoadStatsAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            await LoadTrashAsync();
+            SetStatus(_loc.Format("LinkCleanupAppliedFormat", result.Updated, result.SkippedConflicts));
+            if (result.Updated > 0)
+                LibraryChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    [RelayCommand]
+    private async Task OpenDeepCleanAsync()
+    {
+        if (IsBusy || OpenDeepCleanHandler is null)
+            return;
+
+        var changed = await OpenDeepCleanHandler();
+        await RunBusyAsync(_loc.Get("ManagerLoading"), async () =>
+        {
+            await LoadLinkCleanupSummaryAsync();
+            if (!changed)
+                return;
+            await LoadStatsAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            await LoadTrashAsync();
+        });
+        if (changed)
+        {
+            SetStatus(_loc.Get("LinkCleanupDeepApplied"));
+            LibraryChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     // ---------------------------------------------------------------------

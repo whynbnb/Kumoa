@@ -47,6 +47,13 @@
               <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavCleanup}" FontSize="13" VerticalAlignment="Center" />
             </Grid>
           </RadioButton>
+          <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="linkcleanup"
+                       IsChecked="{Binding IsLinkCleanupTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconLinkVariant}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavLinkCleanup}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
           <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="trash"
                        IsChecked="{Binding IsTrashTab, Mode=OneWay}">
             <Grid ColumnDefinitions="24,*">
@@ -63,8 +70,12 @@
           </RadioButton>
         </StackPanel>
 
-        <TextBlock Grid.Row="2" Classes="caption" Margin="10,0,0,0" TextWrapping="Wrap"
-                   Text="{DynamicResource ManagerTipCleanup}" IsVisible="{Binding IsCleanupTab}" />
+        <StackPanel Grid.Row="2">
+          <TextBlock Classes="caption" Margin="10,0,0,0" TextWrapping="Wrap"
+                     Text="{DynamicResource ManagerTipCleanup}" IsVisible="{Binding IsCleanupTab}" />
+          <TextBlock Classes="caption" Margin="10,0,0,0" TextWrapping="Wrap"
+                     Text="{DynamicResource ManagerTipLinkCleanup}" IsVisible="{Binding IsLinkCleanupTab}" />
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -562,6 +573,43 @@
                 </ItemsControl>
                 <TextBlock Classes="muted" Text="{DynamicResource CleanupNoGroups}" TextWrapping="Wrap"
                            IsVisible="{Binding HasNoCleanupGroups}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== Link cleanup ============================== -->
+          <StackPanel IsVisible="{Binding IsLinkCleanupTab}" Spacing="14">
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupSection}" />
+                  <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipLinkCleanup}" />
+                </StackPanel>
+                <TextBlock Classes="body" Text="{DynamicResource LinkCleanupHint}" TextWrapping="Wrap" />
+                <Border Classes="softCard">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding QuickCleanupSummary}" FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{DynamicResource LinkCleanupQuickRulesSummary}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button Classes="primary" Command="{Binding QuickCleanLinksCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                      <TextBlock Text="{DynamicResource LinkCleanupQuickButton}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Command="{Binding OpenDeepCleanCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14" />
+                      <TextBlock Text="{DynamicResource LinkCleanupDeepButton}" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <Border Classes="resultBanner">
+                  <TextBlock Text="{DynamicResource LinkCleanupManualNotice}" TextWrapping="Wrap" />
+                </Border>
               </StackPanel>
             </Border>
           </StackPanel>

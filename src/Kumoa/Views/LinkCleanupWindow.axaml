@@ -1,0 +1,166 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        x:Class="Kumoa.Views.LinkCleanupWindow"
+        x:DataType="vm:LinkCleanupViewModel"
+        Title="{DynamicResource LinkCleanupWindowTitle}"
+        Icon="/Assets/icon.ico"
+        Width="820" Height="720"
+        MinWidth="680" MinHeight="560"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="26,22,26,20">
+    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,12">
+      <TextBlock Classes="h1" FontSize="21" Text="{DynamicResource LinkCleanupWindowHeading}" />
+      <TextBlock Classes="muted" Text="{DynamicResource LinkCleanupWindowSubtitle}" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+      <Border Classes="resultBanner" Classes.error="{Binding StatusIsError}" IsVisible="{Binding HasStatus}">
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+      </Border>
+      <Border Classes="resultBanner" IsVisible="{Binding IsBusy}">
+        <TextBlock Text="{Binding BusyText}" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="14" Margin="0,0,6,0">
+
+        <Border Classes="sectionCard">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupStyleLabel}" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupStyleDesc}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Command="{Binding ApplyPresetCommand}" CommandParameter="light"
+                      ToolTip.Tip="{DynamicResource LinkCleanupStyleLightDesc}">
+                <TextBlock Text="{DynamicResource LinkCleanupStyleLight}" />
+              </Button>
+              <Button Command="{Binding ApplyPresetCommand}" CommandParameter="standard"
+                      ToolTip.Tip="{DynamicResource LinkCleanupStyleStandardDesc}">
+                <TextBlock Text="{DynamicResource LinkCleanupStyleStandard}" />
+              </Button>
+              <Button Command="{Binding ApplyPresetCommand}" CommandParameter="aggressive"
+                      ToolTip.Tip="{DynamicResource LinkCleanupStyleAggressiveDesc}">
+                <TextBlock Text="{DynamicResource LinkCleanupStyleAggressive}" />
+              </Button>
+            </StackPanel>
+
+            <Border Classes="divider" />
+
+            <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupRulesLabel}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding RemoveTrackingParameters, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleTracking}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleTrackingDesc}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding RemoveAggressiveTrackingParameters, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleAggressive}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleAggressiveDesc}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding NormalizeGitHubRepositoryUrl, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleGitHub}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleGitHubDesc}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding RemoveFragment, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleFragment}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleFragmentDesc}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding UpgradeToHttps, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleHttps}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleHttpsDesc}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <CheckBox IsChecked="{Binding StripWwwPrefix, Mode=TwoWay}" VerticalAlignment="Center" />
+              <TextBlock Text="{DynamicResource LinkCleanupRuleWww}" FontSize="12.5"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupRuleWwwDesc}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="sectionCard">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupPreviewLabel}" />
+                <TextBlock Classes="caption" Text="{Binding PreviewSummaryText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="ghost small" Command="{Binding ReloadPreviewCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" />
+                  <TextBlock Text="{DynamicResource LinkCleanupReloadButton}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <TextBlock Classes="caption" Text="{Binding PreviewCappedText}" IsVisible="{Binding IsPreviewCapped}" TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding Changes}" IsVisible="{Binding HasChanges}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LinkCleanupChangeViewModel">
+                  <Border Classes="softCard" Margin="0,0,0,8" Padding="11,8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Title}" />
+                        <TextBlock Text="{Binding OldUrl}" Classes="caption" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding OldUrl}" />
+                        <TextBlock Text="{Binding NewUrl}" FontSize="12"
+                                   Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding NewUrl}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="badge accent" IsVisible="{Binding CanApply}"
+                              VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock Text="{Binding StatusText}" />
+                      </Border>
+                      <Border Grid.Column="1" Classes="statusPill failed" IsVisible="{Binding Conflict}"
+                              VerticalAlignment="Center" Margin="10,0,0,0"
+                              ToolTip.Tip="{DynamicResource LinkCleanupConflictTooltip}">
+                        <TextBlock Text="{Binding StatusText}" />
+                      </Border>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Classes="muted" Text="{DynamicResource LinkCleanupNoChanges}" TextWrapping="Wrap"
+                       IsVisible="{Binding HasNoChanges}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,14,0,0">
+      <Button Grid.Column="1" Click="OnCloseClick" IsCancel="True" MinWidth="86" Content="{DynamicResource Cancel}" />
+      <Button Grid.Column="2" Classes="primary" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}"
+              MinWidth="120" Margin="8,0,0,0" Content="{Binding ApplyButtonText}" />
+    </Grid>
+  </Grid>
+</Window>

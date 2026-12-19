@@ -34,6 +34,12 @@ public partial class LibraryManagerWindow : Window
             var dialog = new ConfirmWindow(title, message, loc.Get("ManagerConfirm"), loc.Get("Cancel"));
             return await dialog.ShowDialog<bool>(this);
         };
+        _viewModel.OpenDeepCleanHandler = async () =>
+        {
+            var dialog = new LinkCleanupWindow(services);
+            await dialog.ShowDialog(this);
+            return dialog.AppliedAny;
+        };
 
         Opened += async (_, _) => await _viewModel.InitializeAsync();
     }

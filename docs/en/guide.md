@@ -35,6 +35,19 @@
 - **DMCA handling**: when GitHub returns `451` with a DMCA takedown reason, the link is marked with a **DMCA** tag and badge, AI analysis is skipped (no LLM call, no AI status shown) while all existing tags are kept. After archiving, the DMCA badge and tag remain visible. Once the repository is restored, a successful "Sync repository info" clears the DMCA flag and returns the link to the pending analysis queue.
 - The right-hand details panel shows the AI summary, category, tags, description, **AI analysis status** (status badge, unanalyzed / analyzing / analyzed / failure details with progress animation; DMCA links show an informational card instead), link health, a GitHub repository card (stars, forks, language, license, **latest release / tag and publish time**, **default branch latest commit time and short SHA**, topics, sync time), provenance, plus **analysis history** and **page snapshot history**. Titles are clamped to two lines with the full title in a tooltip and long URLs are ellipsized; primary actions (open / analyze) are equal-width side by side. Page snapshots can be opened with **Read content** in the offline reader window, and **Capture page snapshot** saves the current page manually (no LLM call required).
 
+### Link cleanup (manual)
+
+Under "Data manager → Link cleanup" you can manually clean stored link URLs on demand; it **never runs automatically**. A snapshot is saved first, and cleaned links keep their tags, AI summaries, folder locations and GitHub metadata. If a cleaned URL conflicts with an existing link, that link is skipped and counted in the result.
+
+- **Quick cleanup**: one click removes common tracking parameters (`utm_*`, `spm_id_from`, `fbclid`, etc.) and collapses GitHub repository subpages to the repository root. For example `https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor` → `https://github.com/wtdcode/CelesteExtractor` and `https://www.bilibili.com/?spm_id_from=333.881.0.0` → `https://www.bilibili.com`.
+- **Deep cleanup**: opens a separate panel where you can pick a **Light / Standard / Aggressive** style or toggle individual rules, with a live preview of every change before applying:
+  - Remove tracking parameters (`utm_*`, `spm_id_from`, `fbclid`, etc.)
+  - Remove referral / share parameters (`ref`, `from`, `si`, `feature`, etc.)
+  - Collapse GitHub repository subpages to the repository root (`/tree/...`, `/blob/...`, `/issues/...`, etc.)
+  - Remove fragments (`#section`)
+  - Upgrade `http://` to `https://`
+  - Strip leading `www.` from hosts
+
 ### Backup, export, point-in-time snapshots and bulk cleanup
 
 Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):

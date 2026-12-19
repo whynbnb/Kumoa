@@ -685,28 +685,53 @@
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="4">
                       <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="24" />
-                      <TextBlock Text="{Binding Url}" Classes="caption" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="24"
+                                 MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                      <TextBlock Text="{Binding Url}" Classes="caption" TextWrapping="NoWrap"
+                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}"
                                  Foreground="{DynamicResource TextMutedBrush}" />
                     </StackPanel>
                   </Grid>
 
                   <!-- Primary actions -->
-                  <Grid ColumnDefinitions="*,*">
-                    <Button Grid.Column="0" Classes="primary" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenSelectedCommand}" Margin="0,0,4,0">
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Grid.Column="0" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenSelectedCommand}">
                       <StackPanel Orientation="Horizontal" Spacing="7">
                         <PathIcon Data="{StaticResource IconOpen}" Width="14" Height="14" />
                         <TextBlock Text="{DynamicResource DetailOpen}" FontWeight="SemiBold" />
                       </StackPanel>
                     </Button>
-                    <Button Grid.Column="1" Classes="run" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).AnalyzeSelectedOneCommand}"
-                            IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDetailAnalyzeEnabled}" Margin="4,0,0,0">
+                    <Button Grid.Column="1" Classes="run" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).AnalyzeSelectedOneCommand}"
+                            IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDetailAnalyzeEnabled}">
                       <StackPanel Orientation="Horizontal" Spacing="7">
                         <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13" />
                         <TextBlock Text="{Binding AnalyzeButtonText}" FontWeight="SemiBold" />
                       </StackPanel>
                     </Button>
                   </Grid>
+
+                  <!-- AI analysis status -->
+                  <Border Classes="softCard" Padding="12,10">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <PathIcon Data="{StaticResource IconSparkles}" Width="13" Height="13"
+                                    Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                          <TextBlock Text="{DynamicResource DetailAiStatus}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipAiStatus}" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="statusPill" Classes.done="{Binding IsDone}"
+                                Classes.analyzing="{Binding IsAnalyzing}" Classes.failed="{Binding IsFailed}">
+                          <TextBlock Text="{Binding AnalysisStatusText}" />
+                        </Border>
+                      </Grid>
+                      <TextBlock Text="{Binding AnalysisStatusLine}" FontSize="12.5"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                      <ProgressBar Classes="thin" IsIndeterminate="True" IsVisible="{Binding IsAnalyzing}" />
+                    </StackPanel>
+                  </Border>
 
                   <!-- Link health -->
                   <Border Classes="softCard" Padding="12,10">

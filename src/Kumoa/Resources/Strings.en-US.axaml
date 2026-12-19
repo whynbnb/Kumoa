@@ -653,4 +653,12 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkMenuUnfavorite">Unfavorite</x:String>
   <x:String x:Key="SingleAddTagsTitle">Add tags</x:String>
   <x:String x:Key="SingleRemoveTagsTitle">Remove tags</x:String>
+
+  <!-- Detail AI analysis status -->
+  <x:String x:Key="DetailAiStatus">AI analysis</x:String>
+  <x:String x:Key="TipAiStatus">Shows the AI analysis progress and result for this link. Start or re-run analysis from the primary button or the link context menu.</x:String>
+  <x:String x:Key="DetailAnalysisNewLine">Not analyzed yet. Click Analyze to generate a summary, category and tags.</x:String>
+  <x:String x:Key="DetailAnalysisAnalyzingLine">Generating summary, category and tags…</x:String>
+  <x:String x:Key="DetailAnalysisDoneLine">Analysis completed.</x:String>
+  <x:String x:Key="DetailAnalysisFailedLine">Last analysis failed. You can analyze again.</x:String>
 </ResourceDictionary>

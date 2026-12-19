@@ -653,4 +653,12 @@
   <x:String x:Key="LinkMenuUnfavorite">取消收藏</x:String>
   <x:String x:Key="SingleAddTagsTitle">添加标签</x:String>
   <x:String x:Key="SingleRemoveTagsTitle">移除标签</x:String>
+
+  <!-- Detail AI analysis status -->
+  <x:String x:Key="DetailAiStatus">AI 分析状态</x:String>
+  <x:String x:Key="TipAiStatus">显示当前链接的 AI 分析进度与结果；可在主界面按钮或链接右键菜单中发起、重新分析。</x:String>
+  <x:String x:Key="DetailAnalysisNewLine">尚未分析，点击“分析”生成摘要、分类与标签。</x:String>
+  <x:String x:Key="DetailAnalysisAnalyzingLine">正在生成摘要、分类与标签…</x:String>
+  <x:String x:Key="DetailAnalysisDoneLine">分析已完成。</x:String>
+  <x:String x:Key="DetailAnalysisFailedLine">上次分析失败，可重新分析。</x:String>
 </ResourceDictionary>

@@ -210,6 +210,21 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public string AnalysisErrorText => string.IsNullOrWhiteSpace(Model.AnalysisError) ? _loc.Get("AnalysisFailedLabel") : Model.AnalysisError;
 
     public bool HasAnalyzedMeta => IsDone && !string.IsNullOrWhiteSpace(Model.AnalysisProviderName);
+    public string AnalysisStatusText => StatusText;
+    public string AnalysisStatusLine
+    {
+        get
+        {
+            if (IsDone)
+                return HasAnalyzedMeta ? AnalyzedMetaText : _loc.Get("DetailAnalysisDoneLine");
+            if (IsAnalyzing)
+                return _loc.Get("DetailAnalysisAnalyzingLine");
+            if (IsFailed)
+                return _loc.Get("DetailAnalysisFailedLine");
+            return _loc.Get("DetailAnalysisNewLine");
+        }
+    }
+
     public string AnalyzedMetaText
     {
         get

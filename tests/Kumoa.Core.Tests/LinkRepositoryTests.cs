@@ -69,6 +69,38 @@ public class LinkRepositoryTests
     }
 
     [Fact]
+    public async Task MarkGitHubDmca_PreservesTagsAcrossArchive_AndSuccessfulSyncClearsIt()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var link = LinkFactory.CreateManual("https://github.com/octo/blocked", "blocked", "", "", ["keep-me"]);
+        await repo.AddLinkAsync(link, ["keep-me"]);
+
+        await repo.MarkGitHubDmcaAsync(link.Id);
+        await repo.SetArchivedAsync(link.Id, true);
+        var archived = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(archived);
+        Assert.True(archived!.GitHubDmca);
+        Assert.True(archived.IsArchived);
+        Assert.Equal(AnalysisStatus.Skipped, archived.AnalysisStatus);
+        Assert.Contains("DMCA", archived.Tags);
+        Assert.Contains("keep-me", archived.Tags);
+
+        // Successful GitHub sync clears the DMCA flag/tag and returns the link to the pending queue.
+        var info = new GitHubRepoInfo("octo", "blocked", "octo/blocked", "Back again", 10, 2, "C#", ["cli"], "MIT",
+            "", "main", "https://github.com/octo/blocked", false);
+        await repo.UpdateGitHubAsync(link.Id, info);
+        var recovered = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(recovered);
+        Assert.False(recovered!.GitHubDmca);
+        Assert.Equal(AnalysisStatus.New, recovered.AnalysisStatus);
+        Assert.Contains("keep-me", recovered.Tags);
+        Assert.Contains("github", recovered.Tags);
+        Assert.DoesNotContain("DMCA", recovered.Tags);
+    }
+
+    [Fact]
     public async Task AnalysisTags_AreReplacedWithoutTouchingManualOrGitHubTags()
     {
         using var temp = new TempDirectory();

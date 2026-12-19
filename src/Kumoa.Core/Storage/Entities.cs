@@ -167,6 +167,9 @@ public sealed class LinkEntity : ISoftDelete
 
     [Column(StringLength = 64, IsNullable = true)]
     public string? GitHubLatestCommitSha { get; set; }
+
+    [Column(IsNullable = true)]
+    public bool? GitHubDmca { get; set; }
 }
 
 /// <summary>

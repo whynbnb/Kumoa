@@ -682,4 +682,11 @@ Design Inspiration</x:String>
   <x:String x:Key="StatusProxyOn">Proxy: on</x:String>
   <x:String x:Key="StatusProxyOff">Proxy: direct</x:String>
   <x:String x:Key="StatusVersionFormat">Kumoa v{0}</x:String>
+
+  <!-- GitHub DMCA -->
+  <x:String x:Key="AnalysisSkipped">DMCA blocked</x:String>
+  <x:String x:Key="TipDmca">This GitHub repository is unavailable due to a DMCA takedown; AI analysis was skipped.</x:String>
+  <x:String x:Key="DetailDmcaNotice">This GitHub repository is unavailable due to a DMCA takedown. AI analysis was skipped and a DMCA tag was added; other tags are kept. After the repository is restored, use Sync metadata to re-check it.</x:String>
+  <x:String x:Key="ToastAnalysisDmcaSkipped">This repository is unavailable due to a DMCA takedown; AI analysis was skipped and a DMCA tag was added.</x:String>
+  <x:String x:Key="ToastAnalysisSkippedFormat">Skipped {0} DMCA-blocked repository(ies).</x:String>
 </ResourceDictionary>

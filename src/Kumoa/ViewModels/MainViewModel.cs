@@ -42,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject
     private int _batchCompleted;
     private int _batchSucceeded;
     private int _batchFailed;
+    private int _batchSkipped;
     private string? _batchLastError;
     private string? _batchWarning;
     private Func<Task>? _toastAction;
@@ -187,7 +188,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsArchivedSelected => _filterKind == "archived";
 
     public int AllCount => _allLinks.Count(l => !l.IsArchived);
-    public int PendingCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
+    public int PendingCount => _allLinks.Count(l => !l.IsArchived && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
     public int AnalyzedCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus == AnalysisStatus.Done);
     public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && l.IsFavorite);
     public int GitHubCount => _allLinks.Count(l => !l.IsArchived && l.IsGitHub);
@@ -336,7 +337,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public bool IsDetailAnalyzeEnabled => !IsAnalyzing && SelectedLink is not null;
+    public bool IsDetailAnalyzeEnabled => !IsAnalyzing && SelectedLink is not null && !SelectedLink.IsDmca;
     public bool CanSyncGitHub => !IsSyncingGitHub && SelectedLink is { HasGitHubRepo: true };
 
     // ---------------------------------------------------------------------
@@ -1565,7 +1566,7 @@ public sealed partial class MainViewModel : ObservableObject
             _services.Settings.AutoAnalyzeAfterImport &&
             _services.ActiveProvider is not null)
         {
-            var newTargets = _allLinks.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
+            var newTargets = _allLinks.Where(l => !l.IsArchived && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
             if (newTargets.Count > 0)
                 await RunAnalysisAsync(newTargets);
         }
@@ -1645,9 +1646,21 @@ public sealed partial class MainViewModel : ObservableObject
 
         List<LinkRecord> targets;
         if (_checkedIds.Count > 0)
-            targets = _allLinks.Where(l => _checkedIds.Contains(l.Id)).ToList();
+        {
+            var checkedLinks = _allLinks.Where(l => _checkedIds.Contains(l.Id)).ToList();
+            targets = checkedLinks.Where(l => !l.GitHubDmca).ToList();
+            if (targets.Count == 0 && checkedLinks.Any(l => l.GitHubDmca))
+            {
+                ShowToast(_loc.Get("ToastAnalysisDmcaSkipped"));
+                return;
+            }
+        }
         else
-            targets = _allLinks.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
+        {
+            targets = _allLinks
+                .Where(l => !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed)
+                .ToList();
+        }
 
         if (targets.Count == 0)
         {
@@ -1673,6 +1686,11 @@ public sealed partial class MainViewModel : ObservableObject
         var record = _allLinks.FirstOrDefault(l => l.Id == SelectedLink.Id);
         if (record is null)
             return;
+        if (record.GitHubDmca)
+        {
+            ShowToast(_loc.Get("ToastAnalysisDmcaSkipped"));
+            return;
+        }
         await RunAnalysisAsync([record]);
     }
 
@@ -1692,6 +1710,7 @@ public sealed partial class MainViewModel : ObservableObject
         _batchCompleted = 0;
         _batchSucceeded = 0;
         _batchFailed = 0;
+        _batchSkipped = 0;
         _batchLastError = null;
         _batchWarning = null;
 
@@ -1796,6 +1815,10 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 ShowToast(_batchLastError ?? _loc.Format("ToastAnalysisDoneFormat", 0, 1), isError: true);
             }
+            else if (_batchSkipped > 0)
+            {
+                ShowToast(_loc.Get("ToastAnalysisDmcaSkipped"));
+            }
             else if (!string.IsNullOrWhiteSpace(_batchWarning))
             {
                 ShowToast(_loc.Format("ToastAnalysisDoneFormat", 1, 0) + " " + _batchWarning, isError: true);
@@ -1809,6 +1832,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var message = _loc.Format("ToastAnalysisDoneFormat", _batchSucceeded, _batchFailed);
+        if (_batchSkipped > 0)
+            message += " " + _loc.Format("ToastAnalysisSkippedFormat", _batchSkipped);
         if (_batchFailed > 0 && !string.IsNullOrWhiteSpace(_batchLastError))
             message += " " + _batchLastError;
         ShowToast(message, isError: _batchFailed > 0 && _batchSucceeded == 0);
@@ -1821,7 +1846,9 @@ public sealed partial class MainViewModel : ObservableObject
             _allLinks[index] = fresh;
 
         _batchCompleted++;
-        if (outcome is not null)
+        if (outcome?.Skipped == true)
+            _batchSkipped++;
+        else if (outcome is not null)
             _batchSucceeded++;
         else
             _batchFailed++;

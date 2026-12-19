@@ -57,6 +57,26 @@ public sealed class LinkAnalysisService
         string? readme = null;
         PageMetadata? page = null;
 
+        // A repository already marked as DMCA-blocked is never sent to the LLM.
+        if (link.GitHubDmca)
+        {
+            await _repository.MarkGitHubDmcaAsync(link.Id, ct).ConfigureAwait(false);
+            var existing = await _repository.GetLinkAsync(link.Id, ct).ConfigureAwait(false);
+            if (existing is not null)
+            {
+                link.AnalysisStatus = existing.AnalysisStatus;
+                link.AnalysisError = existing.AnalysisError;
+                link.Tags = existing.Tags;
+            }
+            else
+            {
+                link.AnalysisStatus = AnalysisStatus.Skipped;
+                link.AnalysisError = string.Empty;
+            }
+            return new AnalysisOutcome(
+                link.Id, link.Summary, link.Category, link.Tags, GitHubSynced: false, Warning: string.Empty, Skipped: true);
+        }
+
         link.AnalysisStatus = AnalysisStatus.Analyzing;
         link.AnalysisError = string.Empty;
         await _repository.SetAnalysisStateAsync(link.Id, AnalysisStatus.Analyzing, string.Empty, ct).ConfigureAwait(false);
@@ -82,6 +102,29 @@ public sealed class LinkAnalysisService
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     throw;
+                }
+                catch (GitHubApiException ex) when (ex.IsDmca)
+                {
+                    // DMCA-blocked repositories are marked with a DMCA tag and skipped by the LLM entirely.
+                    await _repository.MarkGitHubDmcaAsync(link.Id, ct).ConfigureAwait(false);
+                    var refreshedDmca = await _repository.GetLinkAsync(link.Id, ct).ConfigureAwait(false);
+                    if (refreshedDmca is not null)
+                    {
+                        link.GitHubDmca = true;
+                        link.AnalysisStatus = refreshedDmca.AnalysisStatus;
+                        link.AnalysisError = refreshedDmca.AnalysisError;
+                        link.Tags = refreshedDmca.Tags;
+                    }
+                    else
+                    {
+                        link.GitHubDmca = true;
+                        link.AnalysisStatus = AnalysisStatus.Skipped;
+                        link.AnalysisError = string.Empty;
+                        if (!link.Tags.Any(t => string.Equals(t, "DMCA", StringComparison.OrdinalIgnoreCase)))
+                            link.Tags = [.. link.Tags, "DMCA"];
+                    }
+                    return new AnalysisOutcome(
+                        link.Id, link.Summary, link.Category, link.Tags, GitHubSynced: false, Warning: string.Empty, Skipped: true);
                 }
                 catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
                 {
@@ -217,6 +260,17 @@ public sealed class LinkAnalysisService
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (GitHubApiException ex) when (ex.IsDmca)
+        {
+            await _repository.MarkGitHubDmcaAsync(link.Id, ct).ConfigureAwait(false);
+            link.GitHubDmca = true;
+            link.AnalysisStatus = AnalysisStatus.Skipped;
+            link.AnalysisError = string.Empty;
+            var refreshed = await _repository.GetLinkAsync(link.Id, CancellationToken.None).ConfigureAwait(false);
+            if (refreshed is not null)
+                link.Tags = refreshed.Tags;
+            throw new AnalysisFailedException(GitHubErrors.Describe(ex, chinese), ex);
         }
         catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
         {

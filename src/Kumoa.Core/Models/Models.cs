@@ -7,6 +7,8 @@ public enum AnalysisStatus
     Analyzing = 1,
     Done = 2,
     Failed = 3,
+    /// <summary>LLM analysis was intentionally skipped (for example a GitHub DMCA takedown).</summary>
+    Skipped = 4,
 }
 
 /// <summary>Result of the most recent link health check.</summary>
@@ -175,6 +177,9 @@ public sealed class LinkRecord
     public DateTimeOffset? GitHubLatestCommitAtUtc { get; set; }
     public string GitHubLatestCommitSha { get; set; } = string.Empty;
 
+    /// <summary>True when GitHub reported a DMCA takedown (HTTP 451); LLM analysis is skipped.</summary>
+    public bool GitHubDmca { get; set; }
+
     /// <summary>Union of manual, imported, GitHub-derived and LLM tags.</summary>
     public List<string> Tags { get; set; } = [];
 
@@ -236,6 +241,7 @@ public sealed class LinkRecord
         GitHubLatestTagAtUtc = GitHubLatestTagAtUtc,
         GitHubLatestCommitAtUtc = GitHubLatestCommitAtUtc,
         GitHubLatestCommitSha = GitHubLatestCommitSha,
+        GitHubDmca = GitHubDmca,
         Tags = [.. Tags],
     };
 }
@@ -295,7 +301,8 @@ public sealed record AnalysisOutcome(
     string Category,
     IReadOnlyList<string> Tags,
     bool GitHubSynced,
-    string Warning);
+    string Warning,
+    bool Skipped = false);
 
 public sealed class SettingsModel
 {

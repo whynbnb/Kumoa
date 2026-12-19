@@ -515,6 +515,9 @@
                                   Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotFavorite}" />
                       </Grid>
                     </Button>
+                    <Border Classes="statusPill failed" IsVisible="{Binding IsDmca}" ToolTip.Tip="{DynamicResource TipDmca}">
+                      <TextBlock Text="DMCA" />
+                    </Border>
                     <Border Classes="statusPill" Classes.done="{Binding IsDone}" Classes.analyzing="{Binding IsAnalyzing}"
                             Classes.failed="{Binding IsFailed}" IsVisible="{Binding ShowStatusPill}">
                       <TextBlock Text="{Binding StatusText}" />
@@ -618,6 +621,9 @@
                       <Border Classes="badge accent" IsVisible="{Binding IsArchived}" Padding="8,3">
                         <TextBlock Text="{DynamicResource DetailArchivedBadge}" FontSize="11.5" FontWeight="SemiBold" />
                       </Border>
+                      <Border Classes="statusPill failed" IsVisible="{Binding IsDmca}" ToolTip.Tip="{DynamicResource TipDmca}">
+                        <TextBlock Text="DMCA" FontSize="11.5" FontWeight="SemiBold" />
+                      </Border>
                       <Border Classes="statusPill failed" IsVisible="{Binding IsBroken}">
                         <TextBlock Text="{DynamicResource LinkHealthBrokenBadge}" FontSize="11.5" FontWeight="SemiBold" />
                       </Border>
@@ -684,8 +690,21 @@
                     </Button>
                   </Grid>
 
+                  <!-- DMCA notice: AI analysis is skipped for DMCA-blocked repositories -->
+                  <Border IsVisible="{Binding IsDmca}" Background="{DynamicResource DangerSoftBrush}"
+                          CornerRadius="12" Padding="12,10">
+                    <StackPanel Spacing="4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource IconAlert}" Width="14" Height="14" Foreground="{DynamicResource DangerBrush}" />
+                        <TextBlock Text="DMCA" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
+                      </StackPanel>
+                      <TextBlock Text="{DynamicResource DetailDmcaNotice}" FontSize="12" Foreground="{DynamicResource DangerBrush}"
+                                 TextWrapping="Wrap" LineHeight="18" />
+                    </StackPanel>
+                  </Border>
+
                   <!-- AI analysis status -->
-                  <Border Classes="softCard" Padding="12,10">
+                  <Border Classes="softCard" Padding="12,10" IsVisible="{Binding ShowAiStatus}">
                     <StackPanel Spacing="6">
                       <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

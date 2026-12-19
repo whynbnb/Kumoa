@@ -163,6 +163,8 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public string FavoriteMenuText => _loc.Get(IsFavorite ? "LinkMenuUnfavorite" : "LinkMenuFavorite");
 
     public bool IsBroken => Model.LinkHealth == LinkHealthStatus.Broken;
+    public bool IsDmca => Model.GitHubDmca;
+    public bool ShowAiStatus => !IsDmca;
 
     public string LinkHealthStatusLine
     {
@@ -233,13 +235,14 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool IsAnalyzing => Model.AnalysisStatus == AnalysisStatus.Analyzing;
     public bool IsDone => Model.AnalysisStatus == AnalysisStatus.Done;
     public bool IsFailed => Model.AnalysisStatus == AnalysisStatus.Failed;
-    public bool ShowStatusPill => IsAnalyzing || IsFailed;
+    public bool ShowStatusPill => !IsDmca && (IsAnalyzing || IsFailed);
 
     public string StatusText => Model.AnalysisStatus switch
     {
         AnalysisStatus.Done => _loc.Get("Analyzed"),
         AnalysisStatus.Analyzing => _loc.Get("Analyzing"),
         AnalysisStatus.Failed => _loc.Get("AnalysisFailedLabel"),
+        AnalysisStatus.Skipped => _loc.Get("AnalysisSkipped"),
         _ => _loc.Get("NotAnalyzed"),
     };
 
@@ -265,7 +268,16 @@ public sealed partial class LinkItemViewModel : ObservableObject
 
     public bool HasTags => Model.Tags.Count > 0;
     public bool HasNoTags => !HasTags;
-    public IReadOnlyList<string> VisibleTags => Model.Tags.Take(4).ToList();
+    public IReadOnlyList<string> VisibleTags
+    {
+        get
+        {
+            IEnumerable<string> tags = Model.Tags;
+            if (IsDmca)
+                tags = tags.OrderByDescending(t => string.Equals(t, "DMCA", StringComparison.OrdinalIgnoreCase));
+            return tags.Take(4).ToList();
+        }
+    }
     public int HiddenTagCount => Math.Max(0, Model.Tags.Count - 4);
     public bool HasHiddenTags => HiddenTagCount > 0;
     public string MoreTagsText => _loc.Format("MoreTagsFormat", HiddenTagCount);

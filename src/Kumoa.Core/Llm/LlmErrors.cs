@@ -163,6 +163,13 @@ public static class GitHubErrors
     {
         if (exception is GitHubApiException githubException)
         {
+            if (githubException.IsDmca)
+            {
+                return chinese
+                    ? "该仓库因 DMCA 投诉已被 GitHub 禁止访问，已跳过 AI 分析。"
+                    : "This repository is unavailable due to a GitHub DMCA takedown; AI analysis was skipped.";
+            }
+
             return githubException.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => chinese

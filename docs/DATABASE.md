@@ -21,6 +21,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - `kumoa_link.ManualOrder`：手动排序位置；为空时回退到 `SortOrder`（原始导入顺序）。`ReorderLinksAsync` 只重排选中的可见子集在全局顺序中的槽位，不会修改 `SortOrder`。
 - `kumoa_link.LinkHealthStatus` / `LinkHealthHttpStatus` / `LinkHealthError` / `LinkHealthCheckedAtUtc`：最近一次失效链接检测结果（`Unknown` / `Ok` / `Broken` / `Restricted`，后者对应 401/403/429）。
 - `kumoa_link.ImportRunId`：添加该链接的导入批次（`kumoa_import_run.Id`，手动添加或未追踪导入为空），用于撤销某次导入。
+- `kumoa_link.GitHubDmca`（可空布尔列）：GitHub 返回 DMCA 投诉（HTTP 451，`block.reason = dmca`）时置为真，`AnalysisStatus` 设为 `Skipped(4)`，保留所有标签并通过 `kumoa_link_tag` 补充 `DMCA` 标签（来源 `github`）；成功同步仓库信息后清除该标记与 DMCA 标签并恢复为待分析。归档不影响该字段和标签。
 - `kumoa_link.GitHubLatestReleaseTag` / `GitHubLatestReleaseAtUtc`、`GitHubLatestTag` / `GitHubLatestTagAtUtc`、`GitHubLatestCommitAtUtc` / `GitHubLatestCommitSha`：GitHub 仓库活动信息（最新 Release，或在无 Release 时的最新 Tag 及其提交时间；默认分支最新提交时间与 SHA）。活动接口为尽力而为，失败时保留为空且不影响仓库元数据同步；新增列均为可空列，旧库可通过 `SyncStructure` 自动补齐。
 - `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接、撤销一次导入）共享一个 `DeletedBatchId`，用于整批恢复。
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。

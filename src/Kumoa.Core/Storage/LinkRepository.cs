@@ -1393,9 +1393,48 @@ public sealed class LinkRepository
                 entity.GitHubLatestTagAtUtc = info.LatestTagAtUtc is null ? null : ToDbDate(info.LatestTagAtUtc.Value);
                 entity.GitHubLatestCommitAtUtc = info.LatestCommitAtUtc is null ? null : ToDbDate(info.LatestCommitAtUtc.Value);
                 entity.GitHubLatestCommitSha = info.LatestCommitSha;
+                entity.GitHubDmca = false;
+                if (entity.AnalysisStatus == (int)AnalysisStatus.Skipped)
+                    entity.AnalysisStatus = (int)AnalysisStatus.New;
                 _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
 
                 ReplaceTagsCore(linkId, TagSources.GitHub, normalizedTags);
+            });
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Marks a link as blocked by a GitHub DMCA takedown: skips LLM analysis, keeps all existing tags
+    /// and ensures the "DMCA" tag is attached without removing any other tag.
+    /// </summary>
+    public async Task MarkGitHubDmcaAsync(string linkId, CancellationToken ct = default)
+    {
+        await RunWriteAsync(() =>
+        {
+            _fsql.Ado.Transaction(() =>
+            {
+                var entity = _fsql.Select<LinkEntity>().Where(l => l.Id == linkId).First();
+                if (entity is null)
+                    return;
+
+                entity.GitHubDmca = true;
+                entity.AnalysisStatus = (int)AnalysisStatus.Skipped;
+                entity.AnalysisError = string.Empty;
+                _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
+
+                var tagId = EnsureTagId("DMCA");
+                var exists = _fsql.Select<LinkTagEntity>()
+                    .Where(lt => lt.LinkId == linkId && lt.TagId == tagId)
+                    .Count() > 0;
+                if (!exists)
+                {
+                    _fsql.Insert(new LinkTagEntity
+                    {
+                        LinkId = linkId,
+                        TagId = tagId,
+                        Source = TagSources.GitHub,
+                    }).ExecuteAffrows();
+                }
             });
         }, ct).ConfigureAwait(false);
     }
@@ -2465,6 +2504,7 @@ public sealed class LinkRepository
             GitHubLatestTagAtUtc = link.GitHubLatestTagAtUtc is null ? null : ToDbDate(link.GitHubLatestTagAtUtc.Value),
             GitHubLatestCommitAtUtc = link.GitHubLatestCommitAtUtc is null ? null : ToDbDate(link.GitHubLatestCommitAtUtc.Value),
             GitHubLatestCommitSha = string.IsNullOrEmpty(link.GitHubLatestCommitSha) ? null : link.GitHubLatestCommitSha,
+            GitHubDmca = link.GitHubDmca,
         };
     }
 
@@ -2522,6 +2562,7 @@ public sealed class LinkRepository
         GitHubLatestTagAtUtc = entity.GitHubLatestTagAtUtc is null ? null : FromDbDate(entity.GitHubLatestTagAtUtc.Value),
         GitHubLatestCommitAtUtc = entity.GitHubLatestCommitAtUtc is null ? null : FromDbDate(entity.GitHubLatestCommitAtUtc.Value),
         GitHubLatestCommitSha = entity.GitHubLatestCommitSha ?? string.Empty,
+        GitHubDmca = entity.GitHubDmca ?? false,
         Tags = [.. tags],
     };
 

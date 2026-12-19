@@ -402,6 +402,63 @@ public class LinkAnalysisServiceTests
     }
 
     [Fact]
+    public async Task Analyze_GitHubDmca_MarksTagSkipsLlmAndSurvivesArchive()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var githubHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(
+            """{"message":"Repository access blocked","block":{"reason":"dmca"}}""",
+            (HttpStatusCode)451));
+        var pageHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Text("", "text/html"));
+        var github = new GitHubService(new HttpClient(githubHandler));
+        var pages = new PageMetadataService(new HttpClient(pageHandler));
+        var link = new LinkRecord
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Url = "https://github.com/Chillu1/RimWorldDecompiled",
+            NormalizedUrl = "https://github.com/Chillu1/RimWorldDecompiled",
+            Title = "Chillu1/RimWorldDecompiled",
+            SourceBrowser = "Manual",
+            Tags = ["manual-tag"],
+        };
+        await repo.AddLinkAsync(link, link.Tags);
+
+        var analyzer = new FakeAnalyzer((_, _, _, _) => throw new InvalidOperationException("LLM must not be called for DMCA links"));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+        var context = new AnalysisContext("zh-CN", "", FetchPageMetadata: false, new ProxyOptions("", true));
+
+        var outcome = await service.AnalyzeAsync(link, Provider, context);
+
+        Assert.True(outcome.Skipped);
+        Assert.Equal(0, analyzer.Calls);
+        Assert.Empty(pageHandler.RequestLog);
+
+        var saved = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(saved);
+        Assert.True(saved!.GitHubDmca);
+        Assert.Equal(AnalysisStatus.Skipped, saved.AnalysisStatus);
+        Assert.Equal(string.Empty, saved.AnalysisError);
+        Assert.Contains("DMCA", saved.Tags);
+        Assert.Contains("manual-tag", saved.Tags);
+        Assert.Empty(await repo.GetAnalysisHistoryAsync(link.Id));
+
+        // Archiving keeps the DMCA flag and all tags (including DMCA).
+        await repo.SetArchivedAsync(link.Id, true);
+        var archived = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(archived);
+        Assert.True(archived!.IsArchived);
+        Assert.True(archived.GitHubDmca);
+        Assert.Contains("DMCA", archived.Tags);
+        Assert.Contains("manual-tag", archived.Tags);
+
+        // Trying to analyze it again still skips the LLM.
+        var second = await service.AnalyzeAsync(archived, Provider, context);
+        Assert.True(second.Skipped);
+        Assert.Equal(0, analyzer.Calls);
+    }
+
+    [Fact]
     public async Task SyncGitHubAsync_UpdatesMetadataWithoutInvokingLlm()
     {
         using var temp = new TempDirectory();

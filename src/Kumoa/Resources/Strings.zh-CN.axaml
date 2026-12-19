@@ -682,4 +682,11 @@
   <x:String x:Key="StatusProxyOn">代理：已启用</x:String>
   <x:String x:Key="StatusProxyOff">代理：直连</x:String>
   <x:String x:Key="StatusVersionFormat">Kumoa v{0}</x:String>
+
+  <!-- GitHub DMCA -->
+  <x:String x:Key="AnalysisSkipped">DMCA 受限</x:String>
+  <x:String x:Key="TipDmca">该 GitHub 仓库因 DMCA 投诉已被禁止访问，AI 分析已跳过。</x:String>
+  <x:String x:Key="DetailDmcaNotice">该 GitHub 仓库因 DMCA 投诉不可用，已跳过 AI 分析并添加 DMCA 标签；其他标签会保留。仓库恢复后可在详情中点击“同步仓库信息”重新检查。</x:String>
+  <x:String x:Key="ToastAnalysisDmcaSkipped">该仓库因 DMCA 投诉不可用，已跳过 AI 分析并添加 DMCA 标签。</x:String>
+  <x:String x:Key="ToastAnalysisSkippedFormat">已跳过 {0} 个 DMCA 仓库。</x:String>
 </ResourceDictionary>

@@ -9,12 +9,14 @@ namespace Kumoa.Core.Services;
 
 public sealed class GitHubApiException : Exception
 {
-    public GitHubApiException(HttpStatusCode statusCode, string message) : base(message)
+    public GitHubApiException(HttpStatusCode statusCode, string message, bool isDmca = false) : base(message)
     {
         StatusCode = statusCode;
+        IsDmca = isDmca;
     }
 
     public HttpStatusCode StatusCode { get; }
+    public bool IsDmca { get; }
     public bool IsRateLimited => StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests &&
                                  (Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
                                   StatusCode == HttpStatusCode.TooManyRequests);
@@ -264,15 +266,30 @@ public sealed partial class GitHubService
             _ => $"GitHub API request failed ({(int)status}).",
         };
 
+        var isDmca = false;
+        var hasBlockReason = false;
         try
         {
             using var document = JsonDocument.Parse(body);
-            if (document.RootElement.TryGetProperty("message", out var serverMessage) &&
+            var root = document.RootElement;
+            if (root.TryGetProperty("message", out var serverMessage) &&
                 serverMessage.ValueKind == JsonValueKind.String)
             {
                 var detail = serverMessage.GetString();
                 if (!string.IsNullOrWhiteSpace(detail))
                     message = $"{message} ({detail})";
+            }
+            if (root.TryGetProperty("block", out var block) &&
+                block.ValueKind == JsonValueKind.Object &&
+                block.TryGetProperty("reason", out var reasonElement) &&
+                reasonElement.ValueKind == JsonValueKind.String)
+            {
+                var reason = reasonElement.GetString();
+                if (!string.IsNullOrWhiteSpace(reason))
+                {
+                    hasBlockReason = true;
+                    isDmca = string.Equals(reason, "dmca", StringComparison.OrdinalIgnoreCase);
+                }
             }
         }
         catch (JsonException)
@@ -280,7 +297,14 @@ public sealed partial class GitHubService
             // Keep the friendly status-based message.
         }
 
-        return new GitHubApiException(status, message);
+        if (status == (HttpStatusCode)451 && !hasBlockReason &&
+            (body.Contains("dmca", StringComparison.OrdinalIgnoreCase) ||
+             message.Contains("Repository access blocked", StringComparison.OrdinalIgnoreCase)))
+        {
+            isDmca = true;
+        }
+
+        return new GitHubApiException(status, message, isDmca);
     }
 
     private static string GetString(JsonElement element, string property, string? nestedProperty = null, string fallback = "")

@@ -73,5 +73,6 @@ public static class LinkFactory
         link.GitHubLatestTagAtUtc = info.LatestTagAtUtc;
         link.GitHubLatestCommitAtUtc = info.LatestCommitAtUtc;
         link.GitHubLatestCommitSha = info.LatestCommitSha;
+        link.GitHubDmca = false;
     }
 }

@@ -323,6 +323,26 @@ public class GitHubServiceTests
     }
 
     [Fact]
+    public async Task ApiErrors_DetectDmcaBlockFrom451Response()
+    {
+        var dmcaHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(
+            """{"message":"Repository access blocked","block":{"reason":"dmca","html_url":"https://github.com/github/dmca"}}""",
+            (HttpStatusCode)451));
+        var dmcaService = new GitHubService(new HttpClient(dmcaHandler));
+        var dmca = await Assert.ThrowsAsync<GitHubApiException>(() => dmcaService.GetRepositoryAsync("octo", "blocked", null));
+        Assert.True(dmca.IsDmca);
+        Assert.Equal((HttpStatusCode)451, dmca.StatusCode);
+        Assert.Contains("Repository access blocked", dmca.Message);
+
+        var otherHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(
+            """{"message":"Repository access blocked","block":{"reason":"other"}}""",
+            (HttpStatusCode)451));
+        var otherService = new GitHubService(new HttpClient(otherHandler));
+        var other = await Assert.ThrowsAsync<GitHubApiException>(() => otherService.GetRepositoryAsync("octo", "blocked", null));
+        Assert.False(other.IsDmca);
+    }
+
+    [Fact]
     public async Task GetLatestActivityAsync_ParsesLatestReleaseAndDefaultBranchCommit()
     {
         var handler = new StubHttpMessageHandler(request =>

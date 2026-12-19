@@ -1,7 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using Kumoa.Core.Models;
 using Kumoa.Services;
 using Kumoa.ViewModels;
@@ -15,6 +18,10 @@ public partial class MainWindow : Window
     private bool _settingsOpen;
     private bool _managerOpen;
     private bool _tagsOpen;
+    private const string LinkDragPrefix = "kumoa-link:";
+    private PointerPressedEventArgs? _linkDragStart;
+    private string? _linkDragId;
+    private Point _linkDragStartPoint;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -127,6 +134,157 @@ public partial class MainWindow : Window
     {
         SearchBox.Focus();
         SearchBox.SelectAll();
+    }
+
+    // ---------------------------------------------------------------------
+    // Drag & drop: reorder links in manual sort mode, or move them onto sidebar folders
+    // ---------------------------------------------------------------------
+
+    private void OnLinkListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_viewModel is null)
+            return;
+        var point = e.GetCurrentPoint(LinkList);
+        if (!point.Properties.IsLeftButtonPressed)
+            return;
+
+        // Buttons inside a card (star, checkbox) keep their normal click behaviour.
+        var sourceVisual = e.Source as Visual;
+        if (FindVisualAncestor<Button>(sourceVisual) is not null ||
+            FindVisualAncestor<ToggleButton>(sourceVisual) is not null ||
+            FindVisualAncestor<CheckBox>(sourceVisual) is not null)
+        {
+            return;
+        }
+
+        var item = FindItemDataContext(sourceVisual);
+        if (item is null)
+            return;
+
+        _linkDragStart = e;
+        _linkDragId = item.Id;
+        _linkDragStartPoint = point.Position;
+    }
+
+    private async void OnLinkListPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_linkDragStart is null || _linkDragId is null)
+            return;
+
+        var point = e.GetCurrentPoint(LinkList);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            _linkDragStart = null;
+            _linkDragId = null;
+            return;
+        }
+
+        var delta = point.Position - _linkDragStartPoint;
+        if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6)
+            return;
+
+        var pressedArgs = _linkDragStart;
+        var linkId = _linkDragId;
+        _linkDragStart = null;
+        _linkDragId = null;
+
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.CreateText(LinkDragPrefix + linkId));
+        await DragDrop.DoDragDropAsync(pressedArgs, transfer, DragDropEffects.Move);
+    }
+
+    private void OnLinkListPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        _linkDragStart = null;
+        _linkDragId = null;
+    }
+
+    private static string? GetDraggedLinkId(IDataTransfer data)
+    {
+        if (data is null || !data.Contains(DataFormat.Text))
+            return null;
+        var text = data.TryGetText();
+        return text is not null && text.StartsWith(LinkDragPrefix, StringComparison.Ordinal)
+            ? text[LinkDragPrefix.Length..]
+            : null;
+    }
+
+    private void OnLinkCardDragOver(object? sender, DragEventArgs e)
+    {
+        var draggedId = GetDraggedLinkId(e.DataTransfer);
+        if (draggedId is null || _viewModel is null)
+            return;
+
+        e.Handled = true;
+        if (!_viewModel.IsManualSort ||
+            sender is not Control { DataContext: LinkItemViewModel target } ||
+            string.Equals(draggedId, target.Id, StringComparison.Ordinal))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        e.DragEffects = DragDropEffects.Move;
+    }
+
+    private async void OnLinkCardDrop(object? sender, DragEventArgs e)
+    {
+        var draggedId = GetDraggedLinkId(e.DataTransfer);
+        if (draggedId is null || _viewModel is null)
+            return;
+
+        e.Handled = true;
+        if (!_viewModel.IsManualSort ||
+            sender is not Control { DataContext: LinkItemViewModel target } ||
+            string.Equals(draggedId, target.Id, StringComparison.Ordinal))
+            return;
+        e.DragEffects = DragDropEffects.Move;
+        await _viewModel.ReorderVisibleAsync(draggedId, target.Id);
+    }
+
+    private void OnFolderDragOver(object? sender, DragEventArgs e)
+    {
+        if (GetDraggedLinkId(e.DataTransfer) is null)
+            return;
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void OnFolderDrop(object? sender, DragEventArgs e)
+    {
+        var draggedId = GetDraggedLinkId(e.DataTransfer);
+        if (draggedId is null || _viewModel is null)
+            return;
+
+        e.Handled = true;
+        if (sender is not Control { DataContext: FolderOptionViewModel folder })
+            return;
+        e.DragEffects = DragDropEffects.Move;
+
+        var checkedIds = _viewModel.GetCheckedIds();
+        var ids = checkedIds.Contains(draggedId) ? checkedIds : [draggedId];
+        await _viewModel.MoveLinksToFolderAsync(ids, folder.Key);
+    }
+
+    private static T? FindVisualAncestor<T>(Visual? source) where T : Visual
+    {
+        for (var current = source; current is not null; current = current.GetVisualParent())
+        {
+            if (current is T match)
+                return match;
+        }
+        return null;
+    }
+
+    private static LinkItemViewModel? FindItemDataContext(Visual? source)
+    {
+        for (var current = source; current is not null; current = current.GetVisualParent())
+        {
+            if (current is ListBox)
+                return null;
+            if (current is Control { DataContext: LinkItemViewModel item })
+                return item;
+        }
+        return null;
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e) => await PickAndImportAsync();

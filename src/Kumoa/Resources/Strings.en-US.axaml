@@ -553,4 +553,10 @@
   <x:String x:Key="ExportMarkdownTitle">Kumoa bookmarks export</x:String>
   <x:String x:Key="ToastExportedLinksFormat">Exported {0} links: {1}</x:String>
   <x:String x:Key="ToastExportEmpty">There are no links to export.</x:String>
+
+  <!-- Manual sorting & drag and drop -->
+  <x:String x:Key="SortManual">Manual order</x:String>
+  <x:String x:Key="ManualSortHint">Manual order: drag link cards to reorder; drop a link onto a sidebar folder to move it.</x:String>
+  <x:String x:Key="ToastLinksReordered">Manual order saved.</x:String>
+  <x:String x:Key="ToastReorderUndone">Previous order restored.</x:String>
 </ResourceDictionary>

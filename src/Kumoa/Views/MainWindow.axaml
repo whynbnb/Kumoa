@@ -122,7 +122,8 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FolderOptionViewModel">
-                  <Grid ColumnDefinitions="18,*" Margin="{Binding IndentMargin}">
+                  <Grid ColumnDefinitions="18,*" Margin="{Binding IndentMargin}"
+                        DragDrop.AllowDrop="True" DragDrop.DragOver="OnFolderDragOver" DragDrop.Drop="OnFolderDrop">
                     <Grid.ContextMenu>
                       <ContextMenu>
                         <MenuItem Header="{DynamicResource FolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
@@ -431,13 +432,18 @@
           <Button Classes="ghost small" Command="{Binding InvertSelectionCommand}" Content="{DynamicResource InvertSelection}" />
           <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" VerticalAlignment="Center"
                     ToolTip.Tip="{DynamicResource ShortcutsTip}" />
+          <TextBlock Classes="caption" Text="{DynamicResource ManualSortHint}" IsVisible="{Binding IsManualSort}"
+                     VerticalAlignment="Center" Margin="4,0,0,0" />
         </StackPanel>
 
-        <ListBox Grid.Row="1" Classes="links" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink, Mode=TwoWay}"
-                 IsVisible="{Binding HasLinks}">
+        <ListBox Grid.Row="1" x:Name="LinkList" Classes="links" ItemsSource="{Binding Links}"
+                 SelectedItem="{Binding SelectedLink, Mode=TwoWay}" IsVisible="{Binding HasLinks}"
+                 PointerPressed="OnLinkListPointerPressed" PointerMoved="OnLinkListPointerMoved"
+                 PointerReleased="OnLinkListPointerReleased">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:LinkItemViewModel">
-              <Border Classes="linkCard" Classes.current="{Binding IsCurrent}">
+              <Border Classes="linkCard" Classes.current="{Binding IsCurrent}"
+                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnLinkCardDragOver" DragDrop.Drop="OnLinkCardDrop">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
 
                   <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}"

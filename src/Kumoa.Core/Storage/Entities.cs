@@ -66,6 +66,9 @@ public sealed class LinkEntity : ISoftDelete
     /// <summary>Original import order; nullable only so old databases can be upgraded in place.</summary>
     public int? SortOrder { get; set; }
 
+    /// <summary>User-defined manual sort position (null falls back to <see cref="SortOrder"/>).</summary>
+    public int? ManualOrder { get; set; }
+
     [Column(StringLength = 32, IsNullable = false)]
     public string SourceBrowser { get; set; } = string.Empty;
 

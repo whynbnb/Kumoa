@@ -553,4 +553,10 @@
   <x:String x:Key="ExportMarkdownTitle">Kumoa 书签导出</x:String>
   <x:String x:Key="ToastExportedLinksFormat">已导出 {0} 个链接：{1}</x:String>
   <x:String x:Key="ToastExportEmpty">没有可导出的链接。</x:String>
+
+  <!-- Manual sorting & drag and drop -->
+  <x:String x:Key="SortManual">手动排序</x:String>
+  <x:String x:Key="ManualSortHint">手动排序：拖动链接卡片可调整顺序；把链接拖到左侧收藏夹可移动分组。</x:String>
+  <x:String x:Key="ToastLinksReordered">已保存手动顺序。</x:String>
+  <x:String x:Key="ToastReorderUndone">已恢复原来的顺序。</x:String>
 </ResourceDictionary>

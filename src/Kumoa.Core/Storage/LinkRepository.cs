@@ -1052,6 +1052,65 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
+    // ---------------------------------------------------------------------
+    // Manual sorting
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Reorders a visible subset of links for manual sorting. The subset occupies the same slots in
+    /// the global manual order and is reassigned in the given order; every other active link keeps
+    /// its relative position. Manual orders are then renumbered consecutively. Returns false when
+    /// the subset does not match active links.
+    /// </summary>
+    public async Task<bool> ReorderLinksAsync(IReadOnlyList<string> newVisibleOrder, CancellationToken ct = default)
+    {
+        var ordered = newVisibleOrder.Distinct(StringComparer.Ordinal).ToList();
+        if (ordered.Count < 2)
+            return false;
+
+        return await RunWriteAsync(() =>
+        {
+            var changed = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                var active = _fsql.Select<LinkEntity>().ToList();
+                var sequence = active
+                    .OrderBy(l => l.ManualOrder ?? l.SortOrder ?? 0)
+                    .ThenBy(l => l.SortOrder ?? 0)
+                    .ThenBy(l => l.ImportedAtUtc)
+                    .ThenBy(l => l.Id, StringComparer.Ordinal)
+                    .ToList();
+                var byId = sequence.ToDictionary(l => l.Id, StringComparer.Ordinal);
+                if (ordered.Any(id => !byId.ContainsKey(id)))
+                    return;
+
+                var wanted = ordered.ToHashSet(StringComparer.Ordinal);
+                var slots = new List<int>();
+                for (var i = 0; i < sequence.Count; i++)
+                {
+                    if (wanted.Contains(sequence[i].Id))
+                        slots.Add(i);
+                }
+
+                for (var i = 0; i < ordered.Count; i++)
+                    sequence[slots[i]] = byId[ordered[i]];
+
+                for (var i = 0; i < sequence.Count; i++)
+                {
+                    if (sequence[i].ManualOrder == i)
+                        continue;
+                    sequence[i].ManualOrder = i;
+                    _fsql.Update<LinkEntity>()
+                        .Set(l => l.ManualOrder, i)
+                        .Where(l => l.Id == sequence[i].Id)
+                        .ExecuteAffrows();
+                    changed = true;
+                }
+            });
+            return changed;
+        }, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Persists the result of a link health check on the link row.</summary>
     public async Task UpdateLinkCheckAsync(
         string id,
@@ -1982,7 +2041,8 @@ public sealed class LinkRepository
 
     private int NextLinkSortOrder()
     {
-        var max = _fsql.Select<LinkEntity>().Max(l => l.SortOrder);
+        // Include trashed rows so import order keeps growing monotonically even after deletions.
+        var max = _fsql.Select<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Max(l => l.SortOrder);
         return max is null ? 0 : max.Value + 1;
     }
 
@@ -2183,6 +2243,7 @@ public sealed class LinkRepository
             FolderId = string.IsNullOrEmpty(link.FolderId) ? null : link.FolderId,
             FolderPath = link.FolderPath,
             SortOrder = link.SortOrder,
+            ManualOrder = link.ManualOrder,
             SourceBrowser = link.SourceBrowser,
             SourceFile = link.SourceFile,
             Domain = string.IsNullOrWhiteSpace(link.Domain) ? UrlNormalizer.GetDomain(link.Url) : link.Domain,
@@ -2232,6 +2293,7 @@ public sealed class LinkRepository
         FolderId = entity.FolderId ?? string.Empty,
         FolderPath = entity.FolderPath,
         SortOrder = entity.SortOrder ?? 0,
+        ManualOrder = entity.ManualOrder,
         SourceBrowser = entity.SourceBrowser,
         SourceFile = entity.SourceFile,
         Domain = entity.Domain,

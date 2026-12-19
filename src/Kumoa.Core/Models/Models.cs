@@ -120,6 +120,9 @@ public sealed class LinkRecord
     /// <summary>Original import order, preserved inside folders when sorting.</summary>
     public int SortOrder { get; set; }
 
+    /// <summary>Optional user-defined order used by the manual sort mode (null falls back to SortOrder).</summary>
+    public int? ManualOrder { get; set; }
+
     public string SourceBrowser { get; set; } = string.Empty;
     public string SourceFile { get; set; } = string.Empty;
     public string Domain { get; set; } = string.Empty;
@@ -181,6 +184,7 @@ public sealed class LinkRecord
         FolderId = FolderId,
         FolderPath = FolderPath,
         SortOrder = SortOrder,
+        ManualOrder = ManualOrder,
         SourceBrowser = SourceBrowser,
         SourceFile = SourceFile,
         Domain = Domain,

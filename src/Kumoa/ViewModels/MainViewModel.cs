@@ -244,6 +244,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public bool HasActiveProvider => _services.ActiveProvider is not null;
+    public bool IsManualSort => SelectedSort?.Key == "manual";
     public bool ShowAnalyzeButton => AllCount > 0 || IsAnalyzing;
     public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || PendingCount > 0);
 
@@ -275,7 +276,10 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedSortChanged(SortOptionViewModel? value)
     {
         if (!_suppressViewRefresh)
+        {
+            OnPropertyChanged(nameof(IsManualSort));
             RebuildView();
+        }
     }
 
     partial void OnSelectedCategoryFilterChanged(FilterChoiceViewModel? value)
@@ -473,7 +477,10 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSyncGitHub));
         OnPropertyChanged(nameof(ShowCancelCheck));
         OnPropertyChanged(nameof(CanCheckLinks));
+        OnPropertyChanged(nameof(IsManualSort));
     }
+
+    public IReadOnlyList<string> GetCheckedIds() => _checkedIds.ToList();
 
     // ---------------------------------------------------------------------
     // Filtering, sorting & options
@@ -486,6 +493,7 @@ public sealed partial class MainViewModel : ObservableObject
         SortOptions.Clear();
         SortOptions.Add(new SortOptionViewModel("recent", _loc.Get("SortRecent")));
         SortOptions.Add(new SortOptionViewModel("original", _loc.Get("SortOriginal")));
+        SortOptions.Add(new SortOptionViewModel("manual", _loc.Get("SortManual")));
         SortOptions.Add(new SortOptionViewModel("title", _loc.Get("SortTitle")));
         SortOptions.Add(new SortOptionViewModel("stars", _loc.Get("SortStars")));
         SelectedSort = SortOptions.FirstOrDefault(o => o.Key == activeKey) ?? SortOptions[0];
@@ -942,6 +950,9 @@ public sealed partial class MainViewModel : ObservableObject
         {
             "original" => query.OrderBy(l => l.SortOrder)
                                .ThenBy(l => l.ImportedAtUtc),
+            "manual" => query.OrderBy(l => l.ManualOrder ?? l.SortOrder)
+                             .ThenBy(l => l.SortOrder)
+                             .ThenBy(l => l.ImportedAtUtc),
             "title" => query.OrderBy(l => l.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
                              .ThenByDescending(l => l.ImportedAtUtc),
             "stars" => query.OrderByDescending(l => l.GitHubStars)
@@ -1082,6 +1093,23 @@ public sealed partial class MainViewModel : ObservableObject
         if (targetId is null)
             return;
 
+        await MoveLinksCoreAsync(ids, targetId);
+    }
+
+    /// <summary>Moves links to a folder (used by drag-and-drop onto sidebar folders).</summary>
+    public async Task MoveLinksToFolderAsync(IReadOnlyList<string> ids, string folderId)
+    {
+        var validIds = ids
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => _allLinks.Any(l => string.Equals(l.Id, id, StringComparison.Ordinal)))
+            .ToList();
+        if (validIds.Count == 0)
+            return;
+        await MoveLinksCoreAsync(validIds, folderId);
+    }
+
+    private async Task MoveLinksCoreAsync(IReadOnlyList<string> ids, string? targetId)
+    {
         var previousFolders = _allLinks
             .Where(l => ids.Contains(l.Id))
             .ToDictionary(l => l.Id, l => l.FolderId, StringComparer.Ordinal);
@@ -1663,6 +1691,48 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             IsSyncingGitHub = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Manual sorting (drag reorder)
+    // ---------------------------------------------------------------------
+
+    /// <summary>Moves a dragged visible link before the target link in manual sort mode.</summary>
+    public async Task ReorderVisibleAsync(string draggedId, string targetId)
+    {
+        if (!IsManualSort || string.Equals(draggedId, targetId, StringComparison.Ordinal))
+            return;
+
+        var original = Links.Select(l => l.Id).ToList();
+        var from = original.IndexOf(draggedId);
+        var to = original.IndexOf(targetId);
+        if (from < 0 || to < 0)
+            return;
+
+        var reordered = new List<string>(original);
+        reordered.RemoveAt(from);
+        var targetIndex = reordered.IndexOf(targetId);
+        reordered.Insert(targetIndex, draggedId);
+
+        try
+        {
+            if (!await _services.Repository.ReorderLinksAsync(reordered))
+                return;
+            await ReloadLinksAsync(draggedId);
+            ShowToast(
+                _loc.Get("ToastLinksReordered"),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    await _services.Repository.ReorderLinksAsync(original);
+                    await ReloadLinksAsync(draggedId);
+                    ShowToast(_loc.Get("ToastReorderUndone"));
+                });
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
         }
     }
 

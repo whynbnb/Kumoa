@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
@@ -204,6 +205,70 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanCaptureSnapshot => !IsCapturingSnapshot;
     public bool CanQuickMoveSelection => SelectedCount > 0 || SelectedLink is not null;
 
+    // ---------------------------------------------------------------------
+    // Bottom status bar (left: activity/view state, right: model/proxy/version)
+    // ---------------------------------------------------------------------
+
+    private static readonly string AppVersion = ResolveAppVersion();
+
+    public int TotalLinkCount => _allLinks.Count;
+    public bool IsStatusBusy => IsAnalyzing || IsCheckingLinks || IsSyncingGitHub || IsCapturingSnapshot;
+
+    public string StatusLeftText
+    {
+        get
+        {
+            if (IsAnalyzing)
+                return string.IsNullOrWhiteSpace(AnalyzingProgressText) ? _loc.Get("StatusAnalyzing") : AnalyzingProgressText;
+            if (IsCheckingLinks)
+                return string.IsNullOrWhiteSpace(CheckingProgressText) ? _loc.Get("StatusCheckingLinks") : CheckingProgressText;
+            if (IsSyncingGitHub)
+                return _loc.Get("StatusSyncingGitHub");
+            if (IsCapturingSnapshot)
+                return _loc.Get("StatusCapturingSnapshot");
+            if (SelectedCount > 0)
+                return _loc.Format("StatusSelectedFormat", SelectedCount);
+            return _loc.Format("StatusReadyFormat", FilteredCount, TotalLinkCount);
+        }
+    }
+
+    public string StatusModelText
+    {
+        get
+        {
+            var provider = _services.ActiveProvider;
+            return provider is null
+                ? _loc.Get("StatusModelNone")
+                : _loc.Format("StatusModelFormat", $"{provider.Name} · {provider.Model}");
+        }
+    }
+
+    public string StatusProxyText => string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl)
+        ? _loc.Get("StatusProxyOff")
+        : _loc.Get("StatusProxyOn");
+
+    public string StatusVersionText => _loc.Format("StatusVersionFormat", AppVersion);
+
+    private static string ResolveAppVersion()
+    {
+        var version = typeof(MainViewModel).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(MainViewModel).Assembly.GetName().Version?.ToString()
+            ?? "1.4.0";
+        var plus = version.IndexOf('+');
+        return plus >= 0 ? version[..plus] : version;
+    }
+
+    private void NotifyStatusBar()
+    {
+        OnPropertyChanged(nameof(TotalLinkCount));
+        OnPropertyChanged(nameof(IsStatusBusy));
+        OnPropertyChanged(nameof(StatusLeftText));
+        OnPropertyChanged(nameof(StatusModelText));
+        OnPropertyChanged(nameof(StatusProxyText));
+        OnPropertyChanged(nameof(StatusVersionText));
+    }
+
     public bool HasFolders => _allFolders.Count > 0;
     public bool HasNoFolders => _allFolders.Count == 0;
     public bool HasTags => Tags.Count > 0;
@@ -407,6 +472,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnAnalyzingProgressTextChanged(string value) => NotifyStatusBar();
+
+    partial void OnCheckingProgressTextChanged(string value) => NotifyStatusBar();
+
     partial void OnIsAnalyzingChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowCancel));
@@ -414,22 +483,26 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        NotifyStatusBar();
     }
 
     partial void OnIsSyncingGitHubChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSyncGitHub));
+        NotifyStatusBar();
     }
 
     partial void OnIsCheckingLinksChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowCancelCheck));
         OnPropertyChanged(nameof(CanCheckLinks));
+        NotifyStatusBar();
     }
 
     partial void OnIsCapturingSnapshotChanged(bool value)
     {
         OnPropertyChanged(nameof(CanCaptureSnapshot));
+        NotifyStatusBar();
     }
 
     private void NotifySelectedChanged()
@@ -445,6 +518,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedCountChanged(int value)
     {
         OnPropertyChanged(nameof(CanQuickMoveSelection));
+        NotifyStatusBar();
     }
 
     private void NotifyFilterFlags()
@@ -472,6 +546,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderCountText));
         OnPropertyChanged(nameof(CurrentModelText));
         OnPropertyChanged(nameof(HasActiveProvider));
+        NotifyStatusBar();
         OnPropertyChanged(nameof(ShowAnalyzeButton));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));

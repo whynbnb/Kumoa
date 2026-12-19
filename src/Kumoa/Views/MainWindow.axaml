@@ -11,10 +11,10 @@
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
 
-  <Grid ColumnDefinitions="236,*,408">
+  <Grid ColumnDefinitions="236,*,408" RowDefinitions="*,Auto">
 
     <!-- ============================== Sidebar ============================== -->
-    <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
+    <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="Auto,*,Auto" Margin="14,20,14,14">
 
@@ -236,7 +236,7 @@
     </Border>
 
     <!-- ============================== Center column ============================== -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="24,20,20,0">
+    <Grid Grid.Row="0" Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="24,20,20,0">
 
       <!-- Header -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
@@ -613,7 +613,7 @@
     </Grid>
 
     <!-- ============================== Detail panel ============================== -->
-    <Border Grid.Column="2" Background="{DynamicResource PanelBgBrush}"
+    <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource PanelBgBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
       <Grid>
 
@@ -1041,8 +1041,33 @@
       </Grid>
     </Border>
 
+    <!-- ============================== Status bar ============================== -->
+    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusBar">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+          <Border Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusLeftText}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLeftText}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconRobot}" Width="12" Height="12" />
+            <TextBlock Text="{Binding StatusModelText}" VerticalAlignment="Center" MaxWidth="300"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusModelText}" />
+          </StackPanel>
+          <TextBlock Text="·" VerticalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconEarth}" Width="12" Height="12" />
+            <TextBlock Text="{Binding StatusProxyText}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="·" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusVersionText}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- ============================== Toast ============================== -->
-    <Border Grid.ColumnSpan="3" Classes="toast" Classes.error="{Binding IsToastError}"
+    <Border Grid.Row="0" Grid.ColumnSpan="3" Classes="toast" Classes.error="{Binding IsToastError}"
             IsVisible="{Binding IsToastVisible}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
             Margin="0,0,0,26" MaxWidth="760">
       <StackPanel Orientation="Horizontal" Spacing="10">

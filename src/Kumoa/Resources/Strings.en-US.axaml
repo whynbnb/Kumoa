@@ -669,4 +669,17 @@ Design Inspiration</x:String>
   <x:String x:Key="GitHubLatestCommit">Latest commit</x:String>
   <x:String x:Key="GitHubNoRelease">No release or tag</x:String>
   <x:String x:Key="GitHubNoCommit">No commit info</x:String>
+
+  <!-- Bottom status bar -->
+  <x:String x:Key="StatusAnalyzing">Analyzing…</x:String>
+  <x:String x:Key="StatusCheckingLinks">Checking links…</x:String>
+  <x:String x:Key="StatusSyncingGitHub">Syncing GitHub metadata…</x:String>
+  <x:String x:Key="StatusCapturingSnapshot">Capturing page snapshot…</x:String>
+  <x:String x:Key="StatusSelectedFormat">{0} link(s) selected</x:String>
+  <x:String x:Key="StatusReadyFormat">Ready · showing {0} of {1} links</x:String>
+  <x:String x:Key="StatusModelFormat">Model: {0}</x:String>
+  <x:String x:Key="StatusModelNone">Model: not configured</x:String>
+  <x:String x:Key="StatusProxyOn">Proxy: on</x:String>
+  <x:String x:Key="StatusProxyOff">Proxy: direct</x:String>
+  <x:String x:Key="StatusVersionFormat">Kumoa v{0}</x:String>
 </ResourceDictionary>

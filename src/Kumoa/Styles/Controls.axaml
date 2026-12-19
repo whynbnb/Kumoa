@@ -722,6 +722,21 @@
     <Setter Property="Opacity" Value="0.45" />
   </Style>
 
+  <Style Selector="Border.statusBar">
+    <Setter Property="Background" Value="{DynamicResource SidebarBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="14,5" />
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="Border.statusBar TextBlock">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+  </Style>
+  <Style Selector="Border.statusBar PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+  </Style>
+
   <Style Selector="Border.toast">
     <Setter Property="Background" Value="{DynamicResource ToastBgBrush}" />
     <Setter Property="CornerRadius" Value="14" />

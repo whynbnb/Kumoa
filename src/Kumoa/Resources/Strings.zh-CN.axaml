@@ -669,4 +669,17 @@
   <x:String x:Key="GitHubLatestCommit">最新提交</x:String>
   <x:String x:Key="GitHubNoRelease">暂无 Release / Tag</x:String>
   <x:String x:Key="GitHubNoCommit">暂无提交信息</x:String>
+
+  <!-- Bottom status bar -->
+  <x:String x:Key="StatusAnalyzing">正在分析…</x:String>
+  <x:String x:Key="StatusCheckingLinks">正在检测链接…</x:String>
+  <x:String x:Key="StatusSyncingGitHub">正在同步 GitHub 信息…</x:String>
+  <x:String x:Key="StatusCapturingSnapshot">正在抓取网页快照…</x:String>
+  <x:String x:Key="StatusSelectedFormat">已选择 {0} 个链接</x:String>
+  <x:String x:Key="StatusReadyFormat">就绪 · 显示 {0} / {1} 个链接</x:String>
+  <x:String x:Key="StatusModelFormat">模型：{0}</x:String>
+  <x:String x:Key="StatusModelNone">模型：未配置</x:String>
+  <x:String x:Key="StatusProxyOn">代理：已启用</x:String>
+  <x:String x:Key="StatusProxyOff">代理：直连</x:String>
+  <x:String x:Key="StatusVersionFormat">Kumoa v{0}</x:String>
 </ResourceDictionary>

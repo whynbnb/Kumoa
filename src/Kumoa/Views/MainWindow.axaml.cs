@@ -48,6 +48,86 @@ public partial class MainWindow : Window
         };
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (_viewModel is null || _services is null)
+        {
+            base.OnKeyDown(e);
+            return;
+        }
+
+        var key = e.Key;
+        var modifiers = e.KeyModifiers;
+        var command = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        var shift = (modifiers & KeyModifiers.Shift) != 0;
+        var isTextInput = FocusManager?.GetFocusedElement() is TextBox;
+
+        if (command)
+        {
+            switch (key)
+            {
+                case Key.F:
+                    FocusSearch();
+                    e.Handled = true;
+                    return;
+                case Key.N when !shift:
+                    _ = ShowLinkEditorAsync(null);
+                    e.Handled = true;
+                    return;
+                case Key.I when !shift:
+                    _ = PickAndImportAsync();
+                    e.Handled = true;
+                    return;
+                case Key.E when !shift && _viewModel.SelectedLink is { } selected:
+                    _ = ShowLinkEditorAsync(selected.Model);
+                    e.Handled = true;
+                    return;
+                case Key.A when !isTextInput:
+                    if (shift)
+                        _viewModel.InvertSelectionCommand.Execute(null);
+                    else
+                        _viewModel.SelectAllVisibleCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+            }
+        }
+        else if (!isTextInput)
+        {
+            switch (key)
+            {
+                case Key.Delete:
+                case Key.Back:
+                    if (_viewModel.SelectedCount > 0)
+                        _viewModel.DeleteCheckedCommand.Execute(null);
+                    else
+                        _viewModel.DeleteSelectedCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.Enter:
+                    _viewModel.OpenSelectedCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.Escape:
+                    _viewModel.ClearAllFiltersCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.OemQuestion:
+                case Key.Divide:
+                    FocusSearch();
+                    e.Handled = true;
+                    return;
+            }
+        }
+
+        base.OnKeyDown(e);
+    }
+
+    private void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
     private async void OnImportClick(object? sender, RoutedEventArgs e) => await PickAndImportAsync();
 
     private async Task PickAndImportAsync()

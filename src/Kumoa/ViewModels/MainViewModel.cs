@@ -43,6 +43,7 @@ public sealed partial class MainViewModel : ObservableObject
     private int _batchFailed;
     private string? _batchLastError;
     private string? _batchWarning;
+    private Func<Task>? _toastAction;
     private int _checkTotal;
     private int _checkCompleted;
     private int _checkOk;
@@ -150,6 +151,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsToastError { get; set; }
+
+    [ObservableProperty]
+    public partial string ToastActionText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasToastAction { get; set; }
 
     // ---------------------------------------------------------------------
     // Selection & computed bindings
@@ -364,7 +371,15 @@ public sealed partial class MainViewModel : ObservableObject
         {
             await _services.Repository.SetArchivedAsync(record.Id, target);
             await ReloadLinksAsync(record.Id);
-            ShowToast(_loc.Get(target ? "ToastArchived" : "ToastUnarchived"));
+            ShowToast(
+                _loc.Get(target ? "ToastArchived" : "ToastUnarchived"),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    await _services.Repository.SetArchivedAsync(record.Id, !target);
+                    await ReloadLinksAsync(record.Id);
+                    ShowToast(_loc.Get(target ? "ToastUnarchived" : "ToastArchived"));
+                });
         }
         catch (Exception ex)
         {
@@ -750,7 +765,22 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var id in subtreeIds)
                 _collapsedFolderIds.Remove(id);
             await ReloadLinksAsync();
-            ShowToast(_loc.Format("ToastFolderDeletedFormat", folder.Name, result.LinksDeleted));
+            ShowToast(
+                _loc.Format("ToastFolderDeletedFormat", folder.Name, result.LinksDeleted),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    try
+                    {
+                        var restored = await _services.Repository.RestoreFolderAsync(folderId);
+                        await ReloadLinksAsync();
+                        ShowToast(_loc.Format("ToastUndoFolderRestoredFormat", restored.FoldersRestored, restored.LinksRestored));
+                    }
+                    catch (Exception ex)
+                    {
+                        ShowToast(FolderErrorMessage(ex), isError: true);
+                    }
+                });
         }
         catch (Exception ex)
         {
@@ -1049,6 +1079,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (targetId is null)
             return;
 
+        var previousFolders = _allLinks
+            .Where(l => ids.Contains(l.Id))
+            .ToDictionary(l => l.Id, l => l.FolderId, StringComparer.Ordinal);
         try
         {
             var moved = await _services.Repository.MoveLinksAsync(ids, targetId);
@@ -1057,7 +1090,16 @@ public sealed partial class MainViewModel : ObservableObject
                 ? _loc.Get("CleanupUnfiled")
                 : _allFolders.FirstOrDefault(f => string.Equals(f.Id, targetId, StringComparison.Ordinal))?.Path
                   ?? _loc.Get("CleanupUnfiled");
-            ShowToast(_loc.Format("ToastLinksMovedFormat", moved, targetName));
+            ShowToast(
+                _loc.Format("ToastLinksMovedFormat", moved, targetName),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    foreach (var group in previousFolders.GroupBy(pair => pair.Value, StringComparer.Ordinal))
+                        await _services.Repository.MoveLinksAsync(group.Select(pair => pair.Key).ToList(), group.Key);
+                    await ReloadLinksAsync();
+                    ShowToast(_loc.Get("ToastMoveUndone"));
+                });
         }
         catch (Exception ex)
         {
@@ -1327,7 +1369,17 @@ public sealed partial class MainViewModel : ObservableObject
 
             SelectedCount = _checkedIds.Count;
             await ReloadLinksAsync();
-            ShowToast(_loc.Format("ToastDeletedFormat", ids.Count));
+            ShowToast(
+                _loc.Format("ToastDeletedFormat", ids.Count),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    var result = await _services.Repository.RestoreLinksAsync(ids);
+                    await ReloadLinksAsync();
+                    ShowToast(result.Restored > 0
+                        ? _loc.Format("ToastUndoRestoredFormat", result.Restored)
+                        : _loc.Get("ToastUndoNothing"));
+                });
         }
         catch (Exception ex)
         {
@@ -1773,16 +1825,41 @@ public sealed partial class MainViewModel : ObservableObject
     // Toasts & service events
     // ---------------------------------------------------------------------
 
-    public void ShowToast(string message, bool isError = false)
+    public void ShowToast(string message, bool isError = false, string? actionText = null, Func<Task>? action = null)
     {
         _toastCts?.Cancel();
         _toastCts?.Dispose();
         var cts = new CancellationTokenSource();
         _toastCts = cts;
+        _toastAction = action;
+        ToastActionText = action is null ? string.Empty : actionText ?? string.Empty;
+        HasToastAction = action is not null;
         ToastMessage = message;
         IsToastError = isError;
         IsToastVisible = true;
-        _ = HideToastLaterAsync(cts, isError ? 6500 : 4000);
+        _ = HideToastLaterAsync(cts, action is not null ? 7000 : isError ? 6500 : 4000);
+    }
+
+    [RelayCommand]
+    private async Task InvokeToastActionAsync()
+    {
+        var action = _toastAction;
+        _toastAction = null;
+        HasToastAction = false;
+        ToastActionText = string.Empty;
+        _toastCts?.Cancel();
+        IsToastVisible = false;
+        if (action is null)
+            return;
+
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
     }
 
     private async Task HideToastLaterAsync(CancellationTokenSource cts, int delayMilliseconds)
@@ -1804,6 +1881,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void DismissToast()
     {
         _toastCts?.Cancel();
+        _toastAction = null;
+        HasToastAction = false;
+        ToastActionText = string.Empty;
         IsToastVisible = false;
     }
 

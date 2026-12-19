@@ -317,8 +317,12 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <CheckBox IsChecked="{Binding OnlyGitHubEnriched, Mode=TwoWay}" VerticalAlignment="Center"
-                    Content="{DynamicResource FilterGitHubEnriched}" ToolTip.Tip="{DynamicResource FilterGitHubEnrichedTooltip}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                      ToolTip.Tip="{DynamicResource FilterGitHubEnrichedTooltip}">
+            <CheckBox IsChecked="{Binding OnlyGitHubEnriched, Mode=TwoWay}" VerticalAlignment="Center" />
+            <TextBlock Text="{DynamicResource FilterGitHubEnriched}" FontSize="12.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          </StackPanel>
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding HasAnyExtraFilters}">

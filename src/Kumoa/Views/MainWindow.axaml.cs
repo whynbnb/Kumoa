@@ -152,7 +152,7 @@ public partial class MainWindow : Window
             var scrollViewer = FindLinkListScrollViewer();
             if (scrollViewer is not null)
                 scrollViewer.Offset = new Vector(scrollViewer.Offset.X, 0);
-        }, DispatcherPriority.Loaded);
+        }, DispatcherPriority.ContextIdle);
     }
 
     private ScrollViewer? FindLinkListScrollViewer()
@@ -177,18 +177,38 @@ public partial class MainWindow : Window
         _scrollAnchorId = null;
         if (anchorId is null)
             return;
+        RestoreLinkListAnchorStep(anchorId, anchorTop, attempt: 0);
+    }
 
+    private void RestoreLinkListAnchorStep(string anchorId, double anchorTop, int attempt)
+    {
+        // ContextIdle runs after layout/render, so container positions and scroll extent are up to date.
         Dispatcher.UIThread.Post(() =>
         {
+            if (_viewModel is null)
+                return;
             var scrollViewer = FindLinkListScrollViewer();
             if (scrollViewer is null)
                 return;
+
             var target = LinkList.GetVisualDescendants()
                 .OfType<ListBoxItem>()
                 .FirstOrDefault(c => c.DataContext is LinkItemViewModel item &&
                                      string.Equals(item.Id, anchorId, StringComparison.Ordinal));
             if (target is null)
+            {
+                // If heavy height changes pushed the anchor outside the realized range, bring it back
+                // by index and measure it again on the next idle pass.
+                if (attempt >= 2)
+                    return;
+                var index = FindLinkIndex(anchorId);
+                if (index < 0)
+                    return;
+                LinkList.ScrollIntoView(index);
+                RestoreLinkListAnchorStep(anchorId, anchorTop, attempt + 1);
                 return;
+            }
+
             var newTop = target.TranslatePoint(new Point(0, 0), LinkList)?.Y;
             if (newTop is null)
                 return;
@@ -199,7 +219,19 @@ public partial class MainWindow : Window
             var newOffset = Math.Clamp(scrollViewer.Offset.Y + delta, 0, maxOffset);
             if (Math.Abs(newOffset - scrollViewer.Offset.Y) > 0.5)
                 scrollViewer.Offset = new Vector(scrollViewer.Offset.X, newOffset);
-        }, DispatcherPriority.Loaded);
+        }, DispatcherPriority.ContextIdle);
+    }
+
+    private int FindLinkIndex(string linkId)
+    {
+        if (_viewModel is null)
+            return -1;
+        for (var i = 0; i < _viewModel.Links.Count; i++)
+        {
+            if (string.Equals(_viewModel.Links[i].Id, linkId, StringComparison.Ordinal))
+                return i;
+        }
+        return -1;
     }
 
     private (string Id, double Top)? FindTopVisibleLinkContainer()

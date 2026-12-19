@@ -526,7 +526,8 @@
   <Style Selector="Border.linkCard">
     <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <!-- Keep the border thickness identical in normal and selected states so clicking a card never changes its measured height. -->
+    <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="14" />
     <Setter Property="Padding" Value="14,13" />
     <Setter Property="BoxShadow" Value="0 1 2 0 #08000000" />
@@ -538,7 +539,6 @@
   <Style Selector="Border.linkCard.current">
     <Setter Property="Background" Value="{DynamicResource CardSelectedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="BoxShadow" Value="0 5 16 0 #16000000" />
   </Style>
 

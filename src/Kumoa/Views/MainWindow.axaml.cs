@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kumoa.Core.Models;
 using Kumoa.Services;
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
         viewModel.RequestTextInput = PickTextInputAsync;
         viewModel.PickExportPath = PickExportPathAsync;
         viewModel.RequestOpenReader = record => _ = ShowReaderAsync(record);
+        viewModel.ListResetRequested += ScrollLinkListToTop;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -135,6 +137,18 @@ public partial class MainWindow : Window
     {
         SearchBox.Focus();
         SearchBox.SelectAll();
+    }
+
+    private void ScrollLinkListToTop()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (LinkList.ItemCount > 0)
+                LinkList.ScrollIntoView(0);
+            var scrollViewer = LinkList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (scrollViewer is not null)
+                scrollViewer.Offset = new Vector(scrollViewer.Offset.X, 0);
+        }, DispatcherPriority.Loaded);
     }
 
     // ---------------------------------------------------------------------

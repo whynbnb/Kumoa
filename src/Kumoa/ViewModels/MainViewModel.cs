@@ -96,6 +96,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Set by the main window to open the offline reader for a page snapshot.</summary>
     public Action<PageSnapshotRecord>? RequestOpenReader { get; set; }
 
+    /// <summary>Raised when filters, search or sort change so the main window scrolls the link list back to the top.</summary>
+    public event Action? ListResetRequested;
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -278,7 +281,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSearchQueryChanged(string value)
     {
         if (!_suppressViewRefresh)
-            RebuildView();
+            RebuildView(resetScroll: true);
     }
 
     partial void OnSelectedSortChanged(SortOptionViewModel? value)
@@ -286,7 +289,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!_suppressViewRefresh)
         {
             OnPropertyChanged(nameof(IsManualSort));
-            RebuildView();
+            RebuildView(resetScroll: true);
         }
     }
 
@@ -295,7 +298,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suppressViewRefresh)
             return;
         _categoryFilter = value is null || value.Key == "all" ? null : value.Key;
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     partial void OnSelectedDomainFilterChanged(FilterChoiceViewModel? value)
@@ -303,7 +306,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suppressViewRefresh)
             return;
         _domainFilter = value is null || value.Key == "all" ? null : value.Key;
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     partial void OnSelectedStatusFilterChanged(FilterChoiceViewModel? value)
@@ -311,7 +314,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suppressViewRefresh)
             return;
         _statusFilter = value is null || value.Key == "all" ? null : value.Key;
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     partial void OnOnlyGitHubEnrichedChanged(bool value)
@@ -319,7 +322,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suppressViewRefresh)
             return;
         _onlyGitHubEnriched = value;
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     partial void OnSelectedLinkChanged(LinkItemViewModel? value)
@@ -679,7 +682,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _folderFilter = string.Equals(_folderFilter, key, StringComparison.Ordinal) ? null : key;
         RefreshFilterOptions();
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     private void ToggleFolderExpanded(string key)
@@ -866,7 +869,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _tagFilter = string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
         RefreshFilterOptions();
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     [RelayCommand]
@@ -878,7 +881,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         _filterKind = kind;
         NotifyFilterFlags();
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     [RelayCommand]
@@ -890,7 +893,7 @@ public sealed partial class MainViewModel : ObservableObject
         _tagFilter = null;
         ResetDetailFilterSelections();
         RefreshFilterOptions();
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     [RelayCommand]
@@ -905,7 +908,7 @@ public sealed partial class MainViewModel : ObservableObject
         ResetDetailFilterSelections();
         NotifyFilterFlags();
         RefreshFilterOptions();
-        RebuildView();
+        RebuildView(resetScroll: true);
     }
 
     private static string BuildHaystack(LinkRecord link)
@@ -918,7 +921,7 @@ public sealed partial class MainViewModel : ObservableObject
             string.Join(' ', link.GitHubTopics));
     }
 
-    private void RebuildView()
+    private void RebuildView(bool resetScroll = false)
     {
         if (_suppressViewRefresh)
             return;
@@ -1017,6 +1020,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         NotifySelectedChanged();
         NotifyComputedState();
+        if (resetScroll)
+            ListResetRequested?.Invoke();
     }
 
     // ---------------------------------------------------------------------

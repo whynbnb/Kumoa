@@ -229,11 +229,17 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool HasNoSummary => !HasSummary;
     public string SummaryText => HasSummary ? Model.Summary : _loc.Get("EmptySummary");
     public bool SummaryIsPlaceholder => !HasSummary && string.IsNullOrWhiteSpace(Model.Description);
+
+    /// <summary>GitHub cards already show owner/repo and description in the title, so the URL line is redundant.</summary>
+    public bool ShowListUrl => !IsGitHub;
+
+    /// <summary>Hide the summary row completely when there is nothing meaningful to show.</summary>
+    public bool HasListSummary => HasSummary || (!IsGitHub && !string.IsNullOrWhiteSpace(Model.Description));
     public string ListSummaryText => HasSummary
         ? Model.Summary
-        : !string.IsNullOrWhiteSpace(Model.Description)
+        : !IsGitHub && !string.IsNullOrWhiteSpace(Model.Description)
             ? Model.Description
-            : _loc.Get("EmptySummary");
+            : string.Empty;
 
     public bool HasDescription => !string.IsNullOrWhiteSpace(Model.Description);
     public string DescriptionText => HasDescription ? Model.Description : _loc.Get("DetailNoDescription");

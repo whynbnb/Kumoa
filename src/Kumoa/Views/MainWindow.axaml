@@ -489,31 +489,34 @@
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
 
                   <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                            VerticalAlignment="Top" Margin="0,13,6,0"
+                            VerticalAlignment="Center" Margin="0,0,8,0"
                             ToolTip.Tip="{DynamicResource SelectTooltip}" />
 
-                  <Grid Grid.Column="1" Width="42" Height="42" VerticalAlignment="Top" Margin="0,2,12,0">
-                    <Border Width="42" Height="42" CornerRadius="13" Background="{Binding AvatarBackground}">
-                      <TextBlock Text="{Binding AvatarGlyph}" FontSize="17" FontWeight="Bold"
+                  <Grid Grid.Column="1" Width="36" Height="36" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Border Width="36" Height="36" CornerRadius="11" Background="{Binding AvatarBackground}">
+                      <TextBlock Text="{Binding AvatarGlyph}" FontSize="15" FontWeight="Bold"
                                  Foreground="{Binding AvatarForeground}"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <Border IsVisible="{Binding IsGitHub}" Width="18" Height="18" CornerRadius="9"
+                    <Border IsVisible="{Binding IsGitHub}" Width="16" Height="16" CornerRadius="8"
                             Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4">
-                      <PathIcon Data="{StaticResource IconGitHub}" Width="11" Height="11"
+                            BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3">
+                      <PathIcon Data="{StaticResource IconGitHub}" Width="10" Height="10"
                                 Foreground="{DynamicResource TextPrimaryBrush}" />
                     </Border>
                   </Grid>
 
-                  <StackPanel Grid.Column="2" Spacing="3">
-                    <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold"
+                  <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding DisplayUrl}" Classes="caption" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding ListSummaryText}" Classes="muted" TextWrapping="Wrap" MaxLines="2"
-                               TextTrimming="CharacterEllipsis" Margin="0,2,0,2" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0" IsVisible="{Binding HasTags}">
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Title}" />
+                    <TextBlock Text="{Binding DisplayUrl}" Classes="caption" IsVisible="{Binding ShowListUrl}"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ListSummaryText}" Classes="muted" IsVisible="{Binding HasListSummary}"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding ListSummaryText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,0,0" IsVisible="{Binding HasTags}">
                       <ItemsControl ItemsSource="{Binding VisibleTags}">
                         <ItemsControl.ItemsPanel>
                           <ItemsPanelTemplate>
@@ -534,7 +537,7 @@
                     </StackPanel>
                   </StackPanel>
 
-                  <StackPanel Grid.Column="3" Spacing="8" Margin="10,0,0,0" HorizontalAlignment="Right">
+                  <StackPanel Grid.Column="3" Spacing="5" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
                             ToolTip.Tip="{DynamicResource FavoriteTooltip}" HorizontalAlignment="Right">
                       <Grid Width="16" Height="16">

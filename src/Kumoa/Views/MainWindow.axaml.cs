@@ -32,6 +32,9 @@ public partial class MainWindow : Window
 
         viewModel.RequestOpenSettings = () => _ = OpenSettingsAsync("providers");
         viewModel.ConfirmDeleteAsync = ConfirmDeleteAsync;
+        viewModel.RequestFolderName = PickFolderNameAsync;
+        viewModel.RequestFolderMoveTarget = PickFolderMoveTargetAsync;
+        viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -177,6 +180,30 @@ public partial class MainWindow : Window
             loc.Format("ConfirmDeleteMessageFormat", count),
             loc.Get("Delete"),
             loc.Get("Cancel"));
+        return await dialog.ShowDialog<bool>(this);
+    }
+
+    private async Task<string?> PickFolderNameAsync(string? initialName, string? contextPath)
+    {
+        if (_services is null)
+            return null;
+        var dialog = new FolderNameWindow(_services, initialName, contextPath);
+        return await dialog.ShowDialog<bool>(this) ? dialog.FolderName : null;
+    }
+
+    private async Task<string?> PickFolderMoveTargetAsync(string folderId, string folderName, string folderPath)
+    {
+        if (_services is null)
+            return null;
+        var folders = await _services.Repository.GetFoldersAsync();
+        var dialog = new FolderMoveWindow(_services, folderId, folderPath, folders);
+        return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private async Task<bool> ConfirmDeleteFolderAsync(string title, string message)
+    {
+        var loc = _services.Localization;
+        var dialog = new ConfirmWindow(title, message, loc.Get("Delete"), loc.Get("Cancel"));
         return await dialog.ShowDialog<bool>(this);
     }
 }

@@ -423,4 +423,101 @@ public class LinkRepositoryTests
         Assert.Equal(oldFolder.Id, link!.FolderId);
         Assert.Equal("Archive / 2026 / Old", link.FolderPath);
     }
+
+    [Fact]
+    public async Task FolderManagement_CreateRenameMoveAndDelete_KeepsTreeAndLinksInSync()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        BookmarkFolder[] tree =
+        [
+            Folder("Work", 0,
+                Folder("Dev", 0, Folder("Sub", 0)),
+                Folder("Archive", 1)),
+            Folder("Reading", 1),
+        ];
+        BookmarkEntry[] entries =
+        [
+            new()
+            {
+                Url = "https://example.com/sub",
+                Title = "Sub link",
+                FolderPath = "Work / Dev / Sub",
+                FolderSegments = ["Work", "Dev", "Sub"],
+                SourceBrowser = "Chromium",
+                Tags = ["only-sub"],
+            },
+            new()
+            {
+                Url = "https://example.com/reading",
+                Title = "Reading link",
+                FolderPath = "Reading",
+                FolderSegments = ["Reading"],
+                SourceBrowser = "Chromium",
+            },
+        ];
+        await repo.ImportAsync(entries, tree);
+        var folders = await repo.GetFoldersAsync();
+        var work = folders.Single(f => f.Path == "Work");
+        var dev = folders.Single(f => f.Path == "Work / Dev");
+        var reading = folders.Single(f => f.Path == "Reading");
+
+        // Create (root and nested) with duplicate protection and appended ordering.
+        var createdRoot = await repo.AddFolderAsync(null, "Inbox");
+        Assert.Equal("Inbox", createdRoot.Path);
+        Assert.Equal(string.Empty, createdRoot.ParentId);
+        Assert.Equal(2, createdRoot.SortOrder);
+        var createdChild = await repo.AddFolderAsync(work.Id, "New child");
+        Assert.Equal("Work / New child", createdChild.Path);
+        Assert.Equal(2, createdChild.SortOrder);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.AddFolderAsync(work.Id, "new child"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.AddFolderAsync("missing", "X"));
+
+        // Rename updates descendant paths and link caches; collisions are rejected.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.RenameFolderAsync(dev.Id, "Archive"));
+        await repo.RenameFolderAsync(dev.Id, "Engineering");
+        folders = await repo.GetFoldersAsync();
+        var engineering = folders.Single(f => f.Id == dev.Id);
+        Assert.Equal("Work / Engineering", engineering.Path);
+        Assert.Equal("Work / Engineering / Sub", folders.Single(f => f.Name == "Sub").Path);
+        var subLink = (await repo.GetLinksAsync()).Single(l => l.Url == "https://example.com/sub");
+        Assert.Equal("Work / Engineering / Sub", subLink.FolderPath);
+        Assert.Equal("Engineering", engineering.Name);
+
+        // Move under another root updates the whole subtree; cycles/collisions are rejected.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.MoveFolderAsync(dev.Id, folders.Single(f => f.Name == "Sub").Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.MoveFolderAsync("missing", reading.Id));
+        await repo.MoveFolderAsync(dev.Id, reading.Id);
+        folders = await repo.GetFoldersAsync();
+        engineering = folders.Single(f => f.Id == dev.Id);
+        var sub = folders.Single(f => f.Name == "Sub");
+        Assert.Equal(reading.Id, engineering.ParentId);
+        Assert.Equal("Reading / Engineering", engineering.Path);
+        Assert.Equal("Reading / Engineering / Sub", sub.Path);
+        Assert.Equal("Reading / Engineering / Sub", (await repo.GetLinksAsync()).Single(l => l.Url == "https://example.com/sub").FolderPath);
+
+        // Move back to the root.
+        await repo.MoveFolderAsync(dev.Id, string.Empty);
+        folders = await repo.GetFoldersAsync();
+        engineering = folders.Single(f => f.Id == dev.Id);
+        Assert.Equal(string.Empty, engineering.ParentId);
+        Assert.Equal("Engineering", engineering.Path);
+        Assert.Equal("Engineering / Sub", folders.Single(f => f.Name == "Sub").Path);
+
+        // Deleting a folder removes its subtree and links, keeps other content, and cleans orphan tags.
+        var beforeCount = (await repo.GetFoldersAsync()).Count;
+        var deleted = await repo.DeleteFolderAsync(engineering.Id);
+        Assert.Equal(2, deleted.FoldersDeleted);
+        Assert.Equal(1, deleted.LinksDeleted);
+        folders = await repo.GetFoldersAsync();
+        Assert.Equal(beforeCount - 2, folders.Count);
+        Assert.DoesNotContain(folders, f => f.Name is "Engineering" or "Sub");
+        var remaining = await repo.GetLinksAsync();
+        var onlyReading = Assert.Single(remaining);
+        Assert.Equal("https://example.com/reading", onlyReading.Url);
+        Assert.DoesNotContain(repo.Orm.Select<TagEntity>().ToList(), tag => tag.Name == "only-sub");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.DeleteFolderAsync("missing"));
+    }
 }

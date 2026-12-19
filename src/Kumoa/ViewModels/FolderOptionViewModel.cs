@@ -4,11 +4,19 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Kumoa.ViewModels;
 
+/// <summary>Callbacks supplied by MainViewModel for a folder row's selection and context menu.</summary>
+public sealed record FolderOptionActions(
+    Action<string> Select,
+    Action<string> ToggleExpand,
+    Func<string, Task> CreateSubfolder,
+    Func<string, Task> Rename,
+    Func<string, Task> Move,
+    Func<string, Task> Delete);
+
 /// <summary>Sidebar row for a folder in the unlimited-depth folder tree.</summary>
 public sealed partial class FolderOptionViewModel : ObservableObject
 {
-    private readonly Action<string> _onSelect;
-    private readonly Action<string> _onToggleExpand;
+    private readonly FolderOptionActions _actions;
 
     public FolderOptionViewModel(
         string key,
@@ -19,8 +27,7 @@ public sealed partial class FolderOptionViewModel : ObservableObject
         bool isSelected,
         bool hasChildren,
         bool isExpanded,
-        Action<string> onSelect,
-        Action<string> onToggleExpand)
+        FolderOptionActions actions)
     {
         Key = key;
         DisplayName = displayName;
@@ -30,8 +37,7 @@ public sealed partial class FolderOptionViewModel : ObservableObject
         HasChildren = hasChildren;
         IsSelected = isSelected;
         IsExpanded = isExpanded;
-        _onSelect = onSelect;
-        _onToggleExpand = onToggleExpand;
+        _actions = actions;
     }
 
     public string Key { get; }
@@ -55,8 +61,23 @@ public sealed partial class FolderOptionViewModel : ObservableObject
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(IsCollapsed));
 
     [RelayCommand]
-    private void Select() => _onSelect(Key);
+    private void Select() => _actions.Select(Key);
 
     [RelayCommand]
-    private void ToggleExpand() => _onToggleExpand(Key);
+    private void ToggleExpand() => _actions.ToggleExpand(Key);
+
+    [RelayCommand]
+    private Task CreateSubfolderAsync() => _actions.CreateSubfolder(Key);
+
+    [RelayCommand]
+    private Task RenameAsync() => _actions.Rename(Key);
+
+    [RelayCommand]
+    private Task MoveAsync() => _actions.Move(Key);
+
+    [RelayCommand]
+    private Task DeleteAsync() => _actions.Delete(Key);
 }
+
+/// <summary>Folder choice row used by the move-folder dialog.</summary>
+public sealed record FolderChoiceOption(string Id, string DisplayName, string Tooltip, Thickness IndentMargin);

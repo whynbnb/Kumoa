@@ -63,6 +63,15 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Set by the main window; shows a confirmation dialog and returns the user's choice.</summary>
     public Func<int, Task<bool>>? ConfirmDeleteAsync { get; set; }
 
+    /// <summary>Asks for a folder name: initialName is null for a new folder, otherwise rename mode; contextPath is the parent/old path.</summary>
+    public Func<string?, string?, Task<string?>>? RequestFolderName { get; set; }
+
+    /// <summary>Asks for a destination folder id (empty string = root) or null when cancelled.</summary>
+    public Func<string, string, string, Task<string?>>? RequestFolderMoveTarget { get; set; }
+
+    /// <summary>Shows a confirmation dialog for deleting a folder subtree.</summary>
+    public Func<string, string, Task<bool>>? ConfirmFolderDeleteAsync { get; set; }
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -334,8 +343,13 @@ public sealed partial class MainViewModel : ObservableObject
                     string.Equals(_folderFilter, folder.Id, StringComparison.Ordinal),
                     hasChildren,
                     isExpanded,
-                    ToggleFolder,
-                    ToggleFolderExpanded));
+                    new FolderOptionActions(
+                        ToggleFolder,
+                        ToggleFolderExpanded,
+                        CreateSubfolderAsync,
+                        RenameFolderAsync,
+                        MoveFolderAsync,
+                        DeleteFolderAsync)));
                 if (hasChildren && isExpanded)
                     AppendFolders(folder.Id, depth + 1);
             }
@@ -374,6 +388,132 @@ public sealed partial class MainViewModel : ObservableObject
             _collapsedFolderIds.Remove(key);
         RefreshFilterOptions();
     }
+
+    public void ExpandFolder(string folderId) => _collapsedFolderIds.Remove(folderId);
+
+    [RelayCommand]
+    private Task CreateRootFolderAsync() => CreateFolderCoreAsync(null, string.Empty);
+
+    private Task CreateSubfolderAsync(string folderId)
+    {
+        var parent = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        return CreateFolderCoreAsync(folderId, parent?.Path ?? string.Empty);
+    }
+
+    private async Task CreateFolderCoreAsync(string? parentId, string contextPath)
+    {
+        if (RequestFolderName is null)
+            return;
+        var name = await RequestFolderName(null, contextPath);
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        try
+        {
+            await _services.Repository.AddFolderAsync(parentId, name.Trim());
+            if (!string.IsNullOrEmpty(parentId))
+                _collapsedFolderIds.Remove(parentId);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Get("ToastFolderCreated"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task RenameFolderAsync(string folderId)
+    {
+        if (RequestFolderName is null)
+            return;
+        var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var name = await RequestFolderName(folder.Name, folder.Path);
+        if (name is null)
+            return;
+        name = name.Trim();
+        if (name.Length == 0 || string.Equals(name, folder.Name, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            await _services.Repository.RenameFolderAsync(folderId, name);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Get("ToastFolderRenamed"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task MoveFolderAsync(string folderId)
+    {
+        if (RequestFolderMoveTarget is null)
+            return;
+        var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var targetId = await RequestFolderMoveTarget(folder.Id, folder.Name, folder.Path);
+        if (targetId is null || string.Equals(targetId, folder.ParentId, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            await _services.Repository.MoveFolderAsync(folderId, targetId);
+            if (!string.IsNullOrEmpty(targetId))
+                _collapsedFolderIds.Remove(targetId);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Get("ToastFolderMoved"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task DeleteFolderAsync(string folderId)
+    {
+        var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var subtreeIds = GetFolderSubtreeIds(folderId);
+        var subfolderCount = Math.Max(0, subtreeIds.Count - 1);
+        var linkCount = _allLinks.Count(l => subtreeIds.Contains(l.FolderId));
+        if (ConfirmFolderDeleteAsync is not null &&
+            !await ConfirmFolderDeleteAsync(
+                _loc.Get("FolderDeleteConfirmTitle"),
+                _loc.Format("FolderDeleteConfirmMessageFormat", folder.Path, subfolderCount, linkCount)))
+        {
+            return;
+        }
+
+        await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
+        try
+        {
+            var result = await _services.Repository.DeleteFolderAsync(folderId);
+            if (_folderFilter is not null && subtreeIds.Contains(_folderFilter))
+                _folderFilter = null;
+            foreach (var id in subtreeIds)
+                _collapsedFolderIds.Remove(id);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastFolderDeletedFormat", folder.Name, result.LinksDeleted));
+        }
+        catch (Exception ex)
+        {
+            await ReloadLinksAsync();
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private string FolderErrorMessage(Exception ex) => ex.Message switch
+    {
+        "DUPLICATE_FOLDER" => _loc.Get("FolderDuplicateError"),
+        "CANNOT_MOVE_INTO_SELF" => _loc.Get("FolderMoveInvalidError"),
+        "FOLDER_NOT_FOUND" => _loc.Get("FolderNotFoundError"),
+        _ => ex.Message,
+    };
 
     private Dictionary<string, List<FolderRecord>> GetFolderChildren()
         => _allFolders
@@ -615,6 +755,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _folderFilter = null;
         }
+        var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
 
         var validIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         _checkedIds.RemoveWhere(id => !validIds.Contains(id));

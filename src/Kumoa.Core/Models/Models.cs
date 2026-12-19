@@ -70,6 +70,8 @@ public sealed record ImportResult(int Total, int Added, int Skipped, int Folders
     public int Duplicates => Skipped;
 }
 
+public sealed record FolderDeleteResult(int FoldersDeleted, int LinksDeleted);
+
 /// <summary>The persisted representation of a saved web link.</summary>
 public sealed class LinkRecord
 {

@@ -348,4 +348,33 @@
   <x:String x:Key="ExportHtmlPickerTitle">Export bookmarks HTML</x:String>
   <x:String x:Key="ImportBackupPickerTitle">Choose a backup file to restore</x:String>
   <x:String x:Key="ManagerConfirm">Continue</x:String>
+
+  <!-- Folder context menu & dialogs -->
+  <x:String x:Key="FolderNewRootTooltip">New folder</x:String>
+  <x:String x:Key="FolderMenuNewSubfolder">New subfolder</x:String>
+  <x:String x:Key="FolderMenuRename">Rename</x:String>
+  <x:String x:Key="FolderMenuMove">Move to…</x:String>
+  <x:String x:Key="FolderMenuDelete">Delete folder</x:String>
+  <x:String x:Key="FolderNewTitle">New subfolder</x:String>
+  <x:String x:Key="FolderNewSubtitleFormat">Create a subfolder under “{0}”.</x:String>
+  <x:String x:Key="FolderNewSubtitleRoot">Create a new top-level folder.</x:String>
+  <x:String x:Key="FolderRenameTitle">Rename folder</x:String>
+  <x:String x:Key="FolderRenameSubtitleFormat">Rename “{0}”. Paths of all links inside will be updated.</x:String>
+  <x:String x:Key="FolderNameLabel">Folder name</x:String>
+  <x:String x:Key="FolderNamePlaceholder">Enter a folder name</x:String>
+  <x:String x:Key="FolderNameRequired">Enter a folder name.</x:String>
+  <x:String x:Key="FolderMoveTitle">Move folder</x:String>
+  <x:String x:Key="FolderMoveSubtitleFormat">Choose the new location for “{0}”.</x:String>
+  <x:String x:Key="FolderMoveAction">Move</x:String>
+  <x:String x:Key="FolderMoveRoot">Root (top level)</x:String>
+  <x:String x:Key="FolderMoveSelectError">Choose a destination.</x:String>
+  <x:String x:Key="FolderDeleteConfirmTitle">Delete folder?</x:String>
+  <x:String x:Key="FolderDeleteConfirmMessageFormat">This will delete “{0}”, its {1} subfolders and {2} links inside. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="FolderDuplicateError">A folder with this name already exists here.</x:String>
+  <x:String x:Key="FolderMoveInvalidError">A folder cannot be moved into itself or one of its subfolders.</x:String>
+  <x:String x:Key="FolderNotFoundError">This folder could not be found; it may have been deleted.</x:String>
+  <x:String x:Key="ToastFolderCreated">Folder created.</x:String>
+  <x:String x:Key="ToastFolderRenamed">Folder renamed.</x:String>
+  <x:String x:Key="ToastFolderMoved">Folder moved.</x:String>
+  <x:String x:Key="ToastFolderDeletedFormat">Deleted folder “{0}” and {1} links inside.</x:String>
 </ResourceDictionary>

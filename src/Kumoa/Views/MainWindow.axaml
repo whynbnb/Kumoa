@@ -82,7 +82,13 @@
 
             <Border Classes="divider" Margin="8,16,8,16" />
 
-            <TextBlock Text="{DynamicResource NavCollections}" Classes="sectionLabel" Margin="11,0,0,8" />
+            <Grid ColumnDefinitions="*,Auto" Margin="11,0,0,8">
+              <TextBlock Grid.Column="0" Text="{DynamicResource NavCollections}" Classes="sectionLabel" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="treeToggle" Command="{Binding CreateRootFolderCommand}"
+                      ToolTip.Tip="{DynamicResource FolderNewRootTooltip}" Margin="0,-3,0,-3">
+                <PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12" />
+              </Button>
+            </Grid>
 
             <ItemsControl ItemsSource="{Binding Folders}" IsVisible="{Binding HasFolders}">
               <ItemsControl.ItemsPanel>
@@ -93,6 +99,15 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FolderOptionViewModel">
                   <Grid ColumnDefinitions="18,*" Margin="{Binding IndentMargin}">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{DynamicResource FolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
+                        <MenuItem Header="{DynamicResource FolderMenuRename}" Command="{Binding RenameCommand}" />
+                        <MenuItem Header="{DynamicResource FolderMenuMove}" Command="{Binding MoveCommand}" />
+                        <Separator />
+                        <MenuItem Header="{DynamicResource FolderMenuDelete}" Command="{Binding DeleteCommand}" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
                     <Button Grid.Column="0" Classes="treeToggle" IsVisible="{Binding HasChildren}"
                             Command="{Binding ToggleExpandCommand}" ToolTip.Tip="{DynamicResource FolderToggleTooltip}">
                       <Panel>

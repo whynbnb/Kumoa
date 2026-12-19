@@ -348,4 +348,33 @@
   <x:String x:Key="ExportHtmlPickerTitle">导出书签 HTML</x:String>
   <x:String x:Key="ImportBackupPickerTitle">选择要恢复的备份文件</x:String>
   <x:String x:Key="ManagerConfirm">继续</x:String>
+
+  <!-- Folder context menu & dialogs -->
+  <x:String x:Key="FolderNewRootTooltip">新建文件夹</x:String>
+  <x:String x:Key="FolderMenuNewSubfolder">新建子文件夹</x:String>
+  <x:String x:Key="FolderMenuRename">重命名</x:String>
+  <x:String x:Key="FolderMenuMove">移动到…</x:String>
+  <x:String x:Key="FolderMenuDelete">删除文件夹</x:String>
+  <x:String x:Key="FolderNewTitle">新建子文件夹</x:String>
+  <x:String x:Key="FolderNewSubtitleFormat">将在「{0}」下创建子文件夹。</x:String>
+  <x:String x:Key="FolderNewSubtitleRoot">将在顶层创建一个新文件夹。</x:String>
+  <x:String x:Key="FolderRenameTitle">重命名文件夹</x:String>
+  <x:String x:Key="FolderRenameSubtitleFormat">修改「{0}」的名称，其下所有链接的路径会同步更新。</x:String>
+  <x:String x:Key="FolderNameLabel">文件夹名称</x:String>
+  <x:String x:Key="FolderNamePlaceholder">输入文件夹名称</x:String>
+  <x:String x:Key="FolderNameRequired">请输入文件夹名称。</x:String>
+  <x:String x:Key="FolderMoveTitle">移动文件夹</x:String>
+  <x:String x:Key="FolderMoveSubtitleFormat">选择「{0}」要移动到的位置。</x:String>
+  <x:String x:Key="FolderMoveAction">移动</x:String>
+  <x:String x:Key="FolderMoveRoot">根目录（顶层）</x:String>
+  <x:String x:Key="FolderMoveSelectError">请选择目标位置。</x:String>
+  <x:String x:Key="FolderDeleteConfirmTitle">删除文件夹？</x:String>
+  <x:String x:Key="FolderDeleteConfirmMessageFormat">将删除「{0}」、其中的 {2} 个链接及其 {1} 个子文件夹，操作前会自动保存快照。是否继续？</x:String>
+  <x:String x:Key="FolderDuplicateError">同级目录下已存在同名文件夹。</x:String>
+  <x:String x:Key="FolderMoveInvalidError">不能把文件夹移动到它自己或子文件夹中。</x:String>
+  <x:String x:Key="FolderNotFoundError">找不到这个文件夹，可能已被删除。</x:String>
+  <x:String x:Key="ToastFolderCreated">文件夹已创建。</x:String>
+  <x:String x:Key="ToastFolderRenamed">文件夹已重命名。</x:String>
+  <x:String x:Key="ToastFolderMoved">文件夹已移动。</x:String>
+  <x:String x:Key="ToastFolderDeletedFormat">已删除文件夹「{0}」及其中 {1} 个链接。</x:String>
 </ResourceDictionary>

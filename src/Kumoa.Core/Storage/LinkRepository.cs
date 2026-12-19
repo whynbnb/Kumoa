@@ -427,6 +427,278 @@ public sealed class LinkRepository
     }
 
     // ---------------------------------------------------------------------
+    // Folder management (create / rename / move / delete)
+    // ---------------------------------------------------------------------
+
+    public async Task<FolderRecord> AddFolderAsync(string? parentId, string name, CancellationToken ct = default)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            throw new ArgumentException("A folder name is required.", nameof(name));
+
+        return await RunWriteAsync(() =>
+        {
+            FolderRecord? result = null;
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<FolderEntity>().ToList();
+                var byId = entities.ToDictionary(f => f.Id, StringComparer.Ordinal);
+                FolderEntity? parent = null;
+                if (!string.IsNullOrEmpty(parentId))
+                {
+                    if (!byId.TryGetValue(parentId, out parent))
+                        throw new InvalidOperationException("FOLDER_NOT_FOUND");
+                }
+
+                var parentSegments = parent is null ? [] : BuildFolderSegments(parent, byId);
+                var segments = new List<string>(parentSegments) { trimmed };
+                var key = FolderPaths.ToKey(segments);
+                if (entities.Any(f => string.Equals(f.PathKey, key, StringComparison.Ordinal)))
+                    throw new InvalidOperationException("DUPLICATE_FOLDER");
+
+                var parentKey = parent?.Id ?? string.Empty;
+                var siblings = entities.Where(f => string.Equals(f.ParentId, parentKey, StringComparison.Ordinal)).ToList();
+                var order = siblings.Count == 0 ? 0 : siblings.Max(f => f.SortOrder) + 1;
+                var now = DateTime.UtcNow;
+                var entity = new FolderEntity
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    ParentId = parentKey,
+                    Name = trimmed,
+                    Path = FolderPaths.ToDisplay(segments),
+                    PathKey = key,
+                    Depth = segments.Count - 1,
+                    SortOrder = order,
+                    CreatedAtUtc = now,
+                    ImportedAtUtc = now,
+                };
+                _fsql.Insert(entity).ExecuteAffrows();
+                result = ToFolderRecord(entity);
+            });
+            return result!;
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task RenameFolderAsync(string folderId, string newName, CancellationToken ct = default)
+    {
+        var trimmed = (newName ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            throw new ArgumentException("A folder name is required.", nameof(newName));
+
+        await RunWriteAsync(() =>
+        {
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<FolderEntity>().ToList();
+                var target = entities.FirstOrDefault(f => f.Id == folderId)
+                    ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
+                if (string.Equals(target.Name, trimmed, StringComparison.Ordinal))
+                    return;
+
+                var original = SnapshotFolderValues(entities);
+                target.Name = trimmed;
+                RecalculateFolderPaths(entities);
+                ApplyFolderTreeChanges(entities, original);
+            });
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task MoveFolderAsync(string folderId, string? newParentId, CancellationToken ct = default)
+    {
+        var destinationId = newParentId ?? string.Empty;
+        await RunWriteAsync(() =>
+        {
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<FolderEntity>().ToList();
+                var target = entities.FirstOrDefault(f => f.Id == folderId)
+                    ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
+                if (destinationId.Length > 0 &&
+                    entities.All(f => !string.Equals(f.Id, destinationId, StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException("FOLDER_NOT_FOUND");
+                }
+
+                var descendants = GetDescendantIds(entities, folderId);
+                if (destinationId.Length > 0 &&
+                    (string.Equals(destinationId, folderId, StringComparison.Ordinal) ||
+                     descendants.Contains(destinationId)))
+                {
+                    throw new InvalidOperationException("CANNOT_MOVE_INTO_SELF");
+                }
+
+                if (string.Equals(target.ParentId, destinationId, StringComparison.Ordinal))
+                    return;
+
+                var original = SnapshotFolderValues(entities);
+                var siblings = entities
+                    .Where(f => f.Id != folderId && string.Equals(f.ParentId, destinationId, StringComparison.Ordinal))
+                    .ToList();
+                target.ParentId = destinationId;
+                target.SortOrder = siblings.Count == 0 ? 0 : siblings.Max(f => f.SortOrder) + 1;
+                RecalculateFolderPaths(entities);
+                ApplyFolderTreeChanges(entities, original);
+            });
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<FolderDeleteResult> DeleteFolderAsync(string folderId, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var foldersDeleted = 0;
+            var linksDeleted = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<FolderEntity>().ToList();
+                if (entities.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+                    throw new InvalidOperationException("FOLDER_NOT_FOUND");
+
+                var folderIds = GetDescendantIds(entities, folderId);
+                folderIds.Add(folderId);
+                var linkIds = _fsql.Select<LinkEntity>()
+                    .ToList(l => new { l.Id, l.FolderId })
+                    .Where(l => l.FolderId is not null && folderIds.Contains(l.FolderId))
+                    .Select(l => l.Id)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                if (linkIds.Count > 0)
+                {
+                    _fsql.Delete<LinkTagEntity>().Where(lt => linkIds.Contains(lt.LinkId)).ExecuteAffrows();
+                    _fsql.Delete<LinkEntity>().Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
+                    CleanupOrphanTags();
+                }
+                _fsql.Delete<FolderEntity>().Where(f => folderIds.Contains(f.Id)).ExecuteAffrows();
+                foldersDeleted = folderIds.Count;
+                linksDeleted = linkIds.Count;
+            });
+            return new FolderDeleteResult(foldersDeleted, linksDeleted);
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static FolderRecord ToFolderRecord(FolderEntity entity) => new()
+    {
+        Id = entity.Id,
+        ParentId = entity.ParentId,
+        Name = entity.Name,
+        Path = entity.Path,
+        Depth = entity.Depth,
+        SortOrder = entity.SortOrder,
+        ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+    };
+
+    private static List<string> BuildFolderSegments(FolderEntity folder, IReadOnlyDictionary<string, FolderEntity> byId)
+    {
+        var segments = new List<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        FolderEntity? current = folder;
+        while (current is not null && visited.Add(current.Id))
+        {
+            segments.Insert(0, current.Name);
+            current = !string.IsNullOrEmpty(current.ParentId) && byId.TryGetValue(current.ParentId, out var parent)
+                ? parent
+                : null;
+        }
+        return segments;
+    }
+
+    private static HashSet<string> GetDescendantIds(IReadOnlyList<FolderEntity> entities, string folderId)
+    {
+        var children = entities
+            .GroupBy(f => f.ParentId ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(folderId);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!result.Add(current))
+                continue;
+            if (children.TryGetValue(current, out var list))
+            {
+                foreach (var child in list)
+                    pending.Push(child.Id);
+            }
+        }
+        result.Remove(folderId);
+        return result;
+    }
+
+    private static Dictionary<string, (string Name, string ParentId, string Path, string PathKey, int Depth, int SortOrder)>
+        SnapshotFolderValues(IEnumerable<FolderEntity> entities)
+        => entities.ToDictionary(
+            f => f.Id,
+            f => (f.Name, f.ParentId, f.Path, f.PathKey, f.Depth, f.SortOrder),
+            StringComparer.Ordinal);
+
+    private static void RecalculateFolderPaths(List<FolderEntity> entities)
+    {
+        var byId = entities.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        var cache = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        var usedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        List<string> Visit(FolderEntity folder)
+        {
+            if (cache.TryGetValue(folder.Id, out var cached))
+                return cached;
+            if (!visiting.Add(folder.Id))
+                throw new InvalidOperationException("FOLDER_CYCLE");
+
+            var name = folder.Name.Trim();
+            if (name.Length == 0)
+                throw new InvalidOperationException("FOLDER_NAME_REQUIRED");
+            var segments = !string.IsNullOrEmpty(folder.ParentId) && byId.TryGetValue(folder.ParentId, out var parent)
+                ? [.. Visit(parent), name]
+                : new List<string> { name };
+            var path = FolderPaths.ToDisplay(segments);
+            var key = FolderPaths.ToKey(segments);
+            if (!usedKeys.Add(key))
+                throw new InvalidOperationException("DUPLICATE_FOLDER");
+
+            folder.Name = name;
+            folder.Path = path;
+            folder.PathKey = key;
+            folder.Depth = segments.Count - 1;
+            cache[folder.Id] = segments;
+            visiting.Remove(folder.Id);
+            return segments;
+        }
+
+        foreach (var folder in entities)
+            Visit(folder);
+    }
+
+    private void ApplyFolderTreeChanges(
+        IEnumerable<FolderEntity> entities,
+        IReadOnlyDictionary<string, (string Name, string ParentId, string Path, string PathKey, int Depth, int SortOrder)> original)
+    {
+        foreach (var folder in entities)
+        {
+            var before = original[folder.Id];
+            var changed = !string.Equals(before.Name, folder.Name, StringComparison.Ordinal) ||
+                          !string.Equals(before.ParentId, folder.ParentId, StringComparison.Ordinal) ||
+                          !string.Equals(before.Path, folder.Path, StringComparison.Ordinal) ||
+                          !string.Equals(before.PathKey, folder.PathKey, StringComparison.Ordinal) ||
+                          before.Depth != folder.Depth ||
+                          before.SortOrder != folder.SortOrder;
+            if (!changed)
+                continue;
+
+            _fsql.Update<FolderEntity>().SetSource(folder).ExecuteAffrows();
+            if (!string.Equals(before.Path, folder.Path, StringComparison.Ordinal))
+            {
+                _fsql.Update<LinkEntity>()
+                    .Set(l => l.FolderPath, folder.Path)
+                    .Where(l => l.FolderId == folder.Id)
+                    .ExecuteAffrows();
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Writes
     // ---------------------------------------------------------------------
 

@@ -22,6 +22,7 @@ public sealed class AppPaths
     public string DatabasePath => Path.Combine(RootDirectory, "kumoa.db");
     public string SettingsPath => Path.Combine(RootDirectory, "settings.json");
     public string ProvidersPath => Path.Combine(RootDirectory, "providers.json");
+    public string SnapshotsDirectory => Path.Combine(RootDirectory, "snapshots");
 
     public static string DefaultLanguage()
         => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase)

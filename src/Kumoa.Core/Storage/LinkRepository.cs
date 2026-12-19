@@ -166,6 +166,266 @@ public sealed class LinkRepository
             .ToList();
     }
 
+    /// <summary>Creates a complete in-memory backup of the library, including empty folders and tag sources.</summary>
+    public async Task<LibraryBackup> ExportLibraryAsync(CancellationToken ct = default)
+    {
+        var folderEntities = await _fsql.Select<FolderEntity>()
+            .OrderBy(f => f.ParentId)
+            .OrderBy(f => f.SortOrder)
+            .OrderBy(f => f.Name)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var linkEntities = await _fsql.Select<LinkEntity>()
+            .OrderBy(l => l.SortOrder)
+            .OrderBy(l => l.ImportedAtUtc)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var tagEntities = await _fsql.Select<TagEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var linkTagEntities = await _fsql.Select<LinkTagEntity>().ToListAsync(ct).ConfigureAwait(false);
+
+        var tagNames = tagEntities.ToDictionary(t => t.Id, t => t.Name);
+        var assignmentsByLink = linkTagEntities
+            .GroupBy(lt => lt.LinkId, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Where(lt => tagNames.ContainsKey(lt.TagId))
+                    .Select(lt => new BackupTagAssignment
+                    {
+                        Tag = tagNames[lt.TagId],
+                        Source = lt.Source,
+                    })
+                    .GroupBy(a => (a.Tag.ToLowerInvariant(), a.Source), TupleComparer)
+                    .Select(g => g.First())
+                    .OrderBy(a => a.Source, StringComparer.Ordinal)
+                    .ThenBy(a => a.Tag, StringComparer.OrdinalIgnoreCase)
+                    .ToList(),
+                StringComparer.Ordinal);
+
+        var backup = new LibraryBackup
+        {
+            FormatVersion = 1,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Kind = "export",
+        };
+
+        foreach (var entity in folderEntities)
+        {
+            backup.Folders.Add(new BackupFolder
+            {
+                Id = entity.Id,
+                ParentId = entity.ParentId,
+                Name = entity.Name,
+                SortOrder = entity.SortOrder,
+                Depth = entity.Depth,
+                ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+            });
+        }
+
+        foreach (var entity in linkEntities)
+        {
+            var assignments = assignmentsByLink.TryGetValue(entity.Id, out var linkAssignments)
+                ? linkAssignments
+                : [];
+            var unionTags = assignments
+                .Select(a => a.Tag)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            backup.Links.Add(new BackupLink
+            {
+                Link = ToRecord(entity, unionTags),
+                TagSources = assignments,
+            });
+        }
+
+        return backup;
+    }
+
+    /// <summary>Replaces the whole library with the contents of a backup inside one transaction.</summary>
+    public async Task RestoreLibraryAsync(LibraryBackup backup, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(backup);
+        if (backup.FormatVersion <= 0 || backup.FormatVersion > 1)
+            throw new InvalidDataException($"Unsupported backup format version: {backup.FormatVersion}.");
+
+        var backupFolders = backup.Folders ?? [];
+        var backupLinks = backup.Links ?? [];
+
+        await RunWriteAsync(() =>
+        {
+            _fsql.Ado.Transaction(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+
+                _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId != string.Empty).ExecuteAffrows();
+                _fsql.Delete<LinkEntity>().Where(l => l.Id != string.Empty).ExecuteAffrows();
+                _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
+                _fsql.Delete<FolderEntity>().Where(f => f.Id != string.Empty).ExecuteAffrows();
+
+                var now = DateTime.UtcNow;
+                var incoming = new Dictionary<string, BackupFolder>(StringComparer.Ordinal);
+                foreach (var folder in backupFolders)
+                {
+                    if (string.IsNullOrWhiteSpace(folder.Id) || string.IsNullOrWhiteSpace(folder.Name))
+                        continue;
+                    incoming[folder.Id] = folder;
+                }
+
+                var resolved = new Dictionary<string, FolderEntity>(StringComparer.Ordinal);
+                var resolving = new HashSet<string>(StringComparer.Ordinal);
+                var usedPathKeys = new HashSet<string>(StringComparer.Ordinal);
+
+                FolderEntity Resolve(string id)
+                {
+                    if (resolved.TryGetValue(id, out var existing))
+                        return existing;
+                    if (!resolving.Add(id))
+                        throw new InvalidDataException("The backup contains a folder cycle.");
+                    var source = incoming[id];
+                    var parent = incoming.TryGetValue(source.ParentId, out var parentSource) && parentSource.Id != source.Id
+                        ? Resolve(parentSource.Id)
+                        : null;
+                    // Rebuild segments from the parent chain rather than splitting the display path so
+                    // folder names containing " / " stay intact.
+                    var segments = parent is null
+                        ? new List<string> { source.Name.Trim() }
+                        : [.. ResolveSegments(parent), source.Name.Trim()];
+                    var path = FolderPaths.ToDisplay(segments);
+                    var key = FolderPaths.ToKey(segments);
+                    if (!usedPathKeys.Add(key))
+                        throw new InvalidDataException($"The backup contains duplicate folder path: {path}");
+                    var importedAt = source.ImportedAtUtc == default ? now : ToDbDate(source.ImportedAtUtc);
+                    var entity = new FolderEntity
+                    {
+                        Id = source.Id,
+                        ParentId = parent?.Id ?? string.Empty,
+                        Name = source.Name.Trim(),
+                        Path = path,
+                        PathKey = key,
+                        Depth = segments.Count - 1,
+                        SortOrder = source.SortOrder,
+                        CreatedAtUtc = importedAt,
+                        ImportedAtUtc = importedAt,
+                    };
+                    resolved[id] = entity;
+                    resolving.Remove(id);
+                    return entity;
+                }
+
+                List<string> ResolveSegments(FolderEntity entity)
+                {
+                    var segments = new List<string> { entity.Name };
+                    var parentId = entity.ParentId;
+                    var visited = new HashSet<string>(StringComparer.Ordinal) { entity.Id };
+                    while (!string.IsNullOrEmpty(parentId))
+                    {
+                        if (!visited.Add(parentId) || !resolved.TryGetValue(parentId, out var parent))
+                            break;
+                        segments.Insert(0, parent.Name);
+                        parentId = parent.ParentId;
+                    }
+                    return segments;
+                }
+
+                foreach (var folder in incoming.Values.OrderBy(f => f.Depth).ThenBy(f => f.SortOrder).ThenBy(f => f.Name, StringComparer.Ordinal))
+                    Resolve(folder.Id);
+
+                foreach (var entity in resolved.Values
+                             .OrderBy(f => f.Depth)
+                             .ThenBy(f => f.SortOrder)
+                             .ThenBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    _fsql.Insert(entity).ExecuteAffrows();
+                }
+
+                var foldersByPathKey = resolved.Values.ToDictionary(f => f.PathKey, f => f, StringComparer.Ordinal);
+                var seenLinkIds = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var backupLink in backupLinks)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var source = backupLink.Link;
+                    if (source is null)
+                        continue;
+                    if (!UrlNormalizer.TryNormalize(source.Url, out var normalized, out var uri) || uri is null)
+                        continue;
+
+                    source.Id = string.IsNullOrWhiteSpace(source.Id) || !seenLinkIds.Add(source.Id)
+                        ? Guid.NewGuid().ToString("N")
+                        : source.Id;
+                    if (!seenLinkIds.Contains(source.Id))
+                        seenLinkIds.Add(source.Id);
+                    source.Url = uri.ToString();
+                    source.NormalizedUrl = normalized;
+                    source.Domain = string.IsNullOrWhiteSpace(source.Domain) ? UrlNormalizer.GetDomain(source.Url) : source.Domain;
+                    if (source.AnalysisStatus == AnalysisStatus.Analyzing)
+                        source.AnalysisStatus = AnalysisStatus.New;
+
+                    FolderEntity? folder = null;
+                    if (!string.IsNullOrWhiteSpace(source.FolderId))
+                        resolved.TryGetValue(source.FolderId, out folder);
+                    if (folder is null && !string.IsNullOrWhiteSpace(source.FolderPath))
+                    {
+                        var key = FolderPaths.ToKey(FolderPaths.FromLegacyPath(source.FolderPath));
+                        foldersByPathKey.TryGetValue(key, out folder);
+                    }
+                    source.FolderId = folder?.Id ?? string.Empty;
+                    source.FolderPath = folder?.Path ?? string.Empty;
+
+                    _fsql.Insert(ToEntity(source)).ExecuteAffrows();
+
+                    var assignments = (backupLink.TagSources ?? [])
+                        .Where(a => !string.IsNullOrWhiteSpace(a.Tag))
+                        .Select(a => new BackupTagAssignment
+                        {
+                            Tag = a.Tag.Trim(),
+                            Source = NormalizeTagSource(a.Source),
+                        })
+                        .ToList();
+                    if (assignments.Count == 0 && source.Tags.Count > 0)
+                    {
+                        assignments = source.Tags
+                            .Where(t => !string.IsNullOrWhiteSpace(t))
+                            .Select(t => new BackupTagAssignment { Tag = t.Trim(), Source = TagSources.Manual })
+                            .ToList();
+                    }
+
+                    var seenAssignments = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var assignment in assignments)
+                    {
+                        var tag = TagNormalizer.Normalize([assignment.Tag]).FirstOrDefault();
+                        if (string.IsNullOrWhiteSpace(tag))
+                            continue;
+                        if (!seenAssignments.Add($"{assignment.Source}{tag.ToLowerInvariant()}"))
+                            continue;
+                        var tagId = EnsureTagId(tag);
+                        _fsql.Insert(new LinkTagEntity { LinkId = source.Id, TagId = tagId, Source = assignment.Source })
+                            .ExecuteAffrows();
+                    }
+                }
+            });
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static string NormalizeTagSource(string? source)
+        => source is TagSources.Manual or TagSources.Llm or TagSources.GitHub or TagSources.Imported
+            ? source
+            : TagSources.Manual;
+
+    private static readonly IEqualityComparer<(string, string)> TupleComparer =
+        new TupleStringIgnoreCaseComparer();
+
+    private sealed class TupleStringIgnoreCaseComparer : IEqualityComparer<(string Key, string Source)>
+    {
+        public bool Equals((string Key, string Source) x, (string Key, string Source) y)
+            => string.Equals(x.Key, y.Key, StringComparison.Ordinal) &&
+               string.Equals(x.Source, y.Source, StringComparison.Ordinal);
+
+        public int GetHashCode((string Key, string Source) obj)
+            => HashCode.Combine(obj.Key, obj.Source);
+    }
+
     // ---------------------------------------------------------------------
     // Writes
     // ---------------------------------------------------------------------

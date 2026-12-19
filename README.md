@@ -29,6 +29,23 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 - 收藏（星标）、多选复选框、批量删除；选中复选框后可批量分析或重新分析。
 - 右侧详情面板展示 AI 摘要、分类、标签、描述、GitHub 仓库卡片（Star、Fork、语言、许可证、Topics、同步时间）和来源信息。
 
+### 备份、导出、时间切片快照与批量清理
+
+侧边栏底部点击 **数据管理**（或启动参数 `--manage`）打开管理窗口：
+
+- **备份与导出**：
+  - 导出完整备份（JSON）：包含目录树（含空文件夹与顺序）、全部链接及其收藏/摘要/分类/标签来源/GitHub 元数据/来源信息，可通过“导入备份恢复”完整还原。
+  - 导出书签 HTML：标准 Netscape Bookmark 格式，保留目录层级、空文件夹、标签与顺序，可直接导入浏览器。
+  - 导入备份恢复：覆盖当前书签库，恢复前会自动创建快照。
+- **时间切片快照**：
+  - 手动创建随时保存当前状态。
+  - 每天首次启动自动创建每日快照；导入、删除、恢复之前也会自动创建安全快照。
+  - 快照保存在数据目录的 `snapshots/` 中（与完整备份相同的 JSON 格式，权限 `0600`），自动快照最多保留最近 30 个，手动快照不会被自动清理。
+  - 支持对任意快照 **恢复 / 导出 / 删除**；导出的快照文件可当作普通完整备份导入恢复。
+- **批量清理**：
+  - 可按 **分类 / 收藏夹（含子文件夹）/ 标签 / 域名** 分组查看链接数量，并一键删除整组链接。
+  - 删除前先要求确认并自动保存快照；删除链接后空文件夹仍会保留，孤立标签会自动清理。
+
 ### AI 链接分析（Microsoft Agent Framework）
 
 - 使用 **Microsoft Agent Framework**（`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0）创建 `AIAgent`，通过 OpenAI 兼容的 Chat Completions 接口分析链接，返回严格 JSON：`summary`、`tags`、`category`。
@@ -87,7 +104,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 
 - 所有书签、标签、分析结果与配置只保存在本机 SQLite 与 JSON 文件中。
 - 默认数据目录：`~/Library/Application Support/Kumoa`（macOS）、`%LOCALAPPDATA%\Kumoa`（Windows）、`~/.local/share/Kumoa`（Linux）；可用环境变量 `KUMOA_DATA_DIR` 覆盖，也可在“设置 → 关于”查看并打开。
-- 文件：`kumoa.db`（SQLite，WAL 模式）、`settings.json`、`providers.json`。
+- 文件：`kumoa.db`（SQLite，WAL 模式）、`settings.json`、`providers.json`；快照位于 `snapshots/` 目录（完整备份 JSON，权限 `0600`）。
 - 配置文件保存为仅当前用户可读写（Unix 权限 `0600`）；API Key、GitHub Token、可能包含认证信息的代理地址以明文存储在这两个本地文件中（未加密）。请不要将这些文件提交到版本库或共享给他人。
 - API Key 只发送到你配置的模型端点；GitHub Token 只发送给 `api.github.com`；页面元数据抓取只访问书签 URL 本身。
 
@@ -140,11 +157,12 @@ dotnet publish src/Kumoa/Kumoa.csproj -c Release -r linux-x64 --self-contained t
 ### 命令行参数
 
 ```text
-Kumoa [--settings [general|providers|network|github|about]] [--add-link]
+Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--manage]
 ```
 
 - `--settings`：启动后直接打开设置窗口，可指定标签页（默认 `providers`）。
 - `--add-link`：启动后直接打开“添加链接”对话框。
+- `--manage`：启动后直接打开“数据管理”（备份、快照与批量清理）窗口。
 
 ### 测试
 
@@ -152,7 +170,7 @@ Kumoa [--settings [general|providers|network|github|about]] [--add-link]
 dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
 ```
 
-单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、FreeSql 仓库（CodeFirst 建表与索引同步、并发写入、标签来源语义）、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
+单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、FreeSql 仓库（CodeFirst 建表与索引同步、并发写入、标签来源语义）、完整备份/恢复与快照生命周期、HTML 导出回读、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
 
 可选的在线集成测试（默认在缺少环境变量时自动跳过）：
 

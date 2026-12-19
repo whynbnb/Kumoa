@@ -23,6 +23,17 @@ public partial class App : Application
         {
             var services = new AppServices(this);
             services.Initialize();
+            try
+            {
+                services.Backup
+                    .EnsureDailySnapshotAsync(services.Localization.Get("SnapshotLabelDaily"))
+                    .GetAwaiter()
+                    .GetResult();
+            }
+            catch (Exception)
+            {
+                // A snapshot failure must not prevent the app from starting.
+            }
 
             var initialLinks = services.Repository.GetLinksAsync().GetAwaiter().GetResult();
             var initialFolders = services.Repository.GetFoldersAsync().GetAwaiter().GetResult();
@@ -35,7 +46,8 @@ public partial class App : Application
             //   Kumoa --add-link                                            opens the add-link dialog
             var settingsTab = ResolveSettingsTab(StartupArgs);
             var addLink = StartupArgs.Contains("--add-link", StringComparer.OrdinalIgnoreCase);
-            if (settingsTab is not null || addLink)
+            var manage = StartupArgs.Contains("--manage", StringComparer.OrdinalIgnoreCase);
+            if (settingsTab is not null || addLink || manage)
             {
                 window.Opened += async (_, _) =>
                 {
@@ -47,6 +59,9 @@ public partial class App : Application
 
                     if (addLink)
                         await window.ShowAddLinkDialogAsync();
+
+                    if (manage)
+                        await window.ShowManagerDialogAsync();
                 };
             }
         }

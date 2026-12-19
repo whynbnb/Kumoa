@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly AppServices _services;
     private readonly MainViewModel _viewModel;
     private bool _settingsOpen;
+    private bool _managerOpen;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -108,6 +109,9 @@ public partial class MainWindow : Window
     /// <summary>Opens the "Add link" dialog (used by the --add-link command line shortcut).</summary>
     public Task ShowAddLinkDialogAsync() => ShowLinkEditorAsync(null);
 
+    /// <summary>Opens the data manager dialog (used by the --manage command line shortcut).</summary>
+    public Task ShowManagerDialogAsync() => OpenManagerAsync();
+
     private async void OnEditSelectedClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedLink is { } selected)
@@ -126,6 +130,27 @@ public partial class MainWindow : Window
     }
 
     private async void OnSettingsClick(object? sender, RoutedEventArgs e) => await OpenSettingsAsync("general");
+
+    private async void OnManageClick(object? sender, RoutedEventArgs e) => await OpenManagerAsync();
+
+    private async Task OpenManagerAsync()
+    {
+        if (_services is null || _managerOpen)
+            return;
+
+        _managerOpen = true;
+        try
+        {
+            var window = new LibraryManagerWindow(_services);
+            await window.ShowDialog(this);
+        }
+        finally
+        {
+            _managerOpen = false;
+        }
+
+        await _viewModel.ReloadLinksAsync();
+    }
 
     private async Task OpenSettingsAsync(string tab)
     {

@@ -669,6 +669,9 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
+        if (pending.Count > 0 || pendingFolders.Count > 0)
+            await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeImport"), "auto-import");
+
         ImportResult importResult;
         try
         {
@@ -727,6 +730,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         if (ConfirmDeleteAsync is not null && !await ConfirmDeleteAsync(ids.Count))
             return;
+
+        await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
 
         try
         {
@@ -1021,6 +1026,18 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             IsSyncingGitHub = false;
+        }
+    }
+
+    private async Task TryCreateSafetySnapshotAsync(string label, string kind)
+    {
+        try
+        {
+            await _services.Backup.CreateSafetySnapshotAsync(label, kind);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            // A snapshot failure should not block the import or deletion the user asked for.
         }
     }
 

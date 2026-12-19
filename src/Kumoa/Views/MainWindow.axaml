@@ -149,6 +149,16 @@
 
         <StackPanel Grid.Row="2" Spacing="8">
           <Border Classes="divider" Margin="8,0,8,4" />
+          <Button Classes="ghost" Click="OnManageClick" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" Padding="11,9">
+            <Grid ColumnDefinitions="24,*,Auto">
+              <PathIcon Data="{StaticResource IconArchive}" Width="17" Height="17" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource NavManageData}" FontSize="13" FontWeight="Medium"
+                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="14" Height="14"
+                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
           <Button Classes="ghost" Click="OnSettingsClick" HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Stretch" Padding="11,9">
             <Grid ColumnDefinitions="24,*,Auto">

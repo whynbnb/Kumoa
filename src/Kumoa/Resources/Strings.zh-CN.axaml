@@ -604,4 +604,24 @@
   <x:String x:Key="OverviewTopDomains">主要域名</x:String>
   <x:String x:Key="OverviewTopTags">常用标签</x:String>
   <x:String x:Key="OverviewNoData">暂无数据。</x:String>
+
+  <!-- Portable configuration pack -->
+  <x:String x:Key="ConfigSectionTitle">配置备份</x:String>
+  <x:String x:Key="ConfigSectionHint">导出包含界面语言、主题、分析偏好、模型服务、代理与 GitHub 设置的配置文件，可在另一台设备上导入。默认不包含 API Key、GitHub Token 与代理密码；导入时会尽量保留本机已有的对应密钥。</x:String>
+  <x:String x:Key="ConfigIncludeSecrets">导出时包含 API Key、GitHub Token 与代理认证信息（明文，请妥善保管文件）</x:String>
+  <x:String x:Key="ConfigExportAction">导出配置</x:String>
+  <x:String x:Key="ConfigImportAction">导入配置</x:String>
+  <x:String x:Key="ConfigExportPickerTitle">导出配置</x:String>
+  <x:String x:Key="ConfigImportPickerTitle">选择要导入的配置文件</x:String>
+  <x:String x:Key="ConfigImportConfirmTitle">导入配置？</x:String>
+  <x:String x:Key="ConfigImportConfirmMessageFormat">将用配置文件覆盖当前的设置与模型服务（{0} 个模型配置）。{1}是否继续？</x:String>
+  <x:String x:Key="ConfigImportConfirmAction">导入</x:String>
+  <x:String x:Key="ConfigImportHasSecrets">文件包含密钥，导入后会直接替换本机密钥。</x:String>
+  <x:String x:Key="ConfigImportNoSecrets">文件不包含密钥，本机已有的 GitHub Token 与匹配的模型 API Key 会被保留。</x:String>
+  <x:String x:Key="ConfigSecretsIncluded">包含密钥，请妥善保管</x:String>
+  <x:String x:Key="ConfigSecretsExcluded">不包含密钥</x:String>
+  <x:String x:Key="ConfigExportSuccessFormat">已导出配置：{0}（{1}）</x:String>
+  <x:String x:Key="ConfigImportSuccessFormat">已导入配置（{0} 个模型服务）。</x:String>
+  <x:String x:Key="ConfigImportSuccessPreservedFormat">已导入配置（{0} 个模型服务），并保留本机 {1} 项密钥。</x:String>
+  <x:String x:Key="ConfigOperationFailedFormat">配置操作失败：{0}</x:String>
 </ResourceDictionary>

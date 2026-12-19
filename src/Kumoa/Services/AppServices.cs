@@ -119,6 +119,56 @@ public sealed class AppServices
 
     public void NotifyProvidersChanged() => ProvidersChanged?.Invoke(this, EventArgs.Empty);
 
+    // ---------------------------------------------------------------------
+    // Portable configuration pack (settings + providers)
+    // ---------------------------------------------------------------------
+
+    public string ExportConfig(bool includeSecrets)
+        => ConfigBundleService.Export(
+            Settings,
+            Providers,
+            includeSecrets,
+            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.4.0");
+
+    /// <summary>Imports a configuration pack, persists it and applies language, theme and network changes.</summary>
+    public ConfigImportResult ImportConfig(string json)
+    {
+        var bundle = ConfigBundleService.Parse(json);
+        var merged = ConfigBundleService.Merge(bundle, Settings, Providers);
+        var incoming = merged.Settings;
+
+        Settings.Language = incoming.Language is LocalizationService.Chinese or LocalizationService.English
+            ? incoming.Language
+            : AppPaths.DefaultLanguage();
+        Settings.Theme = incoming.Theme is "System" or "Light" or "Dark" ? incoming.Theme : "System";
+        Settings.FetchPageMetadata = incoming.FetchPageMetadata;
+        Settings.AutoAnalyzeAfterImport = incoming.AutoAnalyzeAfterImport;
+        Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
+        Settings.ProxyUrl = incoming.ProxyUrl ?? string.Empty;
+        Settings.ProxyBypassLocal = incoming.ProxyBypassLocal;
+        Settings.CustomAnalysisPrompt = incoming.CustomAnalysisPrompt ?? string.Empty;
+        Settings.AnalysisCategories = [.. incoming.AnalysisCategories ?? []];
+        Settings.ActiveProviderId = incoming.ActiveProviderId ?? string.Empty;
+
+        Providers.Providers.Clear();
+        foreach (var provider in merged.Providers.Providers)
+            Providers.Providers.Add(provider.Clone());
+        if (Providers.Providers.Count == 0)
+            Settings.ActiveProviderId = string.Empty;
+        else if (Providers.Providers.All(p => !string.Equals(p.Id, Settings.ActiveProviderId, StringComparison.Ordinal)))
+            Settings.ActiveProviderId = Providers.Providers[0].Id;
+
+        Store.SaveSettings(Settings);
+        Store.SaveProviders(Providers);
+
+        Localization.SetLanguage(Settings.Language);
+        ApplyThemeVariant(Settings.Theme);
+        RebuildNetworkServices();
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+        ProvidersChanged?.Invoke(this, EventArgs.Empty);
+        return merged;
+    }
+
     private void ApplyThemeVariant(string theme)
     {
         _application.RequestedThemeVariant = theme switch

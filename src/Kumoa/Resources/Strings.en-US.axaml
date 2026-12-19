@@ -604,4 +604,24 @@ Design Inspiration</x:String>
   <x:String x:Key="OverviewTopDomains">Top domains</x:String>
   <x:String x:Key="OverviewTopTags">Top tags</x:String>
   <x:String x:Key="OverviewNoData">No data yet.</x:String>
+
+  <!-- Portable configuration pack -->
+  <x:String x:Key="ConfigSectionTitle">Configuration backup</x:String>
+  <x:String x:Key="ConfigSectionHint">Export a portable file with language, theme, analysis preferences, model providers, proxy and GitHub settings to import on another device. API keys, the GitHub token and proxy credentials are excluded by default; importing keeps matching local secrets when possible.</x:String>
+  <x:String x:Key="ConfigIncludeSecrets">Include API keys, GitHub token and proxy credentials on export (plaintext — keep the file safe)</x:String>
+  <x:String x:Key="ConfigExportAction">Export config</x:String>
+  <x:String x:Key="ConfigImportAction">Import config</x:String>
+  <x:String x:Key="ConfigExportPickerTitle">Export configuration</x:String>
+  <x:String x:Key="ConfigImportPickerTitle">Choose a configuration file to import</x:String>
+  <x:String x:Key="ConfigImportConfirmTitle">Import configuration?</x:String>
+  <x:String x:Key="ConfigImportConfirmMessageFormat">The file will replace the current settings and model providers ({0} provider configurations). {1} Continue?</x:String>
+  <x:String x:Key="ConfigImportConfirmAction">Import</x:String>
+  <x:String x:Key="ConfigImportHasSecrets">The file contains secrets that will replace local secrets.</x:String>
+  <x:String x:Key="ConfigImportNoSecrets">The file has no secrets; the local GitHub token and matching provider API keys are kept.</x:String>
+  <x:String x:Key="ConfigSecretsIncluded">includes secrets — keep it safe</x:String>
+  <x:String x:Key="ConfigSecretsExcluded">no secrets included</x:String>
+  <x:String x:Key="ConfigExportSuccessFormat">Configuration exported: {0} ({1})</x:String>
+  <x:String x:Key="ConfigImportSuccessFormat">Configuration imported ({0} model providers).</x:String>
+  <x:String x:Key="ConfigImportSuccessPreservedFormat">Configuration imported ({0} model providers); kept {1} local secrets.</x:String>
+  <x:String x:Key="ConfigOperationFailedFormat">Configuration operation failed: {0}</x:String>
 </ResourceDictionary>

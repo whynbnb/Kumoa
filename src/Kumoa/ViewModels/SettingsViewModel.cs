@@ -5,6 +5,7 @@ using System.Reflection;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Kumoa.Core.Configuration;
 using Kumoa.Core.Llm;
 using Kumoa.Core.Models;
 using Kumoa.Core.Networking;
@@ -102,6 +103,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<ProviderCardViewModel> ProviderCards { get; } = [];
 
     public Func<string, Task<bool>>? ConfirmDeleteAsync { get; set; }
+    public Func<string, Task<string?>>? PickConfigExportPath { get; set; }
+    public Func<Task<string?>>? PickConfigImportPath { get; set; }
+    public Func<string, string, Task<bool>>? ConfirmConfigImportAsync { get; set; }
     public event EventHandler? CloseRequested;
 
     // ---------------------------------------------------------------------
@@ -1046,6 +1050,129 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             ShowSettingsError(ex.Message);
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Configuration pack export / import
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial bool IncludeSecretsInConfigExport { get; set; }
+
+    [ObservableProperty]
+    public partial string ConfigStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ConfigStatusIsError { get; set; }
+
+    public bool HasConfigStatus => !string.IsNullOrWhiteSpace(ConfigStatusMessage);
+
+    partial void OnConfigStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasConfigStatus));
+
+    [RelayCommand]
+    private async Task ExportConfigAsync()
+    {
+        if (PickConfigExportPath is null)
+            return;
+        var path = await PickConfigExportPath($"Kumoa-config-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var json = _services.ExportConfig(IncludeSecretsInConfigExport);
+            await File.WriteAllTextAsync(path, json);
+            ConfigStatusMessage = _loc.Format(
+                "ConfigExportSuccessFormat",
+                Path.GetFileName(path),
+                _loc.Get(IncludeSecretsInConfigExport ? "ConfigSecretsIncluded" : "ConfigSecretsExcluded"));
+            ConfigStatusIsError = false;
+        }
+        catch (Exception ex)
+        {
+            ConfigStatusMessage = _loc.Format("ConfigOperationFailedFormat", ex.Message);
+            ConfigStatusIsError = true;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportConfigAsync()
+    {
+        if (PickConfigImportPath is null)
+            return;
+        var path = await PickConfigImportPath();
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(path);
+            var bundle = ConfigBundleService.Parse(json);
+            var providerCount = bundle.Providers?.Providers?.Count ?? 0;
+            if (ConfirmConfigImportAsync is not null)
+            {
+                var secretsNote = _loc.Get(bundle.IncludesSecrets ? "ConfigImportHasSecrets" : "ConfigImportNoSecrets");
+                if (!await ConfirmConfigImportAsync(
+                        _loc.Get("ConfigImportConfirmTitle"),
+                        _loc.Format("ConfigImportConfirmMessageFormat", providerCount, secretsNote)))
+                {
+                    return;
+                }
+            }
+
+            var result = _services.ImportConfig(json);
+            RefreshFromSettingsAfterImport();
+            ConfigStatusMessage = result.PreservedSecrets > 0
+                ? _loc.Format("ConfigImportSuccessPreservedFormat", result.ProviderCount, result.PreservedSecrets)
+                : _loc.Format("ConfigImportSuccessFormat", result.ProviderCount);
+            ConfigStatusIsError = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ConfigStatusMessage = _loc.Format("ConfigOperationFailedFormat", ex.Message);
+            ConfigStatusIsError = true;
+        }
+        catch (Exception ex)
+        {
+            ConfigStatusMessage = _loc.Format("ConfigOperationFailedFormat", ex.Message);
+            ConfigStatusIsError = true;
+        }
+    }
+
+    private void RefreshFromSettingsAfterImport()
+    {
+        _initializingSettings = true;
+        AutoAnalyze = _services.Settings.AutoAnalyzeAfterImport;
+        FetchPageMetadata = _services.Settings.FetchPageMetadata;
+        GitHubTokenInput = _services.Settings.GitHubToken;
+        HasSavedGitHubToken = !string.IsNullOrWhiteSpace(_services.Settings.GitHubToken);
+        ProxyUrlInput = _services.Settings.ProxyUrl;
+        ProxyBypassLocal = _services.Settings.ProxyBypassLocal;
+        HasSavedProxy = !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl);
+        CustomCategoriesText = string.Join(Environment.NewLine, _services.Settings.AnalysisCategories);
+        CustomPromptText = _services.Settings.CustomAnalysisPrompt;
+        _initializingSettings = false;
+
+        OnPropertyChanged(nameof(IsChinese));
+        OnPropertyChanged(nameof(IsEnglish));
+        OnPropertyChanged(nameof(IsThemeSystem));
+        OnPropertyChanged(nameof(IsThemeLight));
+        OnPropertyChanged(nameof(IsThemeDark));
+        OnPropertyChanged(nameof(ProxyCurrentStatusText));
+        OnPropertyChanged(nameof(ProxyConfigured));
+        OnPropertyChanged(nameof(ProxyNotConfigured));
+        OnPropertyChanged(nameof(GitHubTokenStatusText));
+        OnPropertyChanged(nameof(GitHubTokenIsConfigured));
+        OnPropertyChanged(nameof(GitHubTokenIsNotConfigured));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageSubtitle));
+        OnPropertyChanged(nameof(PageTip));
+
+        IsAddingNew = false;
+        RefreshProviderCards(_services.ActiveProvider?.Id);
+        LoadEditor(SelectedProviderCard);
+        ClearEditorFeedback();
+        RaiseEditorState();
     }
 
     // ---------------------------------------------------------------------

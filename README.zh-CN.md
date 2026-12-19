@@ -1,0 +1,54 @@
+# Kumoa
+
+[English](README.md) | 简体中文
+
+**收藏夹，井井有条**
+
+Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书签管理器：导入浏览器收藏夹，用无限层级文件夹与标签整理链接，并可按需通过 Microsoft Agent Framework 使用任意 OpenAI 兼容模型生成摘要、标签与分类。
+
+![Kumoa](docs/screenshots/main-light.png)
+
+## 特性概览
+
+- 导入 Netscape HTML、Chromium / Firefox / 通用 JSON 与 CSV 导出文件，支持文件夹层级、导入追踪、差异对比与撤销导入。
+- 无限层级收藏夹、带来源追踪的标签、收藏、归档、回收站与手动拖拽排序。
+- 可选 AI 分析：基于 Microsoft Agent Framework（`AIAgent`），支持多个 OpenAI 兼容端点、按模型配置温度 / 上下文预算 / 并发数，并提供分析历史与离线网页快照。
+- GitHub 仓库信息增强（Star、Fork、语言、许可证、Topics、最新 Release / Tag / 提交、README）；遇到 DMCA（HTTP 451）自动跳过 LLM、添加 `DMCA` 标签并保留全部已有标签。
+- 失效链接检测、离线阅读、完整备份与恢复、HTML / CSV / Markdown 导出、每日与手动快照、批量清理。
+- 支持 HTTP / HTTPS / SOCKS5 代理及本地 / 局域网绕过；API Key、GitHub Token 与代理凭据使用 AES-256-GCM 加密保存。
+- 简洁的中文 / English 界面，支持跟随系统 / 浅色 / 深色主题。
+
+## 文档
+
+| | English | 简体中文 |
+| --- | --- | --- |
+| 使用与开发指南（功能、用法、构建、架构） | [docs/en/guide.md](docs/en/guide.md) | [docs/zh-CN/guide.md](docs/zh-CN/guide.md) |
+| 数据库与数据策略 | [docs/en/database.md](docs/en/database.md) | [docs/zh-CN/database.md](docs/zh-CN/database.md) |
+
+## 快速开始
+
+需要 .NET 10 SDK。
+
+```bash
+dotnet restore
+dotnet run --project src/Kumoa
+```
+
+构建自包含 macOS 应用包：
+
+```bash
+scripts/build-macos-app.sh
+open dist/Kumoa.app
+```
+
+运行测试：
+
+```bash
+dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
+```
+
+## 开源协议
+
+Kumoa 以 **GNU General Public License v3.0（GPL-3.0-only）** 开源，完整协议文本见 [`LICENSE`](LICENSE)。
+
+你可以自由使用、研究、修改和再分发 Kumoa；分发修改版本或衍生作品时，须继续以 GPL v3 开源并提供对应的完整源代码，且本软件不提供任何担保。

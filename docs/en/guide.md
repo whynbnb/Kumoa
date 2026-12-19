@@ -1,0 +1,350 @@
+# Kumoa Guide
+
+[README](../../README.md) · English | [简体中文](../zh-CN/guide.md)
+
+## Features
+
+### Bookmarks and link management
+
+- Import exports from browsers and bookmark services:
+  - **Netscape HTML**: "Export bookmarks" files from Chrome, Edge, Brave, Chromium, Firefox and Safari, plus Pocket HTML exports (preserves folder hierarchy, `TAGS` and `ADD_DATE`).
+  - **Chromium JSON**: Chrome / Edge `Bookmarks` backup files.
+  - **Firefox JSON**: Firefox `bookmarks-*.json` backups.
+  - **Generic JSON**: an array of bookmark objects, or an object containing a `bookmarks` / `items` / `links` array (supports `url`/`href`/`link`, `title`/`name`, `folder`/`path`, `tags`, `note`/`description`, `createdAt`/`added_at`, etc.).
+  - **CSV**: generic tables with a `url` (or `link`/`href`) column, plus Raindrop.io and Pocket CSV exports (recognizes `title`, `folder`, `tags`, `note`/`excerpt`, `created`/`time_added`, etc.).
+- **Unlimited folder depth**: each folder is stored with its original tree, sibling order and bookmark order; empty folders are imported too. Re-imports merge and reuse existing folders by path instead of creating duplicates.
+- Pick files with a button or drag them onto the window; multiple files can be imported at once. Duplicate URLs are skipped and counted.
+- **Import tracking**: every imported bookmark source (export file) is recorded as a recognizable source. Importing the same source again (same browser and matching filename, or high content overlap) is recognized and diffed against the previous import: **added / removed / moved / renamed** links and folders. Re-imports only add new links and folders; existing titles and positions are not overwritten by old exports, and links deleted locally are not added back by old exports.
+- **Undo import**: in "Data manager → Import history" you can undo an import run. Links added by that run move to the trash and any import folders that remain empty are removed too. If it was the latest import of that source, the source manifest is rolled back so importing the same file again still detects those links as new.
+- Manually add, edit and delete links; edit title, URL, folder, description/note and tags. Folder paths use `/` for any depth (e.g. `Dev / Tools / CLI`); missing folders are created on save.
+- **Soft delete (trash)**: deleting a link or folder only soft-deletes it into "Data manager → Trash" while preserving tags and analysis data; items can be restored individually or as a group. Only explicit "Delete permanently" or "Empty trash and compact database" removes them from the database.
+- **Archive**: links can be archived (not deleted). Archived links are hidden from regular views and can be viewed or unarchived any time in the sidebar's "Archived" list.
+- Instant keyword search across title, URL, summary, description, tags, folder and GitHub metadata.
+- Sidebar filters for "All / Pending / Favorites / GitHub repos / Broken links / Archived" and a collapsible folder tree (selecting a parent folder includes links in all its subfolders); drill down further by tag.
+- **Fine-grained filters**: filter by **category / domain / analysis status (unanalyzed, analyzed, failed)** and optionally **only synced GitHub metadata**. Active filters are shown as chips and can be cleared in one click.
+- **Broken link check**: the check button at the top of the main view tests HTTP availability (HEAD first, falling back to GET) for the current list or checked links, saving status code, check time and failure reason. Single links can be checked from the details panel; the sidebar's "Broken links" list lets you select all and delete or archive in bulk.
+- **Tag management**: the gear beside the sidebar's "Tags" heading opens tag management, where you can **rename, merge (automatically merging into an existing target while keeping every source association), delete tags**, and clean up orphan tags with no associations. Each tag shows its link count and sources (manual / imported / GitHub / AI).
+- Folder context menu and creation: create subfolders, rename, move to another folder or the root, delete a whole folder (moved to trash together with subfolders and their links; a snapshot is saved first). The `+` beside the Folders heading creates a top-level folder. You can also **drag link cards onto folders in the sidebar** to move them.
+- **Quick move from the sidebar**: with one link selected or several links checked, hover over any folder in the sidebar and click the arrow button that appears to move them into that folder. The folder context menu also offers "Move selected links to this folder". Moves can be undone from the toast.
+- **Link context menu**: right-clicking any link card selects it and opens a menu with open, edit, analyze / re-analyze, favorite / unfavorite, archive / unarchive, move to…, add tags, remove tags, check link, capture page snapshot, copy URL and delete.
+- Sort by recently imported, original import order, **manual order**, title A–Z and GitHub stars. In manual order mode you can **drag link cards to reorder** (stored in a separate `ManualOrder` without touching the original import order).
+- Favorites (star), multi-select checkboxes, **select all / invert / clear selection**, and batch **analyze, move to folder, add tags, remove tags, delete**.
+- **Undo toast**: after deleting links or folders, archiving / unarchiving, batch moves and manual reordering, the toast shows an "Undo" button to restore immediately.
+- **Keyboard shortcuts**: `Ctrl/⌘+F` or `/` search, `Ctrl/⌘+N` add link, `Ctrl/⌘+I` import, `Ctrl/⌘+E` edit selected, `Ctrl/⌘+A` select all, `Ctrl/⌘+Shift+A` invert selection, `Enter` open selected, `Delete` delete, `Esc` clear all filters.
+- **Export current list**: the export button at the top exports the current filtered result (or checked links) as **Markdown** or **CSV**.
+- **DMCA handling**: when GitHub returns `451` with a DMCA takedown reason, the link is marked with a **DMCA** tag and badge, AI analysis is skipped (no LLM call, no AI status shown) while all existing tags are kept. After archiving, the DMCA badge and tag remain visible. Once the repository is restored, a successful "Sync repository info" clears the DMCA flag and returns the link to the pending analysis queue.
+- The right-hand details panel shows the AI summary, category, tags, description, **AI analysis status** (status badge, unanalyzed / analyzing / analyzed / failure details with progress animation; DMCA links show an informational card instead), link health, a GitHub repository card (stars, forks, language, license, **latest release / tag and publish time**, **default branch latest commit time and short SHA**, topics, sync time), provenance, plus **analysis history** and **page snapshot history**. Titles are clamped to two lines with the full title in a tooltip and long URLs are ellipsized; primary actions (open / analyze) are equal-width side by side. Page snapshots can be opened with **Read content** in the offline reader window, and **Capture page snapshot** saves the current page manually (no LLM call required).
+
+### Backup, export, point-in-time snapshots and bulk cleanup
+
+Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
+
+- **Overview statistics**:
+  - Totals for links, analyzed, unanalyzed, failed, favorites, GitHub repos, broken links, archived, folders, tags, categories and trashed links/folders.
+  - Top categories, main domains and common tags (counted over non-archived links).
+- **Backup and export**:
+  - Export full backup (JSON): folder tree (including empty folders and order), all links with favorite/summary/category/tag sources/GitHub metadata/provenance, restorable via "Import backup".
+  - Export bookmarks HTML: standard Netscape Bookmark format with hierarchy, empty folders, tags and order, ready to import into a browser.
+  - Import backup: replaces the current library; a snapshot is created automatically before restoring.
+- **Point-in-time snapshots**:
+  - Create snapshots manually at any time.
+  - A daily snapshot is created automatically on the first launch of each day; safety snapshots are also taken before import, delete and restore.
+  - Snapshots live in `snapshots/` inside the data directory (same JSON format as full backups, mode `0600`); at most the latest 30 automatic snapshots are kept, manual snapshots are never auto-removed.
+  - Any snapshot can be **restored / exported / deleted**; exported snapshot files can be imported as regular full backups.
+- **Bulk cleanup**:
+  - Group link counts by **category / folder (including subfolders) / tag / domain** and move an entire group to the trash in one click.
+  - Confirmation is required and a snapshot is saved first; empty folders are kept after deleting links, and orphan tags are only cleaned when you explicitly "Empty trash and compact database".
+- **Trash and compaction**:
+  - Lists soft-deleted folders (restored as a whole delete batch) and links, with **Restore** and **Delete permanently** actions.
+  - **Empty trash and compact database**: after confirmation, permanently removes trashed links and folders, cleans orphan tags and associations, and runs SQLite `VACUUM` to reclaim disk space.
+- **Import history**:
+  - View every import of each tracked source (time, browser, file, imported/skipped counts) and the diff against the previous import.
+  - Any run can be undone with **Undo this import** (links moved to the trash can be restored from the trash).
+
+### AI link analysis (Microsoft Agent Framework)
+
+- Uses **Microsoft Agent Framework** (`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0) to create an `AIAgent` over OpenAI-compatible Chat Completions endpoints, returning strict JSON: `summary`, `tags`, `category`.
+- Analysis flow:
+  1. Clone the link record for background workers (default concurrency 3, cancellable).
+  2. **GitHub links**: call the GitHub REST API for description, stars, forks, language, topics, license, default branch and a README excerpt; also best-effort fetch the latest release (falling back to the latest tag when there is no release) and its time, plus the default branch's latest commit time and short SHA. This activity is included in the LLM prompt. If the repository is missing, inaccessible or activity requests fail, analysis still completes from bookmark metadata with a note.
+  3. **Regular links**: optionally fetch page title, meta description, excerpt and readable content (8-second timeout, max 256 KB) to improve summaries and save content for offline reading; inaccessible sites degrade to bookmark metadata only.
+  4. Call MAF `AIAgent.RunAsync` for structured output; if the first response is not valid JSON, one automatic repair follow-up is sent; persistent failures record the reason.
+  5. Write back to SQLite in a FreeSql transaction and refresh the UI live; cancellation or failure restores/marks state correctly.
+- **Tunable analysis**: each model configuration can set **temperature (0–2)**, **context length (token limit, trimming input at ~3 characters per token)** and **concurrency (1–8, default 3)**. Settings → General offers a **fixed category list** (the model must choose from it) and a **custom analysis prompt** appended to the system prompt.
+- Tags are stored per source (`manual` / `imported` / `github` / `llm`): re-analysis replaces only LLM-generated tags and never overwrites manual, imported or GitHub tags. Orphan tags are not hard-deleted automatically; they are cleaned when the database is compacted.
+- **History**:
+  - Every LLM analysis (success or failure) appends an analysis history entry (summary, category, tags, provider, model, time, error). The details panel lists history and lets you "Apply" a previous successful summary, category and LLM tags.
+  - Page title, description, site name, excerpt and readable content fetched during analysis are stored as page snapshot history, browsable by time in the details panel; snapshots with content can be opened with "Read content" in the offline reader. You can also capture the current page manually with "Capture page snapshot".
+- Summaries, tags and categories follow the current interface language (Chinese or English); the provider name and model of each analysis are recorded on the link.
+- Automatic/manual analysis: the primary button analyzes all pending links (unanalyzed or previously failed) by default; with links checked it becomes "Analyze selected" (including re-analysis). Single links can be re-analyzed from the details panel.
+- Auto-analysis after import can be enabled in settings; progress and cancellation are supported.
+
+### GitHub enrichment
+
+- Configure a GitHub Personal Access Token (PAT) in settings and **test the token** (shows the account and API quota).
+- Works without a token (60 unauthenticated requests/hour); a token raises this to 5,000/hour and allows access to private repositories you can access.
+- Public repositories only need read-only access (fine-grained token with *Public Repositories read-only*).
+- Analyzing GitHub repository links syncs repository metadata automatically; you can also refresh it from the details panel with **Sync repository info** without calling the LLM.
+- The sidebar's "GitHub repos" list filters all GitHub links; cards show the star count and a GitHub icon.
+
+### Multiple model providers
+
+- Settings → **Models** lets you add any number of OpenAI-compatible endpoints, each with display name, Base URL, API key, model name, and optional temperature, context length and concurrency.
+- Supports **set as current model**, edit, delete and **test connection** (a real request through MAF showing latency and reply).
+- Base URLs without a path automatically get `/v1` appended (e.g. `http://localhost:11434` → `http://localhost:11434/v1`); gateway URLs with an existing path are kept as-is (minus trailing `/`).
+- The repository contains no API keys.
+
+### Network proxy (HTTP / SOCKS5)
+
+- Settings → **Network** configures an explicit proxy:
+  - `http://host:port`
+  - `https://host:port`
+  - `socks5://host:port` (`socks5h://` and `socks://` are normalized to `socks5://`, with domain names resolved by the proxy)
+  - Authentication can be embedded as `scheme://user:password@host:port` (URL-escaped credentials supported)
+- Optional **bypass proxy for local and LAN addresses** (on by default): `localhost`, `127.0.0.1`, `::1`, `*.local`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10` and IPv6 loopback / unique-local addresses bypass the explicit proxy. Useful for local or LAN LLM servers.
+- The proxy applies to all outbound requests:
+  - LLM requests (injected into the MAF/OpenAI client via `HttpClientPipelineTransport`)
+  - GitHub REST API and token verification
+  - Page metadata fetching
+- With an empty proxy URL, .NET default proxy settings apply (reads `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY`). On macOS, if you need the system proxy, enter the explicit proxy address here.
+- Changes take effect immediately without restart; in-flight requests are unaffected.
+
+### Interface and personalization
+
+- A calm interface: common actions are directly visible, advanced settings live in the sidebar and settings window, and explanatory text is tucked into **info icon** tooltips.
+- Restrained warm-grey and ink-green palette, flat buttons and minimal decoration; core actions stay clear and direct.
+- Instant Simplified Chinese / English switching without restart; XAML uses `DynamicResource`, code uses `LocalizationService`.
+- **System / Light / Dark** themes applied instantly, with custom control styles (buttons, cards, tags, sidebar, switches, settings rows).
+- Three-column card layout, bottom status bar (left: ready / selected count / analysis, check, sync and snapshot progress; right: current model, proxy and version), empty states, drag-and-drop import, drag reordering and moving to folders, toasts with undo, and confirmation dialogs.
+- The app icon is generated by a script (PNG / ICO / ICNS).
+
+### Local-first and security
+
+- All bookmarks, tags, analysis results and settings stay on this device in local SQLite and JSON files.
+- Default data directories: `~/Library/Application Support/Kumoa` (macOS), `%LOCALAPPDATA%\Kumoa` (Windows), `~/.local/share/Kumoa` (Linux); override with the `KUMOA_DATA_DIR` environment variable, or view and open it from Settings → About.
+- Files: `kumoa.db` (SQLite, WAL mode), `settings.json`, `providers.json`, `secret.key`; snapshots live in `snapshots/` (full backup JSON, mode `0600`).
+- Data policy: all business deletes become soft deletes through FreeSql AOP (`IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`), and regular queries exclude trashed data through a global filter. Only "Delete permanently" or "Empty trash and compact database" perform physical deletes inside an explicit bypass scope.
+- **Local encryption**: API keys, the GitHub token and the proxy URL (including credentials) are encrypted with **AES-256-GCM** before being written to `settings.json` / `providers.json` (`enc:v1:` prefix). The key is `secret.key` in the data directory (random 32 bytes, Unix mode `0600`). Legacy plaintext values are recognized on first load and encrypted on next save. If `secret.key` is lost, those secrets must be re-entered; this is local file-based encryption, not the system keychain.
+- **Configuration backup**: Settings → About → Configuration backup exports / imports a portable config containing language, theme, analysis preferences, model providers, proxy and GitHub settings. Secrets are excluded by default (matching local secrets are preserved on import), with an option to include plaintext secrets.
+- API keys are only sent to the model endpoint you configure; the GitHub token is only sent to `api.github.com`; page metadata fetching and broken link checks only access the bookmarked URL itself.
+
+## Tech stack
+
+| Component | Version / notes |
+| --- | --- |
+| Runtime | .NET 10 (`net10.0`), C# 14 (`LangVersion=latest`) |
+| UI framework | Avalonia 12.2.2 (Fluent2 theme, Inter font) |
+| MVVM | CommunityToolkit.Mvvm 8.4.2 (partial properties / source generators) |
+| LLM orchestration | Microsoft Agent Framework: `Microsoft.Agents.AI.OpenAI` 1.29.0 (`AIAgent.RunAsync`) |
+| Storage / ORM | FreeSql 3.5.312 (CodeFirst schema, sync and index management; SQLite via FreeSql.Provider.SqliteCore + Microsoft.Data.Sqlite.Core 10.0.16) |
+| Tests | xUnit 2.9.3, Microsoft.NET.Test.Sdk |
+
+Package / app identifier: `me.whynbnb.Kumoa` (csproj `PackageId` and `ApplicationId`; macOS bundle `CFBundleIdentifier` is `me.whynbnb.Kumoa`).
+
+## Build and run
+
+### Prerequisites
+
+- .NET 10 SDK (or a newer SDK with the .NET 10 runtime installed)
+- macOS / Windows / Linux desktop environment
+
+### Run from source
+
+```bash
+dotnet restore
+dotnet run --project src/Kumoa
+```
+
+The first launch creates the local database and configuration. Add and test a model in **Settings → Models**, then start analyzing links.
+
+### Build the macOS app bundle
+
+```bash
+chmod +x scripts/build-macos-app.sh
+scripts/build-macos-app.sh            # current architecture by default: osx-arm64 or osx-x64
+open dist/Kumoa.app
+```
+
+The script publishes a self-contained Release build, creates `dist/Kumoa.app` with `Info.plist`, icon and `me.whynbnb.Kumoa` bundle ID, ad-hoc signs it and packages `dist/Kumoa-1.0-<rid>.zip` (also includes `Contents/Resources/LICENSE`). Artifacts are ignored by `.gitignore` and can be regenerated at any time.
+
+### Other platforms
+
+```bash
+dotnet publish src/Kumoa/Kumoa.csproj -c Release -r win-x64 --self-contained true
+dotnet publish src/Kumoa/Kumoa.csproj -c Release -r linux-x64 --self-contained true
+```
+
+### Command-line arguments
+
+```text
+Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--manage]
+```
+
+- `--settings`: open the settings window on launch, optionally on a specific tab (default `providers`).
+- `--add-link`: open the "Add link" dialog on launch.
+- `--manage`: open the "Data manager" window (overview, backup and snapshots, bulk cleanup, trash and import history) on launch.
+
+### Tests
+
+```bash
+dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
+```
+
+Unit tests cover bookmark parsing (HTML / Chromium JSON / Firefox JSON / Safari / Pocket / generic JSON / CSV), URL normalization, GitHub URL detection, the FreeSql repository (CodeFirst schema and index sync, concurrent writes, tag-source semantics, folder add/rename/move/delete), FreeSql AOP soft delete with trash restore / purge / compaction, archive, batch move and tag editing, tag rename/merge/delete, manual ordering, broken link checks, analysis and page snapshot history, offline content snapshots, import tracking and diffs, undo import, full backup/restore and snapshot lifecycle, HTML export round-trip, CSV/Markdown export, statistics, LLM output parsing and repair, analysis orchestration (fixed categories, custom prompts and context budget), GitHub/page metadata services, proxy normalization and bypass logic, settings storage, secret encryption and config bundle import/export, and localization dictionary/resource reference integrity.
+
+Optional live integration tests (skipped automatically when environment variables are missing):
+
+```bash
+export KUMOA_TEST_LLM_BASEURL=http://your-host:port/v1
+export KUMOA_TEST_LLM_KEY=your-key
+export KUMOA_TEST_LLM_MODEL=your-model
+# Optional: route tests through a proxy
+export KUMOA_TEST_PROXY_URL=socks5://127.0.0.1:1080
+dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj --filter FullyQualifiedName~LlmIntegrationTests
+```
+
+## Usage guide
+
+### 1. Import bookmarks
+
+- **Chrome / Edge / Brave**: browser menu → Bookmarks → Bookmark manager → Export bookmarks to get an HTML file, or use the `Bookmarks` JSON file directly.
+- **Firefox**: Bookmark manager → Import and Backup → Export Bookmarks to HTML, or use the `bookmarks-*.json` backup from the profile directory.
+- **Safari**: File → Export → Bookmarks to get an HTML file.
+- **Pocket / Raindrop.io, etc.**: export HTML / CSV / JSON; any file with a recognizable URL column or field can be imported.
+- Click the import button at the top right, the empty-state "Import bookmark file", or drop files onto the window (`.html` / `.htm` / `.json` / `.csv`). Sample files are in `samples/`.
+
+### 2. Configure a model
+
+Settings → **Models** → **Add model**:
+
+| Field | Example |
+| --- | --- |
+| Display name | `Mac mini DeepSeek` / `OpenAI` / `Local Ollama` |
+| Base URL | `http://192.168.1.50:3425/v1`, `https://api.openai.com/v1`, `http://localhost:11434` |
+| API key | your key (any non-empty string for local Ollama, e.g. `ollama`) |
+| Model name | `hub/deepseek-flash`, `gpt-4o-mini`, `qwen3`, etc. |
+| Temperature (optional) | `0`–`2`, empty uses the model default |
+| Context length (optional) | prompt token budget, empty means unlimited |
+| Concurrency (optional) | `1`–`8`, empty defaults to 3 |
+
+After saving, click **Test connection** to verify endpoint, key, model and proxy settings; **Set as current model** chooses the configuration used for batch analysis. All model calls go through the MAF `AIAgent`. Settings → General → **AI analysis preferences** configures the fixed category list and custom analysis prompt.
+
+### 3. Configure a GitHub token
+
+Settings → **GitHub** → paste a PAT → **Test** (optional) → **Save**.
+
+- Read-only public access: a fine-grained token with *Public Repositories: Read-only* is enough.
+- Private repositories additionally need *Contents: Read-only* for the specific repositories.
+- Once saved, analyzing GitHub links fetches repository info and README automatically; the details page can also **Sync repository info** on its own.
+
+### 4. Configure a proxy
+
+Settings → **Network** → enter the address (e.g. `http://127.0.0.1:7890` or `socks5://127.0.0.1:1080`) → choose whether to bypass local/LAN addresses → **Save**. **Disable proxy** clears the explicit proxy and falls back to system default network settings.
+
+- The proxy applies to LLM, GitHub and page metadata requests alike.
+- If the proxy needs authentication: `socks5://user:password@127.0.0.1:1080`.
+- `socks5h://` is normalized to `socks5://` with remote domain resolution.
+- For LAN LLMs (e.g. `192.168.x.x`, `10.x.x.x`), keep "bypass local and LAN addresses" enabled so model requests connect directly while external GitHub / web requests go through the proxy.
+- No restart is needed after changing the proxy; the test buttons on the Models and GitHub pages use it too.
+
+### 5. Analyze links
+
+- With nothing checked, the primary button **Analyze N pending** analyzes all unanalyzed or previously failed links; if no model is configured, the Models settings page opens automatically.
+- With one or more links checked, the batch bar appears and the primary button becomes **Analyze selected N** (re-analyzes completed links too); you can also batch move to a folder, add / remove tags or delete.
+- **Analyze / Re-analyze** in the details panel applies to the current link.
+- Analysis progress is shown in the bottom status bar and can be **cancelled** at any time; completed results are kept and cancelled or unstarted links return to pending.
+- Settings offers **auto-analyze after import** and **fetch page metadata**.
+
+### 6. Language and theme
+
+Settings → **General**:
+
+- Interface language: Simplified Chinese / English, switched instantly; AI summaries, tags and categories follow the selected language.
+- Appearance: System / Light / Dark, applied instantly.
+- These settings save automatically.
+
+## Project structure
+
+```text
+Kumoa.sln
+src/
+  Kumoa.Core/                  # UI-independent core library (net10.0)
+    Models/                    # LinkRecord, BookmarkEntry, config models, etc.
+    Parsing/                   # Netscape HTML, Chromium/Firefox/generic JSON, CSV parsers
+    Exporting/                 # HTML / CSV / Markdown export
+    Storage/                   # FreeSql ORM: entities, CodeFirst sync and indexes, soft-delete AOP (SoftDeleteAop), import tracking and diffs (ImportTracking), repository operations
+    Llm/                       # MAF AIAgent calls, prompt, JSON parsing/repair, analysis orchestration
+    Services/                  # GitHub REST client, page metadata and content fetching, broken link checks, backup service
+    Networking/                # HTTP/SOCKS5 proxy validation, bypass logic, HttpClient factory
+    Configuration/             # Data paths, settings/provider JSON storage (0600), local encryption (SecretProtector), config bundles (ConfigBundleService)
+  Kumoa/                       # Avalonia desktop app
+    Views/                     # MainWindow, SettingsWindow, LinkEditorWindow, LibraryManagerWindow, TagManagerWindow, ReaderWindow, etc.
+    ViewModels/                # MainViewModel, LinkItemViewModel, SettingsViewModel, etc.
+    Services/                  # AppServices composition root, LocalizationService
+    Resources/                 # Strings.zh-CN.axaml / Strings.en-US.axaml
+    Styles/                    # Theme.axaml (design tokens), Controls.axaml, Icons.axaml
+    Assets/                    # Generated PNG/ICO/ICNS icons
+tests/
+  Kumoa.Core.Tests/            # xUnit tests (including optional live integration tests)
+samples/                       # Chromium / Firefox HTML and Chromium JSON samples
+scripts/
+  generate_icons.py            # Generates icons with Pillow
+  build-macos-app.sh           # Builds the macOS .app and zip
+```
+
+## Architecture
+
+```text
+Avalonia Views (compiled bindings + DynamicResource)
+        │ commands / bindings
+ViewModels (CommunityToolkit.Mvvm)
+        │
+AppServices (composition root: config, repository, proxy-aware network services, localization)
+        │
+Kumoa.Core
+  ├─ BookmarkParser ──► LinkRepository (FreeSql ORM, SQLite WAL)
+  ├─ LinkAnalysisService
+  │     ├─ GitHubService (api.github.com, PAT)
+  │     ├─ PageMetadataService (bookmarked page metadata)
+  │     └─ ILinkAnalyzer ──► MafLinkAnalyzer ──► MAF AIAgent
+  │                                               └─ OpenAIClient(ChatClient).AsAIAgent(...)
+  │                                                  + proxy-aware HttpClientPipelineTransport
+  └─ ProxyHttpClientFactory (http/https/socks5, local/LAN bypass)
+```
+
+- Background analysis runs on cloned `LinkRecord` instances while the UI thread only reads its own records; each completed link is re-read through FreeSql and refreshed in the UI to avoid cross-thread data races.
+- Batch analysis limits concurrency with a `SemaphoreSlim` based on the current model's concurrency (default 3, max 8) and shares a `CancellationTokenSource` for cancellation; broken link checks use a separate concurrency of 4 and cancellation token. Analysis / check progress appears in the bottom status bar instead of layout-shifting cards above the list.
+- Tags are written per source to `LinkTags(LinkId, TagId, Source)` and merged distinctly on read, so one tag can come from GitHub and LLM at the same time while re-analysis only clears the `llm` source.
+- Soft delete is intercepted by FreeSql `Aop.CommandBefore`: any `DELETE` on `kumoa_link` / `kumoa_folder` is rewritten to an `UPDATE` with batch and timestamp; `GlobalFilter` excludes deleted rows from regular queries. Archiving (`IsArchived`) and deletion are independent states.
+- List updates sync in place and preserve the scroll anchor so analysis, archiving and similar actions do not make the list jump; switching lists, filters, search or sort resets the scroll position to the top.
+
+## Database and FreeSql ORM
+
+All database access goes through **FreeSql** (`IFreeSql`); business reads and writes do not use raw SQL or ADO.NET:
+
+- Entities live in `src/Kumoa.Core/Storage/Entities.cs`; full schema and data policy are in [`database.md`](database.md):
+  - `LinkEntity` → `kumoa_link` (bookmark fields, `FolderId`, original `SortOrder`, `ManualOrder`, analysis status, GitHub metadata, archive `IsArchived`, link health `LinkHealth*`, import run `ImportRunId`, soft delete `IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`, active unique key `ActiveUrlKey`)
+  - `FolderEntity` → `kumoa_folder` (`ParentId` hierarchy, `PathKey`, active unique key `ActivePathKey`, `SortOrder`, soft-delete fields)
+  - `TagEntity` → `kumoa_tag` (tag dictionary, unique `NormalizedName`)
+  - `LinkTagEntity` → `kumoa_link_tag` (link-tag many-to-many with source: `manual` / `imported` / `github` / `llm`)
+  - `AnalysisHistoryEntity` → `kumoa_analysis_history` (LLM analysis history: summary, category, tags JSON, provider, model, success/failure and error)
+  - `PageSnapshotEntity` → `kumoa_page_snapshot` (page metadata and readable content snapshot history)
+  - `ImportSourceEntity` → `kumoa_import_source` (tracked bookmark sources and last import manifest)
+  - `ImportRunEntity` → `kumoa_import_run` (each import's result, diff JSON, created folders, previous manifest and undo time)
+- Tables and indexes are declared with FreeSql attributes and synchronized automatically by `Orm.CodeFirst.SyncStructure(...)` in `LinkRepository.InitializeAsync()`; no handwritten SQL scripts are needed.
+- **Unique constraints apply only to active rows**: URL and folder-path unique indexes live on nullable `ActiveUrlKey` / `ActivePathKey`; soft delete clears them via AOP, so trashed rows never block recreating the same URL or folder.
+- **Soft-delete AOP**: `SoftDeleteAop` subscribes to `Orm.Aop.CommandBefore` and rewrites `DELETE FROM kumoa_link` / `DELETE FROM kumoa_folder` into updates setting `IsDeleted`, `DeletedAtUtc` and `DeletedBatchId`; each repository write shares one batch ID so folders and their contents can be restored as a batch. `Orm.GlobalFilter` registers the `soft_delete` filter so regular queries/updates/deletes exclude trash; trash queries, restore, purge and compaction operate via `DisableGlobalFilter` or an explicit bypass scope.
+- Archive, analysis history, page snapshots, import sources and import runs are all managed by FreeSql entities and CodeFirst; all business reads/writes use FreeSql `Select` / `Insert` / `Update` / `Delete`, with multi-step writes wrapped in `Orm.Ado.Transaction(...)`.
+- Writes are serialized through a repository `SemaphoreSlim` to avoid `database is locked` when concurrent analysis tasks write to SQLite.
+- During development, compatibility with early handwritten SQLite schemas is not guaranteed; the database is created and evolved by FreeSql CodeFirst with no extra migration step, and `kumoa.db` can be deleted and recreated in development.
+- `LinkRepository.Orm` exposes the underlying `IFreeSql` instance for new entities or indexes to reuse CodeFirst sync, transactions and queries.
+
+## Known limitations
+
+- Only OpenAI-compatible **Chat Completions** endpoints are supported (Anthropic native protocol and Responses-only endpoints are not).
+- Bookmarks only support HTTP(S) URLs; `javascript:`, `place:`, `chrome://` and similar are skipped.
+- Page metadata/content fetching and broken link checks are best-effort; anti-bot pages, login walls or timeouts degrade or are recorded as restricted / broken. Offline content is extracted plain text (up to about 20,000 characters), not a full web archive.
+- Browser profile bookmark databases are not read directly; use browser-exported HTML / JSON / CSV files.
+- The system keychain is not used; secrets are AES-256-GCM encrypted with the local `secret.key` and stored in local JSON files with mode `0600`, with `secret.key` in the same directory as the config files.
+- No cross-device sync; all data stays local.
+- The macOS build script uses ad-hoc signing; if Gatekeeper blocks the first launch, allow it in System Settings → Privacy & Security, or run from source with `dotnet run`.

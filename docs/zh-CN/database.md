@@ -1,5 +1,7 @@
 # Kumoa 数据库与数据策略
 
+[README](../../README.zh-CN.md) · [English](../en/database.md) | 简体中文
+
 Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实体、表结构、索引、CRUD、事务和软删除都由 FreeSql 完成。当前处于开发阶段，表结构由 `CodeFirst.SyncStructure(...)` 直接同步，**不提供额外的手写迁移步骤**；开发环境删除 `kumoa.db` 即可重建。
 
 ## 表结构一览

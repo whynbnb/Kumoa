@@ -125,6 +125,10 @@ public sealed class LinkRecord
 
     public string SourceBrowser { get; set; } = string.Empty;
     public string SourceFile { get; set; } = string.Empty;
+
+    /// <summary>Id of the tracked import run that added this link (empty for manual or untracked imports).</summary>
+    public string ImportRunId { get; set; } = string.Empty;
+
     public string Domain { get; set; } = string.Empty;
     public bool IsFavorite { get; set; }
     public bool IsArchived { get; set; }
@@ -187,6 +191,7 @@ public sealed class LinkRecord
         ManualOrder = ManualOrder,
         SourceBrowser = SourceBrowser,
         SourceFile = SourceFile,
+        ImportRunId = ImportRunId,
         Domain = Domain,
         IsFavorite = IsFavorite,
         IsArchived = IsArchived,

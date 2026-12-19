@@ -191,10 +191,18 @@ public sealed partial class TrashFolderItemViewModel : ObservableObject
 public sealed record ImportChangeLine(string KindText, string DetailText);
 
 /// <summary>Row for one tracked import run, including its diff against the previous import.</summary>
-public sealed class ImportRunItemViewModel
+public sealed partial class ImportRunItemViewModel : ObservableObject
 {
-    public ImportRunItemViewModel(ImportRunRecord run, LocalizationService loc)
+    private readonly Func<string, Task> _onUndo;
+
+    public ImportRunItemViewModel(ImportRunRecord run, LocalizationService loc, Func<string, Task> onUndo)
     {
+        Id = run.Id;
+        IsUndone = run.IsUndone;
+        CanUndo = !run.IsUndone && (run.Added > 0 || run.FoldersAdded > 0);
+        UndoText = loc.Get("ImportRunUndoAction");
+        UndoneText = loc.Get("ImportRunUndoneBadge");
+        _onUndo = onUndo;
         SourceName = string.IsNullOrWhiteSpace(run.SourceName) ? run.SourceFile : run.SourceName;
         SourceKindText = loc.Get(run.IsRecognizedSource ? "ImportRunRecognizedBadge" : "ImportRunNewBadge");
         IsRecognizedSource = run.IsRecognizedSource;
@@ -235,6 +243,11 @@ public sealed class ImportRunItemViewModel
         ChangeLines = lines;
     }
 
+    public string Id { get; }
+    public bool IsUndone { get; }
+    public bool CanUndo { get; }
+    public string UndoText { get; }
+    public string UndoneText { get; }
     public string SourceName { get; }
     public string SourceKindText { get; }
     public bool IsRecognizedSource { get; }
@@ -243,4 +256,7 @@ public sealed class ImportRunItemViewModel
     public IReadOnlyList<ImportChangeLine> ChangeLines { get; }
     public bool HasChanges => ChangeLines.Count > 0;
     public bool HasNoChanges => ChangeLines.Count == 0;
+
+    [RelayCommand]
+    private Task UndoAsync() => _onUndo(Id);
 }

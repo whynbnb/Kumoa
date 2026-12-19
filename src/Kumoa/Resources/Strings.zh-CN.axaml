@@ -624,4 +624,13 @@
   <x:String x:Key="ConfigImportSuccessFormat">已导入配置（{0} 个模型服务）。</x:String>
   <x:String x:Key="ConfigImportSuccessPreservedFormat">已导入配置（{0} 个模型服务），并保留本机 {1} 项密钥。</x:String>
   <x:String x:Key="ConfigOperationFailedFormat">配置操作失败：{0}</x:String>
+
+  <!-- Undo import run -->
+  <x:String x:Key="ImportRunUndoAction">撤销此次导入</x:String>
+  <x:String x:Key="ImportRunUndoneBadge">已撤销</x:String>
+  <x:String x:Key="ImportRunUndoConfirmTitle">撤销此次导入？</x:String>
+  <x:String x:Key="ImportRunUndoConfirmMessage">将把这次导入新增的链接移入回收站，并移除仍为空的导入文件夹；如果这是该收藏夹最近一次导入，会同时恢复导入前的来源清单，方便下次重新导入。操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="ManagerUndoingImport">正在撤销导入…</x:String>
+  <x:String x:Key="ImportRunUndoSuccessFormat">已撤销导入：移除 {0} 个链接、{1} 个新建的空文件夹。</x:String>
+  <x:String x:Key="ImportRunUndoAlready">这次导入已经撤销过了。</x:String>
 </ResourceDictionary>

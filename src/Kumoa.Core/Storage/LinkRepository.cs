@@ -825,6 +825,7 @@ public sealed class LinkRepository
             var now = DateTimeOffset.UtcNow;
             var nowDb = ToDbDate(now);
             var result = new ImportResult(bookmarks.Count, 0, 0, 0);
+            var runId = source is null ? null : Guid.NewGuid().ToString("N");
 
             _fsql.Ado.Transaction(() =>
             {
@@ -898,6 +899,7 @@ public sealed class LinkRepository
                     link.FolderPath = folder?.Path ?? string.Empty;
                     link.SortOrder = nextSortOrder++;
                     link.ImportedAtUtc = now;
+                    link.ImportRunId = runId ?? string.Empty;
                     _fsql.Insert(ToEntity(link)).ExecuteAffrows();
 
                     var tags = TagNormalizer.Normalize(bookmark.Tags);
@@ -935,7 +937,7 @@ public sealed class LinkRepository
 
                     var run = new ImportRunEntity
                     {
-                        Id = Guid.NewGuid().ToString("N"),
+                        Id = runId!,
                         SourceId = entity.Id,
                         SourceFile = entity.SourceFile,
                         Browser = entity.Browser,
@@ -945,7 +947,10 @@ public sealed class LinkRepository
                         Skipped = skipped,
                         FoldersAdded = foldersAdded,
                         IsRecognizedSource = !isNewSource,
+                        ImportIndex = entity.ImportCount,
                         DiffJson = ImportTracking.SerializeDiff(diff!),
+                        CreatedFolderIdsJson = JsonSerializer.Serialize(folderState.CreatedFolderIds),
+                        PreviousManifestJson = ImportTracking.SerializeManifest(previousManifest),
                     };
                     _fsql.Insert(run).ExecuteAffrows();
 
@@ -1812,6 +1817,109 @@ public sealed class LinkRepository
     }
 
     // ---------------------------------------------------------------------
+    // Undo a tracked import run
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Undoes a tracked import run: links added by that run are soft-deleted (moved to the trash),
+    /// folders created by the run that are now empty are soft-deleted, and the collection manifest
+    /// is rolled back when this was the latest active run of its source.
+    /// </summary>
+    public async Task<UndoImportResult> UndoImportRunAsync(string runId, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var linksRemoved = 0;
+            var foldersRemoved = 0;
+            var alreadyUndone = false;
+            var manifestRestored = false;
+
+            _fsql.Ado.Transaction(() =>
+            {
+                var run = _fsql.Select<ImportRunEntity>().Where(r => r.Id == runId).First()
+                    ?? throw new InvalidOperationException("IMPORT_RUN_NOT_FOUND");
+                if (run.UndoneAtUtc is not null)
+                {
+                    alreadyUndone = true;
+                    return;
+                }
+
+                var importRunId = run.Id;
+                var linkIds = _fsql.Select<LinkEntity>()
+                    .Where(l => l.ImportRunId == importRunId)
+                    .ToList(l => l.Id);
+                if (linkIds.Count > 0)
+                {
+                    // Soft delete through the FreeSql AOP; the whole undo shares one DeletedBatchId.
+                    linksRemoved = _fsql.Delete<LinkEntity>().Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
+                }
+
+                var createdFolderIds = DeserializeTopics(run.CreatedFolderIdsJson);
+                if (createdFolderIds.Count > 0)
+                {
+                    var activeFolders = _fsql.Select<FolderEntity>().ToList();
+                    var activeLinks = _fsql.Select<LinkEntity>().ToList(l => new { l.FolderId }).ToList();
+                    var foldersWithLinks = activeLinks
+                        .Where(l => !string.IsNullOrEmpty(l.FolderId))
+                        .Select(l => l.FolderId!)
+                        .ToHashSet(StringComparer.Ordinal);
+                    var toRemove = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var folderId in createdFolderIds
+                                 .Select(id => activeFolders.FirstOrDefault(f => string.Equals(f.Id, id, StringComparison.Ordinal)))
+                                 .Where(f => f is not null)
+                                 .Select(f => f!)
+                                 .OrderByDescending(f => f.Depth))
+                    {
+                        var hasLinks = foldersWithLinks.Contains(folderId.Id);
+                        var hasChildren = activeFolders.Any(f =>
+                            string.Equals(f.ParentId, folderId.Id, StringComparison.Ordinal) && !toRemove.Contains(f.Id));
+                        if (!hasLinks && !hasChildren)
+                            toRemove.Add(folderId.Id);
+                    }
+
+                    if (toRemove.Count > 0)
+                    {
+                        foldersRemoved = _fsql.Delete<FolderEntity>()
+                            .Where(f => toRemove.Contains(f.Id))
+                            .ExecuteAffrows();
+                    }
+                }
+
+                // Roll back the collection manifest only when no newer active run exists for the source.
+                var source = _fsql.Select<ImportSourceEntity>().Where(s => s.Id == run.SourceId).First();
+                if (source is not null)
+                {
+                    var latestActive = _fsql.Select<ImportRunEntity>()
+                        .Where(r => r.SourceId == run.SourceId && r.UndoneAtUtc == null && r.Id != run.Id)
+                        .ToList()
+                        .OrderByDescending(r => r.ImportIndex)
+                        .ThenByDescending(r => r.ImportedAtUtc)
+                        .FirstOrDefault();
+                    var newerActiveExists = latestActive is not null &&
+                                            (latestActive.ImportIndex > run.ImportIndex ||
+                                             (latestActive.ImportIndex == run.ImportIndex &&
+                                              latestActive.ImportedAtUtc > run.ImportedAtUtc));
+                    if (!newerActiveExists)
+                    {
+                        var previous = ImportTracking.DeserializeManifest(run.PreviousManifestJson);
+                        source.LastManifestJson = string.IsNullOrWhiteSpace(run.PreviousManifestJson) ? "{}" : run.PreviousManifestJson;
+                        source.BookmarkCount = previous.Bookmarks.Count;
+                        source.FolderCount = previous.Folders.Count;
+                        source.ImportCount = Math.Max(0, source.ImportCount - 1);
+                        _fsql.Update<ImportSourceEntity>().SetSource(source).ExecuteAffrows();
+                        manifestRestored = true;
+                    }
+                }
+
+                run.UndoneAtUtc = DateTime.UtcNow;
+                _fsql.Update<ImportRunEntity>().SetSource(run).ExecuteAffrows();
+            });
+
+            return new UndoImportResult(linksRemoved, foldersRemoved, alreadyUndone, manifestRestored);
+        }, ct).ConfigureAwait(false);
+    }
+
+    // ---------------------------------------------------------------------
     // Tag management: summaries, rename/merge, delete, orphan cleanup
     // ---------------------------------------------------------------------
 
@@ -2055,6 +2163,7 @@ public sealed class LinkRepository
                 FoldersAdded = r.FoldersAdded,
                 IsRecognizedSource = r.IsRecognizedSource,
                 Diff = ImportTracking.DeserializeDiff(r.DiffJson),
+                UndoneAtUtc = r.UndoneAtUtc is null ? null : FromDbDate(r.UndoneAtUtc.Value),
             })
             .ToList();
     }
@@ -2141,6 +2250,9 @@ public sealed class LinkRepository
         private readonly Dictionary<string, FolderEntity> _byKey;
         private readonly Dictionary<string, int> _nextOrder;
 
+        /// <summary>Ids of folders created through this state (used to undo imports).</summary>
+        public List<string> CreatedFolderIds { get; } = [];
+
         public FolderWriteState(IFreeSql fsql)
         {
             _fsql = fsql;
@@ -2193,6 +2305,7 @@ public sealed class LinkRepository
                     _fsql.Insert(entity).ExecuteAffrows();
                     _byKey[key] = entity;
                     _nextOrder[parentId] = order + 1;
+                    CreatedFolderIds.Add(entity.Id);
                     foldersAdded++;
                 }
 
@@ -2239,6 +2352,7 @@ public sealed class LinkRepository
                     _byKey[key] = entity;
                     _nextOrder[parentId] = order + 1;
                     _nextOrder[entity.Id] = 0;
+                    CreatedFolderIds.Add(entity.Id);
                 }
 
                 parentId = entity.Id;
@@ -2304,6 +2418,7 @@ public sealed class LinkRepository
             ManualOrder = link.ManualOrder,
             SourceBrowser = link.SourceBrowser,
             SourceFile = link.SourceFile,
+            ImportRunId = string.IsNullOrEmpty(link.ImportRunId) ? null : link.ImportRunId,
             Domain = string.IsNullOrWhiteSpace(link.Domain) ? UrlNormalizer.GetDomain(link.Url) : link.Domain,
             IsFavorite = link.IsFavorite,
             IsArchived = link.IsArchived,
@@ -2354,6 +2469,7 @@ public sealed class LinkRepository
         ManualOrder = entity.ManualOrder,
         SourceBrowser = entity.SourceBrowser,
         SourceFile = entity.SourceFile,
+        ImportRunId = entity.ImportRunId ?? string.Empty,
         Domain = entity.Domain,
         IsFavorite = entity.IsFavorite,
         IsArchived = entity.IsArchived,

@@ -75,7 +75,12 @@ public sealed class ImportRunRecord
     public int FoldersAdded { get; set; }
     public bool IsRecognizedSource { get; set; }
     public ImportDiff Diff { get; set; } = new();
+    public DateTimeOffset? UndoneAtUtc { get; set; }
+    public bool IsUndone => UndoneAtUtc is not null;
 }
+
+/// <summary>Outcome of undoing a tracked import run.</summary>
+public sealed record UndoImportResult(int LinksRemoved, int FoldersRemoved, bool AlreadyUndone, bool SourceManifestRestored);
 
 /// <summary>A bookmark that was added, removed, moved or renamed between two imports of a collection.</summary>
 public sealed class ImportBookmarkChange

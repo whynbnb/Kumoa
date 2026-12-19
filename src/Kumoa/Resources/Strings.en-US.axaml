@@ -624,4 +624,13 @@ Design Inspiration</x:String>
   <x:String x:Key="ConfigImportSuccessFormat">Configuration imported ({0} model providers).</x:String>
   <x:String x:Key="ConfigImportSuccessPreservedFormat">Configuration imported ({0} model providers); kept {1} local secrets.</x:String>
   <x:String x:Key="ConfigOperationFailedFormat">Configuration operation failed: {0}</x:String>
+
+  <!-- Undo import run -->
+  <x:String x:Key="ImportRunUndoAction">Undo import</x:String>
+  <x:String x:Key="ImportRunUndoneBadge">Undone</x:String>
+  <x:String x:Key="ImportRunUndoConfirmTitle">Undo this import?</x:String>
+  <x:String x:Key="ImportRunUndoConfirmMessage">Links added by this import are moved to the trash and folders created by it that are still empty are removed. If this was the latest import of the collection, its previous manifest is restored so the file can be imported again. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="ManagerUndoingImport">Undoing import…</x:String>
+  <x:String x:Key="ImportRunUndoSuccessFormat">Import undone: removed {0} links and {1} newly created empty folders.</x:String>
+  <x:String x:Key="ImportRunUndoAlready">This import was already undone.</x:String>
 </ResourceDictionary>

@@ -781,9 +781,38 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         var runs = await _services.Repository.GetImportRunsAsync(limit: 100);
         ImportRuns.Clear();
         foreach (var run in runs)
-            ImportRuns.Add(new ImportRunItemViewModel(run, _loc));
+            ImportRuns.Add(new ImportRunItemViewModel(run, _loc, UndoImportRunAsync));
         OnPropertyChanged(nameof(HasImportRuns));
         OnPropertyChanged(nameof(HasNoImportRuns));
+    }
+
+    private async Task UndoImportRunAsync(string runId)
+    {
+        if (IsBusy)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(_loc.Get("ImportRunUndoConfirmTitle"), _loc.Get("ImportRunUndoConfirmMessage")))
+        {
+            return;
+        }
+
+        await RunBusyAsync(_loc.Get("ManagerUndoingImport"), async () =>
+        {
+            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
+            var result = await _services.Repository.UndoImportRunAsync(runId);
+            await LoadImportsAsync();
+            await LoadStatsAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            if (result.AlreadyUndone)
+            {
+                SetStatus(_loc.Get("ImportRunUndoAlready"));
+                return;
+            }
+            SetStatus(_loc.Format("ImportRunUndoSuccessFormat", result.LinksRemoved, result.FoldersRemoved));
+            if (result.LinksRemoved > 0 || result.FoldersRemoved > 0)
+                LibraryChanged?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     // ---------------------------------------------------------------------

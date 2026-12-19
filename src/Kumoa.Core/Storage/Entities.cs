@@ -75,6 +75,10 @@ public sealed class LinkEntity : ISoftDelete
     [Column(StringLength = 512, IsNullable = false)]
     public string SourceFile { get; set; } = string.Empty;
 
+    /// <summary>Tracked import run that created this link; enables undoing an import run.</summary>
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? ImportRunId { get; set; }
+
     [Column(StringLength = 256, IsNullable = false)]
     public string Domain { get; set; } = string.Empty;
 
@@ -341,6 +345,20 @@ public sealed class ImportRunEntity
     public int FoldersAdded { get; set; }
     public bool IsRecognizedSource { get; set; }
 
+    /// <summary>Monotonic import number within the source (used to detect the latest active run).</summary>
+    public int ImportIndex { get; set; }
+
     [Column(IsNullable = false)]
     public string DiffJson { get; set; } = "{}";
+
+    /// <summary>When set, this import run was undone (its links were moved to the trash).</summary>
+    public DateTime? UndoneAtUtc { get; set; }
+
+    /// <summary>JSON array of folder ids created by this run, used to remove empty folders on undo.</summary>
+    [Column(IsNullable = false)]
+    public string CreatedFolderIdsJson { get; set; } = "[]";
+
+    /// <summary>Serialized collection manifest before this run; restored when the latest run is undone.</summary>
+    [Column(IsNullable = false)]
+    public string PreviousManifestJson { get; set; } = "{}";
 }

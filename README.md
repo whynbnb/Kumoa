@@ -20,11 +20,12 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
   - **Netscape HTML**：Chrome、Edge、Brave、Chromium 与 Firefox 的“导出书签”文件（保留文件夹层级、`TAGS`、`ADD_DATE`）。
   - **Chromium JSON**：Chrome / Edge 的 `Bookmarks` 备份文件。
   - **Firefox JSON**：Firefox 的 `bookmarks-*.json` 备份。
+- **无限层级文件夹**：导入时按原始目录树保存每个文件夹，保留同级顺序与书签原始顺序，空文件夹也会导入；重复导入会按路径合并复用已有文件夹，不会重复创建。
 - 支持按钮选择文件或直接把文件拖到窗口中，可一次导入多个文件；重复 URL 自动跳过并汇报数量。
-- 手动添加、编辑、删除链接；编辑标题、网址、收藏夹、描述/笔记和标签。
+- 手动添加、编辑、删除链接；编辑标题、网址、收藏夹、描述/笔记和标签。收藏夹路径用 `/` 分隔任意层级（如 `开发 / 工具 / 命令行`），保存时自动创建缺失目录。
 - 关键字即时搜索（标题、URL、摘要、描述、标签、文件夹、GitHub 信息）。
-- 侧边栏按“全部 / 待分析 / 收藏 / GitHub 仓库”筛选，并可按收藏夹与标签进一步钻取。
-- 按最近导入、标题 A–Z、GitHub 星标排序。
+- 侧边栏按“全部 / 待分析 / 收藏 / GitHub 仓库”筛选，并以可折叠树展示收藏夹（点击父文件夹会包含其所有子文件夹中的链接），也可按标签进一步钻取。
+- 按最近导入、原始导入顺序、标题 A–Z、GitHub 星标排序。
 - 收藏（星标）、多选复选框、批量删除；选中复选框后可批量分析或重新分析。
 - 右侧详情面板展示 AI 摘要、分类、标签、描述、GitHub 仓库卡片（Star、Fork、语言、许可证、Topics、同步时间）和来源信息。
 
@@ -127,7 +128,7 @@ scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x
 open dist/Kumoa.app
 ```
 
-脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.2.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.3.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
 
 ### 其他平台
 
@@ -276,12 +277,14 @@ Kumoa.Core
 数据库访问全部通过 **FreeSql**（`IFreeSql`）完成，不再直接拼接 SQL 或使用 ADO.NET 进行业务读写：
 
 - 实体位于 `src/Kumoa.Core/Storage/Entities.cs`：
-  - `LinkEntity` → `kumoa_link`（书签字段、分析状态、GitHub 元数据）
+  - `LinkEntity` → `kumoa_link`（书签字段、所属文件夹 `FolderId`、原始顺序 `SortOrder`、分析状态、GitHub 元数据）
+  - `FolderEntity` → `kumoa_folder`（`ParentId` 表示父子关系，`PathKey` 为大小写不敏感的唯一路径键，`SortOrder` 保留同级顺序，支持任意深度与空文件夹）
   - `TagEntity` → `kumoa_tag`（标签字典，`NormalizedName` 唯一）
   - `LinkTagEntity` → `kumoa_link_tag`（链接-标签多对多及来源：`manual` / `imported` / `github` / `llm`）
 - 表结构与索引由 FreeSql 特性声明，并在 `LinkRepository.InitializeAsync()` 中通过 `Orm.CodeFirst.SyncStructure(...)` 自动同步/迁移，无需手写 SQL 脚本：
-  - 常规索引：`idx_kumoa_link_imported_at`、`idx_kumoa_link_created_at`、`idx_kumoa_link_folder`、`idx_kumoa_link_status`、`idx_kumoa_link_tag_tag`
-  - 唯一索引：`idx_kumoa_link_normalized_url`（URL 去重）、`uk_kumoa_tag_normalized_name`（标签不区分大小写唯一）
+  - 常规索引：`idx_kumoa_link_imported_at`、`idx_kumoa_link_created_at`、`idx_kumoa_link_folder`、`idx_kumoa_link_folder_id`、`idx_kumoa_link_sort_order`、`idx_kumoa_link_status`、`idx_kumoa_link_tag_tag`、`idx_kumoa_folder_parent`、`idx_kumoa_folder_sort_order`
+  - 唯一索引：`idx_kumoa_link_normalized_url`（URL 去重）、`uk_kumoa_tag_normalized_name`（标签不区分大小写唯一）、`uk_kumoa_folder_path_key`（文件夹路径唯一）
+- 旧版本数据库升级时会自动补建 `kumoa_folder` 表与链接的 `FolderId` / `SortOrder` 列，并根据已有 `FolderPath` 文本重建文件夹树，无需删除旧库。
 - 增删改查、批量导入、分析结果写回与孤立标签清理均通过 FreeSql 的 `Select` / `Insert` / `Update` / `Delete` API 完成；多步写入使用 `Orm.Ado.Transaction(...)` 事务。
 - 写操作通过仓库内的 `SemaphoreSlim` 串行化，避免多个并发分析任务同时写入 SQLite 时出现 `database is locked`。
 - 当前仍处于开发阶段，不保证与早期手写 SQLite 表结构的兼容性；数据库由 FreeSql CodeFirst 直接创建和演进，`kumoa.db` 可随时删除重建。

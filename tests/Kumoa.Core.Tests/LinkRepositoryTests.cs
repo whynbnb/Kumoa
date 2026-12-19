@@ -178,6 +178,7 @@ public class LinkRepositoryTests
         Assert.Contains("kumoa_link", tables);
         Assert.Contains("kumoa_tag", tables);
         Assert.Contains("kumoa_link_tag", tables);
+        Assert.Contains("kumoa_folder", tables);
 
         var indexes = repo.Orm.Ado.Query<string>(
             "select name from sqlite_master where type = 'index' and name not like 'sqlite_%';");
@@ -187,9 +188,14 @@ public class LinkRepositoryTests
                      "idx_kumoa_link_imported_at",
                      "idx_kumoa_link_created_at",
                      "idx_kumoa_link_folder",
+                     "idx_kumoa_link_folder_id",
+                     "idx_kumoa_link_sort_order",
                      "idx_kumoa_link_status",
                      "uk_kumoa_tag_normalized_name",
                      "idx_kumoa_link_tag_tag",
+                     "uk_kumoa_folder_path_key",
+                     "idx_kumoa_folder_parent",
+                     "idx_kumoa_folder_sort_order",
                  })
         {
             Assert.Contains(expected, indexes);
@@ -233,5 +239,188 @@ public class LinkRepositoryTests
             Assert.Contains("llm", link.Tags);
             Assert.Equal(4, link.Tags.Count);
         });
+    }
+
+    private static BookmarkFolder Folder(string name, int order, params BookmarkFolder[] children)
+        => new() { Name = name, SortOrder = order, Children = [.. children] };
+
+    [Fact]
+    public async Task Import_PreservesDeepFolderHierarchyEmptyFoldersAndOrder()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        BookmarkFolder[] tree =
+        [
+            Folder("Root A", 0,
+                Folder("Empty child", 0),
+                Folder("Sub", 1,
+                    Folder("Deep", 0,
+                        Folder("Deepest", 0)))),
+            Folder("Root B", 1,
+                Folder("Dev / Ops", 0)),
+        ];
+        BookmarkEntry[] entries =
+        [
+            new()
+            {
+                Url = "https://example.com/root-a",
+                Title = "Root link",
+                FolderPath = "Root A",
+                FolderSegments = ["Root A"],
+                SourceBrowser = "Chromium",
+            },
+            new()
+            {
+                Url = "https://example.com/deep",
+                Title = "Deep link",
+                FolderPath = "Root A / Sub / Deep / Deepest",
+                FolderSegments = ["Root A", "Sub", "Deep", "Deepest"],
+                SourceBrowser = "Chromium",
+                Tags = ["deep"],
+            },
+            new()
+            {
+                Url = "https://example.com/slash",
+                Title = "Slash folder link",
+                FolderPath = "Root B / Dev / Ops",
+                FolderSegments = ["Root B", "Dev / Ops"],
+                SourceBrowser = "Chromium",
+            },
+        ];
+
+        var result = await repo.ImportAsync(entries, tree);
+
+        Assert.Equal(3, result.Added);
+        Assert.Equal(0, result.Skipped);
+        Assert.Equal(7, result.FoldersAdded);
+
+        var folders = await repo.GetFoldersAsync();
+        Assert.Equal(7, folders.Count);
+        var byPath = folders.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        Assert.Equal("Root A", byPath["Root A"].Name);
+        Assert.Equal(string.Empty, byPath["Root A"].ParentId);
+        Assert.Equal(0, byPath["Root A"].Depth);
+        Assert.Equal(0, byPath["Root A"].SortOrder);
+        Assert.Equal(byPath["Root A"].Id, byPath["Root A / Empty child"].ParentId);
+        Assert.Equal(byPath["Root A"].Id, byPath["Root A / Sub"].ParentId);
+        Assert.Equal(byPath["Root A / Sub"].Id, byPath["Root A / Sub / Deep"].ParentId);
+        Assert.Equal(byPath["Root A / Sub / Deep"].Id, byPath["Root A / Sub / Deep / Deepest"].ParentId);
+        Assert.Equal(3, byPath["Root A / Sub / Deep / Deepest"].Depth);
+        // Folder names containing " / " stay a single segment.
+        Assert.Equal("Dev / Ops", byPath["Root B / Dev / Ops"].Name);
+        Assert.Equal(byPath["Root B"].Id, byPath["Root B / Dev / Ops"].ParentId);
+        Assert.Equal(0, byPath["Root A / Empty child"].SortOrder);
+        Assert.Equal(1, byPath["Root A / Sub"].SortOrder);
+        Assert.Equal(1, byPath["Root B"].SortOrder);
+
+        var links = (await repo.GetLinksAsync()).ToDictionary(l => l.Url, StringComparer.Ordinal);
+        Assert.Equal(byPath["Root A"].Id, links["https://example.com/root-a"].FolderId);
+        Assert.Equal(byPath["Root A / Sub / Deep / Deepest"].Id, links["https://example.com/deep"].FolderId);
+        Assert.Equal("Root A / Sub / Deep / Deepest", links["https://example.com/deep"].FolderPath);
+        Assert.Equal(byPath["Root B / Dev / Ops"].Id, links["https://example.com/slash"].FolderId);
+        Assert.Equal("Root B / Dev / Ops", links["https://example.com/slash"].FolderPath);
+        Assert.Equal([0, 1, 2], new[] { "https://example.com/root-a", "https://example.com/deep", "https://example.com/slash" }
+            .Select(url => links[url].SortOrder));
+
+        // Re-importing the same file reuses folders, skips duplicate links and adds a new empty folder.
+        var second = await repo.ImportAsync(
+            [entries[0]],
+            [Folder("Root A", 0, Folder("Empty child", 0), Folder("Sub", 1, Folder("Brand new empty", 2)))]);
+        Assert.Equal(0, second.Added);
+        Assert.Equal(1, second.Skipped);
+        Assert.Equal(1, second.FoldersAdded);
+        var afterSecond = await repo.GetFoldersAsync();
+        Assert.Equal(8, afterSecond.Count);
+        Assert.Single(afterSecond, f => f.Path == "Root A / Sub / Brand new empty");
+    }
+
+    [Fact]
+    public async Task Import_WithOnlyEmptyFolders_ImportsThem()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        BookmarkFolder[] tree =
+        [
+            Folder("Empty root", 0, Folder("Nested empty", 0)),
+            Folder("Another empty", 1),
+        ];
+        var result = await repo.ImportAsync([], tree);
+
+        Assert.Equal(0, result.Total);
+        Assert.Equal(0, result.Added);
+        Assert.Equal(3, result.FoldersAdded);
+        Assert.Empty(await repo.GetLinksAsync());
+        var folders = await repo.GetFoldersAsync();
+        Assert.Equal(["Another empty", "Empty root", "Nested empty"], folders.Select(f => f.Name).OrderBy(n => n));
+        var root = Assert.Single(folders, f => f.Name == "Empty root");
+        var nested = Assert.Single(folders, f => f.Name == "Nested empty");
+        Assert.Equal(root.Id, nested.ParentId);
+        Assert.Equal("Empty root / Nested empty", nested.Path);
+    }
+
+    [Fact]
+    public async Task ManualFolderPaths_CreateHierarchy_AndDeletingLinksKeepsFolders()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var link = LinkFactory.CreateManual("https://example.com/manual", "Manual", "Dev / Tools / CLI", "", []);
+        await repo.AddLinkAsync(link, link.Tags);
+
+        var folders = await repo.GetFoldersAsync();
+        Assert.Equal(["Dev", "Dev / Tools", "Dev / Tools / CLI"], folders.Select(f => f.Path).OrderBy(p => p));
+        var saved = Assert.Single(await repo.GetLinksAsync());
+        var leaf = Assert.Single(folders, f => f.Path == "Dev / Tools / CLI");
+        Assert.Equal(leaf.Id, saved.FolderId);
+        Assert.Equal("Dev / Tools / CLI", saved.FolderPath);
+        Assert.Equal(2, leaf.Depth);
+
+        await repo.UpdateDetailsAsync(link.Id, "Manual", link.Url, "Dev/Misc", "", "", "", []);
+        var updated = Assert.Single(await repo.GetLinksAsync());
+        Assert.Equal("Dev / Misc", updated.FolderPath);
+        var misc = Assert.Single(await repo.GetFoldersAsync(), f => f.Path == "Dev / Misc");
+        Assert.Equal(misc.Id, updated.FolderId);
+
+        await repo.DeleteLinksAsync([link.Id]);
+        Assert.Empty(await repo.GetLinksAsync());
+        // Empty imported/created folders are intentionally kept.
+        Assert.Equal(4, (await repo.GetFoldersAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Initialize_BackfillsFolderTreeForLegacyFolderPaths()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var legacy = new LinkEntity
+        {
+            Id = "legacy-link",
+            Url = "https://example.com/legacy",
+            NormalizedUrl = "https://example.com/legacy",
+            Title = "Legacy",
+            FolderPath = "Archive / 2026 / Old",
+            Domain = "example.com",
+            CreatedAtUtc = DateTime.UtcNow,
+            ImportedAtUtc = DateTime.UtcNow,
+        };
+        repo.Orm.Insert(legacy).ExecuteAffrows();
+
+        await repo.InitializeAsync();
+
+        var folders = await repo.GetFoldersAsync();
+        Assert.Equal(["Archive", "Archive / 2026", "Archive / 2026 / Old"],
+            folders.Select(f => f.Path).OrderBy(p => p));
+        var link = await repo.GetLinkAsync("legacy-link");
+        Assert.NotNull(link);
+        var oldFolder = Assert.Single(folders, f => f.Path == "Archive / 2026 / Old");
+        Assert.Equal(oldFolder.Id, link!.FolderId);
+        Assert.Equal("Archive / 2026 / Old", link.FolderPath);
     }
 }

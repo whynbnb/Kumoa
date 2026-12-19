@@ -32,9 +32,11 @@
   <x:String x:Key="Cancel">Cancel</x:String>
   <x:String x:Key="SortLabel">Sort</x:String>
   <x:String x:Key="SortRecent">Recently added</x:String>
+  <x:String x:Key="SortOriginal">Original import order</x:String>
   <x:String x:Key="SortTitle">Title A–Z</x:String>
   <x:String x:Key="SortStars">GitHub stars</x:String>
   <x:String x:Key="FilterFolderLabel">Folder</x:String>
+  <x:String x:Key="FolderToggleTooltip">Expand or collapse subfolders</x:String>
   <x:String x:Key="FilterTagLabel">Tag</x:String>
   <x:String x:Key="ClearFilters">Clear</x:String>
   <x:String x:Key="AnalyzingProgressFormat">Analyzing {0} of {1}</x:String>
@@ -113,7 +115,7 @@
   <x:String x:Key="FieldTitle">Title</x:String>
   <x:String x:Key="FieldTitlePlaceholder">Leave blank to use the domain</x:String>
   <x:String x:Key="FieldFolder">Folder</x:String>
-  <x:String x:Key="FieldFolderPlaceholder">e.g. Development / Tools</x:String>
+  <x:String x:Key="FieldFolderPlaceholder">e.g. Development / Tools / CLI (use / for any depth)</x:String>
   <x:String x:Key="FieldDescription">Description &amp; notes</x:String>
   <x:String x:Key="FieldDescriptionPlaceholder">Why is this link worth keeping?</x:String>
   <x:String x:Key="FieldTags">Tags (comma separated)</x:String>
@@ -245,6 +247,8 @@
   <x:String x:Key="ConfirmDeleteMessageFormat">This permanently deletes {0} link(s) and their analysis. This cannot be undone.</x:String>
   <x:String x:Key="Delete">Delete</x:String>
   <x:String x:Key="ToastImportedFormat">Imported {0} links and skipped {1} duplicates.</x:String>
+  <x:String x:Key="ToastImportedWithFoldersFormat">Imported {0} links and {1} folders, skipped {2} duplicates.</x:String>
+  <x:String x:Key="ToastImportedFoldersFormat">Imported {0} folders.</x:String>
   <x:String x:Key="ToastImportNone">No new links found ({0} duplicates skipped).</x:String>
   <x:String x:Key="ToastImportFailed">Import failed: {0}</x:String>
   <x:String x:Key="ToastImportEmpty">No importable bookmarks were found in the file.</x:String>

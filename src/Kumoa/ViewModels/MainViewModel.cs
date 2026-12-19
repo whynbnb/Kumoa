@@ -20,7 +20,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly LocalizationService _loc;
     private readonly List<LinkRecord> _allLinks = [];
+    private readonly List<FolderRecord> _allFolders = [];
     private readonly HashSet<string> _checkedIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedFolderIds = new(StringComparer.Ordinal);
 
     private string? _currentLinkId;
     private string _filterKind = "all";
@@ -37,11 +39,15 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _batchLastError;
     private string? _batchWarning;
 
-    public MainViewModel(AppServices services, IReadOnlyList<LinkRecord> initialLinks)
+    public MainViewModel(
+        AppServices services,
+        IReadOnlyList<LinkRecord> initialLinks,
+        IReadOnlyList<FolderRecord>? initialFolders = null)
     {
         _services = services;
         _loc = services.Localization;
         _allLinks.AddRange(initialLinks);
+        _allFolders.AddRange(initialFolders ?? []);
 
         _services.SettingsChanged += OnSettingsChanged;
         _services.ProvidersChanged += OnProvidersChanged;
@@ -58,7 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<int, Task<bool>>? ConfirmDeleteAsync { get; set; }
 
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
-    public ObservableCollection<FilterOptionViewModel> Folders { get; } = [];
+    public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
 
@@ -121,15 +127,19 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasChecked => SelectedCount > 0;
     public bool ShowCancel => IsAnalyzing;
 
-    public bool HasFolders => Folders.Count > 0;
-    public bool HasNoFolders => Folders.Count == 0;
+    public bool HasFolders => _allFolders.Count > 0;
+    public bool HasNoFolders => _allFolders.Count == 0;
     public bool HasTags => Tags.Count > 0;
     public bool HasNoTags => Tags.Count == 0;
 
     public bool HasFolderFilter => _folderFilter is not null;
     public bool HasTagFilter => _tagFilter is not null;
     public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter;
-    public string FolderFilterText => _folderFilter ?? string.Empty;
+    public string FolderFilterText => _folderFilter is null
+        ? string.Empty
+        : _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Path
+          ?? _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Name
+          ?? string.Empty;
     public string TagFilterText => _tagFilter ?? string.Empty;
 
     public string HeaderTitle => _filterKind switch
@@ -276,6 +286,7 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = true;
         SortOptions.Clear();
         SortOptions.Add(new SortOptionViewModel("recent", _loc.Get("SortRecent")));
+        SortOptions.Add(new SortOptionViewModel("original", _loc.Get("SortOriginal")));
         SortOptions.Add(new SortOptionViewModel("title", _loc.Get("SortTitle")));
         SortOptions.Add(new SortOptionViewModel("stars", _loc.Get("SortStars")));
         SelectedSort = SortOptions.FirstOrDefault(o => o.Key == activeKey) ?? SortOptions[0];
@@ -285,21 +296,52 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshFilterOptions()
     {
         Folders.Clear();
-        foreach (var group in _allLinks
-                     .Where(l => !string.IsNullOrWhiteSpace(l.FolderPath))
-                     .GroupBy(l => l.FolderPath, StringComparer.OrdinalIgnoreCase)
-                     .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+        var childrenByParent = GetFolderChildren();
+        var directCounts = _allLinks
+            .Where(l => !string.IsNullOrEmpty(l.FolderId))
+            .GroupBy(l => l.FolderId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var subtreeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        int CountFor(string folderId)
         {
-            var parts = group.Key.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var leaf = parts.Length > 0 ? parts[^1] : group.Key;
-            Folders.Add(new FilterOptionViewModel(
-                group.Key,
-                leaf,
-                group.Count(),
-                string.Equals(_folderFilter, group.Key, StringComparison.OrdinalIgnoreCase),
-                group.Key,
-                ToggleFolder));
+            if (subtreeCounts.TryGetValue(folderId, out var cached))
+                return cached;
+            var total = directCounts.GetValueOrDefault(folderId);
+            if (childrenByParent.TryGetValue(folderId, out var children))
+            {
+                foreach (var child in children)
+                    total += CountFor(child.Id);
+            }
+            subtreeCounts[folderId] = total;
+            return total;
         }
+
+        void AppendFolders(string parentId, int depth)
+        {
+            if (!childrenByParent.TryGetValue(parentId, out var children))
+                return;
+            foreach (var folder in children)
+            {
+                var hasChildren = childrenByParent.TryGetValue(folder.Id, out var nested) && nested.Count > 0;
+                var isExpanded = !_collapsedFolderIds.Contains(folder.Id);
+                Folders.Add(new FolderOptionViewModel(
+                    folder.Id,
+                    folder.Name,
+                    folder.Path,
+                    depth,
+                    CountFor(folder.Id),
+                    string.Equals(_folderFilter, folder.Id, StringComparison.Ordinal),
+                    hasChildren,
+                    isExpanded,
+                    ToggleFolder,
+                    ToggleFolderExpanded));
+                if (hasChildren && isExpanded)
+                    AppendFolders(folder.Id, depth + 1);
+            }
+        }
+
+        AppendFolders(string.Empty, 0);
 
         Tags.Clear();
         foreach (var group in _allLinks
@@ -321,9 +363,48 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleFolder(string key)
     {
-        _folderFilter = string.Equals(_folderFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+        _folderFilter = string.Equals(_folderFilter, key, StringComparison.Ordinal) ? null : key;
         RefreshFilterOptions();
         RebuildView();
+    }
+
+    private void ToggleFolderExpanded(string key)
+    {
+        if (!_collapsedFolderIds.Add(key))
+            _collapsedFolderIds.Remove(key);
+        RefreshFilterOptions();
+    }
+
+    private Dictionary<string, List<FolderRecord>> GetFolderChildren()
+        => _allFolders
+            .GroupBy(f => f.ParentId ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .OrderBy(f => f.SortOrder)
+                    .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList(),
+                StringComparer.Ordinal);
+
+    private HashSet<string> GetFolderSubtreeIds(string folderId)
+    {
+        var childrenByParent = GetFolderChildren();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(folderId);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!ids.Add(current))
+                continue;
+            if (childrenByParent.TryGetValue(current, out var children))
+            {
+                foreach (var child in children)
+                    pending.Push(child.Id);
+            }
+        }
+
+        return ids;
     }
 
     private void ToggleTag(string key)
@@ -397,7 +478,10 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         if (_folderFilter is not null)
-            query = query.Where(l => string.Equals(l.FolderPath, _folderFilter, StringComparison.OrdinalIgnoreCase));
+        {
+            var folderIds = GetFolderSubtreeIds(_folderFilter);
+            query = query.Where(l => folderIds.Contains(l.FolderId));
+        }
         if (_tagFilter is not null)
             query = query.Where(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase)));
 
@@ -407,11 +491,15 @@ public sealed partial class MainViewModel : ObservableObject
 
         query = SelectedSort?.Key switch
         {
+            "original" => query.OrderBy(l => l.SortOrder)
+                               .ThenBy(l => l.ImportedAtUtc),
             "title" => query.OrderBy(l => l.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
                              .ThenByDescending(l => l.ImportedAtUtc),
             "stars" => query.OrderByDescending(l => l.GitHubStars)
                             .ThenByDescending(l => l.ImportedAtUtc),
-            _ => query.OrderByDescending(l => l.ImportedAtUtc).ThenByDescending(l => l.CreatedAtUtc),
+            _ => query.OrderByDescending(l => l.ImportedAtUtc)
+                      .ThenBy(l => l.SortOrder)
+                      .ThenByDescending(l => l.CreatedAtUtc),
         };
 
         var filtered = query.ToList();
@@ -517,8 +605,16 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task ReloadLinksAsync(string? selectId = null)
     {
         var links = await _services.Repository.GetLinksAsync();
+        var folders = await _services.Repository.GetFoldersAsync();
         _allLinks.Clear();
         _allLinks.AddRange(links);
+        _allFolders.Clear();
+        _allFolders.AddRange(folders);
+        if (_folderFilter is not null &&
+            !_allFolders.Any(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal)))
+        {
+            _folderFilter = null;
+        }
 
         var validIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         _checkedIds.RemoveWhere(id => !validIds.Contains(id));
@@ -552,16 +648,20 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         var pending = new List<BookmarkEntry>();
+        var pendingFolders = new List<BookmarkFolder>();
         var errors = new List<string>();
         foreach (var path in paths)
         {
             try
             {
                 var parsed = await BookmarkParser.ParseFileAsync(path);
-                if (parsed.Entries.Count == 0)
+                if (parsed.Entries.Count == 0 && parsed.Folders.Count == 0)
                     errors.Add($"{Path.GetFileName(path)}: {_loc.Get("ToastImportEmpty")}");
                 else
+                {
                     pending.AddRange(parsed.Entries);
+                    pendingFolders.AddRange(parsed.Folders);
+                }
             }
             catch (Exception ex) when (ex is BookmarkFormatException or IOException or UnauthorizedAccessException)
             {
@@ -572,7 +672,7 @@ public sealed partial class MainViewModel : ObservableObject
         ImportResult importResult;
         try
         {
-            importResult = await _services.Repository.ImportAsync(pending);
+            importResult = await _services.Repository.ImportAsync(pending, pendingFolders);
         }
         catch (Exception ex)
         {
@@ -581,8 +681,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await ReloadLinksAsync();
-        if (importResult.Added > 0)
+        if (importResult.Added > 0 && importResult.FoldersAdded > 0)
+            ShowToast(_loc.Format("ToastImportedWithFoldersFormat", importResult.Added, importResult.FoldersAdded, importResult.Skipped));
+        else if (importResult.Added > 0)
             ShowToast(_loc.Format("ToastImportedFormat", importResult.Added, importResult.Skipped));
+        else if (importResult.FoldersAdded > 0)
+            ShowToast(_loc.Format("ToastImportedFoldersFormat", importResult.FoldersAdded));
         else if (errors.Count > 0)
             ShowToast(string.Join("  ", errors.Take(2)), isError: true);
         else if (importResult.Skipped > 0)

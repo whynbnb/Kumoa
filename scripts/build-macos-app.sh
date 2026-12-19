@@ -12,7 +12,7 @@ else
   RID="osx-x64"
 fi
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 DIST="$ROOT/dist"
 PUBLISH="$DIST/publish-$RID"
 APP="$DIST/Kumoa.app"
@@ -46,9 +46,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key>
   <string>me.whynbnb.Kumoa</string>
   <key>CFBundleVersion</key>
-  <string>1.2.0</string>
+  <string>1.3.0</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.2.0</string>
+  <string>1.3.0</string>
   <key>CFBundleExecutable</key>
   <string>Kumoa</string>
   <key>CFBundleIconFile</key>

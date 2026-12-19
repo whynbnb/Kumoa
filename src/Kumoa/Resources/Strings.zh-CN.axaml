@@ -32,9 +32,11 @@
   <x:String x:Key="Cancel">取消</x:String>
   <x:String x:Key="SortLabel">排序</x:String>
   <x:String x:Key="SortRecent">最近导入</x:String>
+  <x:String x:Key="SortOriginal">原始导入顺序</x:String>
   <x:String x:Key="SortTitle">标题 A–Z</x:String>
   <x:String x:Key="SortStars">GitHub 星标</x:String>
   <x:String x:Key="FilterFolderLabel">收藏夹</x:String>
+  <x:String x:Key="FolderToggleTooltip">展开或折叠子文件夹</x:String>
   <x:String x:Key="FilterTagLabel">标签</x:String>
   <x:String x:Key="ClearFilters">清除</x:String>
   <x:String x:Key="AnalyzingProgressFormat">正在分析 {0} / {1}</x:String>
@@ -113,7 +115,7 @@
   <x:String x:Key="FieldTitle">标题</x:String>
   <x:String x:Key="FieldTitlePlaceholder">留空则使用域名</x:String>
   <x:String x:Key="FieldFolder">收藏夹</x:String>
-  <x:String x:Key="FieldFolderPlaceholder">例如：开发 / 工具</x:String>
+  <x:String x:Key="FieldFolderPlaceholder">例如：开发 / 工具 / 命令行（用 / 分隔任意层级）</x:String>
   <x:String x:Key="FieldDescription">描述与笔记</x:String>
   <x:String x:Key="FieldDescriptionPlaceholder">这个链接为什么值得保存？</x:String>
   <x:String x:Key="FieldTags">标签（用逗号分隔）</x:String>
@@ -245,6 +247,8 @@
   <x:String x:Key="ConfirmDeleteMessageFormat">将永久删除 {0} 个链接及其分析结果，此操作无法撤销。</x:String>
   <x:String x:Key="Delete">删除</x:String>
   <x:String x:Key="ToastImportedFormat">已导入 {0} 个链接，跳过 {1} 个重复项。</x:String>
+  <x:String x:Key="ToastImportedWithFoldersFormat">已导入 {0} 个链接、{1} 个文件夹，跳过 {2} 个重复项。</x:String>
+  <x:String x:Key="ToastImportedFoldersFormat">已导入 {0} 个文件夹。</x:String>
   <x:String x:Key="ToastImportNone">没有发现新链接（跳过了 {0} 个重复项）。</x:String>
   <x:String x:Key="ToastImportFailed">导入失败：{0}</x:String>
   <x:String x:Key="ToastImportEmpty">文件中没有可导入的书签。</x:String>

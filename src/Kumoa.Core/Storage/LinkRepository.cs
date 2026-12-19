@@ -53,7 +53,11 @@ public sealed class LinkRepository
 
             // FreeSql CodeFirst compares entities/index attributes with the database and applies
             // any missing tables, columns or indexes automatically (no manual SQL migrations).
-            _fsql.CodeFirst.SyncStructure(typeof(LinkEntity), typeof(TagEntity), typeof(LinkTagEntity));
+            _fsql.CodeFirst.SyncStructure(
+                typeof(LinkEntity),
+                typeof(TagEntity),
+                typeof(LinkTagEntity),
+                typeof(FolderEntity));
 
             // WAL is a persistent database setting, so one PRAGMA call is enough for all pooled connections.
             _fsql.Ado.ExecuteNonQuery("PRAGMA journal_mode = WAL;");
@@ -64,6 +68,10 @@ public sealed class LinkRepository
                 .Set(l => l.AnalysisError, string.Empty)
                 .Where(l => l.AnalysisStatus == (int)AnalysisStatus.Analyzing)
                 .ExecuteAffrows();
+
+            // Databases created before hierarchical folders existed only stored a FolderPath string.
+            // Rebuild the folder tree from those paths so existing libraries keep working.
+            BackfillLegacyFolders();
         }, ct).ConfigureAwait(false);
     }
 
@@ -135,6 +143,29 @@ public sealed class LinkRepository
         return ToRecord(entity, tags);
     }
 
+    public async Task<IReadOnlyList<FolderRecord>> GetFoldersAsync(CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<FolderEntity>()
+            .OrderBy(f => f.ParentId)
+            .OrderBy(f => f.SortOrder)
+            .OrderBy(f => f.Name)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return entities
+            .Select(entity => new FolderRecord
+            {
+                Id = entity.Id,
+                ParentId = entity.ParentId,
+                Name = entity.Name,
+                Path = entity.Path,
+                Depth = entity.Depth,
+                SortOrder = entity.SortOrder,
+                ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+            })
+            .ToList();
+    }
+
     // ---------------------------------------------------------------------
     // Writes
     // ---------------------------------------------------------------------
@@ -154,28 +185,51 @@ public sealed class LinkRepository
             if (ExistsByNormalizedUrl(normalized, excludingId: null))
                 return false;
 
-            _fsql.Insert(ToEntity(link)).ExecuteAffrows();
-            if (tagList.Count > 0)
-                ReplaceTagsCore(link.Id, TagSources.Manual, tagList);
+            _fsql.Ado.Transaction(() =>
+            {
+                var folderState = new FolderWriteState(_fsql);
+                var segments = FolderPaths.FromLegacyPath(link.FolderPath);
+                var folder = folderState.EnsureChain(segments, DateTime.UtcNow);
+                link.FolderId = folder?.Id ?? string.Empty;
+                link.FolderPath = folder?.Path ?? string.Empty;
+                link.SortOrder = NextLinkSortOrder();
+
+                _fsql.Insert(ToEntity(link)).ExecuteAffrows();
+                if (tagList.Count > 0)
+                    ReplaceTagsCore(link.Id, TagSources.Manual, tagList);
+            });
+
             link.Tags = tagList;
             return true;
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<ImportResult> ImportAsync(IReadOnlyList<BookmarkEntry> bookmarks, CancellationToken ct = default)
+    public Task<ImportResult> ImportAsync(IReadOnlyList<BookmarkEntry> bookmarks, CancellationToken ct = default)
+        => ImportAsync(bookmarks, [], ct);
+
+    public async Task<ImportResult> ImportAsync(
+        IReadOnlyList<BookmarkEntry> bookmarks,
+        IReadOnlyList<BookmarkFolder> folders,
+        CancellationToken ct = default)
     {
-        if (bookmarks.Count == 0)
+        if (bookmarks.Count == 0 && folders.Count == 0)
             return new ImportResult(0, 0, 0);
 
         return await RunWriteAsync(() =>
         {
             var added = 0;
             var skipped = 0;
+            var foldersAdded = 0;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var now = DateTimeOffset.UtcNow;
+            var nowDb = ToDbDate(now);
 
             _fsql.Ado.Transaction(() =>
             {
+                var folderState = new FolderWriteState(_fsql);
+                folderState.MergeTree(folders, nowDb, ref foldersAdded);
+                var nextSortOrder = NextLinkSortOrder();
+
                 foreach (var bookmark in bookmarks)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -192,6 +246,13 @@ public sealed class LinkRepository
                     }
 
                     var link = LinkFactory.FromBookmark(bookmark);
+                    var segments = bookmark.FolderSegments.Count > 0
+                        ? FolderPaths.NormalizeSegments(bookmark.FolderSegments)
+                        : FolderPaths.FromLegacyPath(bookmark.FolderPath);
+                    var folder = folderState.EnsureChain(segments, nowDb);
+                    link.FolderId = folder?.Id ?? string.Empty;
+                    link.FolderPath = folder?.Path ?? string.Empty;
+                    link.SortOrder = nextSortOrder++;
                     link.ImportedAtUtc = now;
                     _fsql.Insert(ToEntity(link)).ExecuteAffrows();
 
@@ -202,7 +263,7 @@ public sealed class LinkRepository
                 }
             });
 
-            return new ImportResult(bookmarks.Count, added, skipped);
+            return new ImportResult(bookmarks.Count, added, skipped, foldersAdded);
         }, ct).ConfigureAwait(false);
     }
 
@@ -236,10 +297,15 @@ public sealed class LinkRepository
                 if (entity is null)
                     return;
 
+                var folderState = new FolderWriteState(_fsql);
+                var segments = FolderPaths.FromLegacyPath(folderPath);
+                var folder = folderState.EnsureChain(segments, DateTime.UtcNow);
+
                 entity.Url = uri.ToString();
                 entity.NormalizedUrl = normalized;
                 entity.Title = title.Trim();
-                entity.FolderPath = folderPath.Trim();
+                entity.FolderId = folder?.Id;
+                entity.FolderPath = folder?.Path ?? string.Empty;
                 entity.Description = description.Trim();
                 entity.Summary = summary.Trim();
                 entity.Category = category.Trim();
@@ -440,6 +506,155 @@ public sealed class LinkRepository
             _fsql.Delete<TagEntity>().Where(t => !usedTagIds.Contains(t.Id)).ExecuteAffrows();
     }
 
+    private int NextLinkSortOrder()
+    {
+        var max = _fsql.Select<LinkEntity>().Max(l => l.SortOrder);
+        return max is null ? 0 : max.Value + 1;
+    }
+
+    private void BackfillLegacyFolders()
+    {
+        var legacyLinks = _fsql.Select<LinkEntity>()
+            .Where(l => (l.FolderId == null || l.FolderId == string.Empty) && l.FolderPath != string.Empty)
+            .ToList();
+        if (legacyLinks.Count == 0)
+            return;
+
+        var folderState = new FolderWriteState(_fsql);
+        foreach (var link in legacyLinks)
+        {
+            var segments = FolderPaths.FromLegacyPath(link.FolderPath);
+            if (segments.Count == 0)
+                continue;
+            var folder = folderState.EnsureChain(segments, link.ImportedAtUtc);
+            if (folder is null)
+                continue;
+            link.FolderId = folder.Id;
+            link.FolderPath = folder.Path;
+            _fsql.Update<LinkEntity>()
+                .Set(l => l.FolderId, folder.Id)
+                .Set(l => l.FolderPath, folder.Path)
+                .Where(l => l.Id == link.Id)
+                .ExecuteAffrows();
+        }
+    }
+
+    /// <summary>
+    /// Loads the folder table once per transaction and creates/merges folders while keeping
+    /// sibling order and case-insensitive path uniqueness.
+    /// </summary>
+    private sealed class FolderWriteState
+    {
+        private readonly IFreeSql _fsql;
+        private readonly Dictionary<string, FolderEntity> _byKey;
+        private readonly Dictionary<string, int> _nextOrder;
+
+        public FolderWriteState(IFreeSql fsql)
+        {
+            _fsql = fsql;
+            var existing = fsql.Select<FolderEntity>().ToList();
+            _byKey = existing.ToDictionary(f => f.PathKey, StringComparer.Ordinal);
+            _nextOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var group in existing.GroupBy(f => f.ParentId, StringComparer.Ordinal))
+                _nextOrder[group.Key] = group.Max(f => f.SortOrder) + 1;
+        }
+
+        public void MergeTree(IReadOnlyList<BookmarkFolder> nodes, DateTime nowUtc, ref int foldersAdded)
+            => MergeTree(nodes, string.Empty, [], nowUtc, ref foldersAdded);
+
+        private void MergeTree(
+            IReadOnlyList<BookmarkFolder> nodes,
+            string parentId,
+            List<string> parentSegments,
+            DateTime nowUtc,
+            ref int foldersAdded)
+        {
+            foreach (var node in nodes)
+            {
+                var name = node.Name.Trim();
+                if (name.Length == 0)
+                {
+                    MergeTree(node.Children, parentId, parentSegments, nowUtc, ref foldersAdded);
+                    continue;
+                }
+
+                var segments = new List<string>(parentSegments) { name };
+                var key = FolderPaths.ToKey(segments);
+                if (!_byKey.TryGetValue(key, out var entity))
+                {
+                    // New folders in a parsed tree are appended in source order; existing folders keep
+                    // their position and are reused (matched by the case-insensitive path key).
+                    var order = _nextOrder.TryGetValue(parentId, out var next) ? next : 0;
+                    entity = new FolderEntity
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        ParentId = parentId,
+                        Name = name,
+                        Path = FolderPaths.ToDisplay(segments),
+                        PathKey = key,
+                        Depth = segments.Count - 1,
+                        SortOrder = order,
+                        CreatedAtUtc = nowUtc,
+                        ImportedAtUtc = nowUtc,
+                    };
+                    _fsql.Insert(entity).ExecuteAffrows();
+                    _byKey[key] = entity;
+                    _nextOrder[parentId] = order + 1;
+                    foldersAdded++;
+                }
+
+                if (!_nextOrder.ContainsKey(entity.Id))
+                    _nextOrder[entity.Id] = 0;
+
+                MergeTree(node.Children, entity.Id, segments, nowUtc, ref foldersAdded);
+            }
+        }
+
+        public FolderEntity? EnsureChain(IReadOnlyList<string> segments, DateTime nowUtc)
+        {
+            if (segments.Count == 0)
+                return null;
+
+            var parentId = string.Empty;
+            var prefix = new List<string>();
+            FolderEntity? current = null;
+            foreach (var segment in segments)
+            {
+                var name = segment.Trim();
+                if (name.Length == 0)
+                    continue;
+
+                prefix.Add(name);
+                var key = FolderPaths.ToKey(prefix);
+                if (!_byKey.TryGetValue(key, out var entity))
+                {
+                    var order = _nextOrder.TryGetValue(parentId, out var next) ? next : 0;
+                    entity = new FolderEntity
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        ParentId = parentId,
+                        Name = name,
+                        Path = FolderPaths.ToDisplay(prefix),
+                        PathKey = key,
+                        Depth = prefix.Count - 1,
+                        SortOrder = order,
+                        CreatedAtUtc = nowUtc,
+                        ImportedAtUtc = nowUtc,
+                    };
+                    _fsql.Insert(entity).ExecuteAffrows();
+                    _byKey[key] = entity;
+                    _nextOrder[parentId] = order + 1;
+                    _nextOrder[entity.Id] = 0;
+                }
+
+                parentId = entity.Id;
+                current = entity;
+            }
+
+            return current;
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Gate, mapping and conversion helpers
     // ---------------------------------------------------------------------
@@ -481,7 +696,9 @@ public sealed class LinkRepository
         Description = link.Description,
         Summary = link.Summary,
         Category = link.Category,
+        FolderId = string.IsNullOrEmpty(link.FolderId) ? null : link.FolderId,
         FolderPath = link.FolderPath,
+        SortOrder = link.SortOrder,
         SourceBrowser = link.SourceBrowser,
         SourceFile = link.SourceFile,
         Domain = string.IsNullOrWhiteSpace(link.Domain) ? UrlNormalizer.GetDomain(link.Url) : link.Domain,
@@ -518,7 +735,9 @@ public sealed class LinkRepository
         Description = entity.Description,
         Summary = entity.Summary,
         Category = entity.Category,
+        FolderId = entity.FolderId ?? string.Empty,
         FolderPath = entity.FolderPath,
+        SortOrder = entity.SortOrder ?? 0,
         SourceBrowser = entity.SourceBrowser,
         SourceFile = entity.SourceFile,
         Domain = entity.Domain,

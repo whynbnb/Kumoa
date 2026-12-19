@@ -127,7 +127,10 @@ public static class BookmarkParser
         var browser = isFirefox ? "Firefox" : "Chromium";
         var format = "HTML";
         var entries = new List<BookmarkEntry>();
-        var folderStack = new List<string?>();
+        var rootFolders = new List<BookmarkFolder>();
+        var rootContext = new FolderContext(null, rootFolders, []);
+        var current = rootContext;
+        var stack = new Stack<FolderContext>();
         string? pendingFolder = null;
 
         try
@@ -136,15 +139,33 @@ public static class BookmarkParser
             {
                 if (match.Groups["dl"].Success)
                 {
-                    folderStack.Add(pendingFolder);
+                    if (!string.IsNullOrEmpty(pendingFolder))
+                    {
+                        var folder = new BookmarkFolder
+                        {
+                            Name = pendingFolder,
+                            SortOrder = current.Children.Count,
+                        };
+                        current.Children.Add(folder);
+                        var childSegments = new List<string>(current.Segments) { pendingFolder };
+                        stack.Push(current);
+                        current = new FolderContext(pendingFolder, folder.Children, childSegments);
+                    }
+                    else
+                    {
+                        // Root list (or an unnamed nested list): stay at the current folder level.
+                        stack.Push(current);
+                    }
+
                     pendingFolder = null;
                     continue;
                 }
 
                 if (match.Groups["dlend"].Success)
                 {
-                    if (folderStack.Count > 0)
-                        folderStack.RemoveAt(folderStack.Count - 1);
+                    if (stack.Count > 0)
+                        current = stack.Pop();
+                    pendingFolder = null;
                     continue;
                 }
 
@@ -157,6 +178,7 @@ public static class BookmarkParser
                 if (!match.Groups["aattrs"].Success)
                     continue;
 
+                pendingFolder = null;
                 var attributes = ParseAttributes(match.Groups["aattrs"].Value);
                 if (!attributes.TryGetValue("HREF", out var href) || !UrlNormalizer.TryNormalize(href, out _, out var uri) || uri is null)
                     continue;
@@ -165,18 +187,19 @@ public static class BookmarkParser
                 if (string.IsNullOrWhiteSpace(title))
                     title = UrlNormalizer.GetDomain(uri.ToString());
 
-                var path = string.Join(" / ", folderStack.Where(f => !string.IsNullOrWhiteSpace(f)));
-                var entry = new BookmarkEntry
+                var segments = new List<string>(current.Segments);
+                entries.Add(new BookmarkEntry
                 {
                     Url = uri.ToString(),
                     Title = title,
-                    FolderPath = path,
+                    FolderPath = FolderPaths.ToDisplay(segments),
+                    FolderSegments = segments,
+                    SortOrder = entries.Count,
                     SourceBrowser = browser,
                     SourceFile = fileName,
                     Tags = ParseTagList(attributes.GetValueOrDefault("TAGS")),
                     AddedAtUtc = ParseUnixSeconds(attributes.GetValueOrDefault("ADD_DATE")),
-                };
-                entries.Add(entry);
+                });
             }
         }
         catch (RegexMatchTimeoutException ex)
@@ -184,10 +207,10 @@ public static class BookmarkParser
             throw new BookmarkFormatException("The bookmark file is too complex to parse safely.", ex);
         }
 
-        if (entries.Count == 0 && !content.Contains("<DL", StringComparison.OrdinalIgnoreCase))
+        if (entries.Count == 0 && rootFolders.Count == 0 && !content.Contains("<DL", StringComparison.OrdinalIgnoreCase))
             throw new BookmarkFormatException("No bookmarks were found in the HTML file.");
 
-        return new BookmarkParseResult(entries, browser, format);
+        return new BookmarkParseResult(entries, browser, format, rootFolders);
     }
 
     private static Dictionary<string, string> ParseAttributes(string attributes)
@@ -242,20 +265,26 @@ public static class BookmarkParser
     private static BookmarkParseResult ParseChromiumJson(JsonElement root, string fileName)
     {
         var entries = new List<BookmarkEntry>();
+        var folders = new List<BookmarkFolder>();
         if (root.TryGetProperty("roots", out var roots) && roots.ValueKind == JsonValueKind.Object)
         {
             foreach (var rootProperty in roots.EnumerateObject())
             {
                 if (rootProperty.Value.ValueKind != JsonValueKind.Object)
                     continue;
-                WalkChromiumNode(rootProperty.Value, [], entries, fileName);
+                WalkChromiumNode(rootProperty.Value, folders, [], entries, fileName);
             }
         }
 
-        return new BookmarkParseResult(entries, "Chromium", "JSON");
+        return new BookmarkParseResult(entries, "Chromium", "JSON", folders);
     }
 
-    private static void WalkChromiumNode(JsonElement node, List<string> parents, List<BookmarkEntry> entries, string fileName)
+    private static void WalkChromiumNode(
+        JsonElement node,
+        List<BookmarkFolder> parentFolders,
+        List<string> parents,
+        List<BookmarkEntry> entries,
+        string fileName)
     {
         var name = CleanTitle(node.TryGetProperty("name", out var nameProperty) && nameProperty.ValueKind == JsonValueKind.String
             ? nameProperty.GetString() ?? string.Empty
@@ -268,11 +297,14 @@ public static class BookmarkParser
             if (!UrlNormalizer.TryNormalize(rawUrl, out _, out var uri) || uri is null)
                 return;
 
+            var segments = new List<string>(parents);
             entries.Add(new BookmarkEntry
             {
                 Url = uri.ToString(),
                 Title = string.IsNullOrWhiteSpace(name) ? UrlNormalizer.GetDomain(uri.ToString()) : name,
-                FolderPath = string.Join(" / ", parents),
+                FolderPath = FolderPaths.ToDisplay(segments),
+                FolderSegments = segments,
+                SortOrder = entries.Count,
                 SourceBrowser = "Chromium",
                 SourceFile = fileName,
                 AddedAtUtc = ParseChromiumDate(node.TryGetProperty("date_added", out var dateProperty) ? dateProperty.GetString() : null),
@@ -283,16 +315,25 @@ public static class BookmarkParser
         if (string.Equals(type, "folder", StringComparison.OrdinalIgnoreCase) ||
             node.TryGetProperty("children", out _))
         {
+            var childFolders = parentFolders;
+            var childParents = parents;
             if (!string.IsNullOrWhiteSpace(name))
-                parents.Add(name);
+            {
+                var folder = new BookmarkFolder
+                {
+                    Name = name,
+                    SortOrder = parentFolders.Count,
+                };
+                parentFolders.Add(folder);
+                childFolders = folder.Children;
+                childParents = new List<string>(parents) { name };
+            }
+
             if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
             {
                 foreach (var child in children.EnumerateArray())
-                    WalkChromiumNode(child, parents, entries, fileName);
+                    WalkChromiumNode(child, childFolders, childParents, entries, fileName);
             }
-
-            if (!string.IsNullOrWhiteSpace(name))
-                parents.RemoveAt(parents.Count - 1);
         }
     }
 
@@ -327,11 +368,17 @@ public static class BookmarkParser
     private static BookmarkParseResult ParseFirefoxJson(JsonElement root, string fileName)
     {
         var entries = new List<BookmarkEntry>();
-        WalkFirefoxNode(root, [], entries, fileName);
-        return new BookmarkParseResult(entries, "Firefox", "JSON");
+        var folders = new List<BookmarkFolder>();
+        WalkFirefoxNode(root, folders, [], entries, fileName);
+        return new BookmarkParseResult(entries, "Firefox", "JSON", folders);
     }
 
-    private static void WalkFirefoxNode(JsonElement node, List<string> parents, List<BookmarkEntry> entries, string fileName)
+    private static void WalkFirefoxNode(
+        JsonElement node,
+        List<BookmarkFolder> parentFolders,
+        List<string> parents,
+        List<BookmarkEntry> entries,
+        string fileName)
     {
         var type = node.TryGetProperty("type", out var typeProperty) && typeProperty.ValueKind == JsonValueKind.String
             ? typeProperty.GetString() ?? string.Empty
@@ -347,11 +394,14 @@ public static class BookmarkParser
             if (!UrlNormalizer.TryNormalize(rawUrl, out _, out var uri) || uri is null)
                 return;
 
+            var segments = new List<string>(parents);
             entries.Add(new BookmarkEntry
             {
                 Url = uri.ToString(),
                 Title = string.IsNullOrWhiteSpace(title) ? UrlNormalizer.GetDomain(uri.ToString()) : title,
-                FolderPath = string.Join(" / ", parents),
+                FolderPath = FolderPaths.ToDisplay(segments),
+                FolderSegments = segments,
+                SortOrder = entries.Count,
                 SourceBrowser = "Firefox",
                 SourceFile = fileName,
                 Tags = ParseTagList(GetString(node, "tags")),
@@ -360,18 +410,38 @@ public static class BookmarkParser
             return;
         }
 
-        var pushed = !isRoot;
-        if (pushed)
-            parents.Add(title);
+        var hasChildren = node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array;
+        var childFolders = parentFolders;
+        var childParents = parents;
 
-        if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+        if (!isRoot)
         {
-            foreach (var child in children.EnumerateArray())
-                WalkFirefoxNode(child, parents, entries, fileName);
+            var isContainer = type.Contains("container", StringComparison.Ordinal);
+            if (hasChildren || isContainer)
+            {
+                if (title.Length > 0)
+                {
+                    var folder = new BookmarkFolder
+                    {
+                        Name = title,
+                        SortOrder = parentFolders.Count,
+                    };
+                    parentFolders.Add(folder);
+                    childFolders = folder.Children;
+                    childParents = new List<string>(parents) { title };
+                }
+            }
+            else
+            {
+                return;
+            }
         }
 
-        if (pushed)
-            parents.RemoveAt(parents.Count - 1);
+        if (hasChildren)
+        {
+            foreach (var child in children.EnumerateArray())
+                WalkFirefoxNode(child, childFolders, childParents, entries, fileName);
+        }
     }
 
     private static string GetString(JsonElement element, string name)
@@ -397,5 +467,19 @@ public static class BookmarkParser
         {
             return null;
         }
+    }
+
+    private sealed class FolderContext
+    {
+        public FolderContext(string? name, List<BookmarkFolder> children, List<string> segments)
+        {
+            Name = name;
+            Children = children;
+            Segments = segments;
+        }
+
+        public string? Name { get; }
+        public List<BookmarkFolder> Children { get; }
+        public List<string> Segments { get; }
     }
 }

@@ -20,7 +20,10 @@ public static class LinkFactory
             NormalizedUrl = normalized,
             Title = string.IsNullOrWhiteSpace(entry.Title) ? UrlNormalizer.GetDomain(uri.ToString()) : entry.Title.Trim(),
             Description = entry.Description.Trim(),
-            FolderPath = entry.FolderPath.Trim(),
+            FolderPath = string.IsNullOrWhiteSpace(entry.FolderPath)
+                ? FolderPaths.ToDisplay(FolderPaths.NormalizeSegments(entry.FolderSegments))
+                : entry.FolderPath.Trim(),
+            SortOrder = entry.SortOrder,
             SourceBrowser = entry.SourceBrowser,
             SourceFile = entry.SourceFile,
             Domain = UrlNormalizer.GetDomain(uri.ToString()),

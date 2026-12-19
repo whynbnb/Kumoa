@@ -134,6 +134,148 @@ public class BookmarkParserTests
     }
 
     [Fact]
+    public void Html_PreservesDeepHierarchyEmptyFoldersAndSiblingOrder()
+    {
+        const string html = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <H1>Bookmarks</H1>
+            <DL><p>
+              <DT><H3>Alpha</H3>
+              <DL><p>
+                <DT><H3>Empty</H3>
+                <DL><p></DL><p>
+                <DT><H3>Level 1</H3>
+                <DL><p>
+                  <DT><A HREF="https://example.com/1">One</A>
+                  <DT><H3>Level 2</H3>
+                  <DL><p>
+                    <DT><H3>Level 3</H3>
+                    <DL><p>
+                      <DT><A HREF="https://example.com/2">Two</A>
+                    </DL><p>
+                    <DT><A HREF="https://example.com/3">Three</A>
+                  </DL><p>
+                </DL><p>
+              </DL><p>
+              <DT><H3>Beta</H3>
+              <DL><p>
+                <DT><H3>Dev / Ops</H3>
+                <DL><p>
+                  <DT><A HREF="https://example.com/4">Four</A>
+                </DL><p>
+                <DT><H3>Empty beta</H3>
+                <DL><p></DL><p>
+              </DL><p>
+            </DL><p>
+            """;
+
+        var result = BookmarkParser.Parse(html, "bookmarks.html");
+
+        Assert.Equal(4, result.Entries.Count);
+        Assert.Equal(["Alpha", "Level 1"], result.Entries[0].FolderSegments);
+        Assert.Equal("Alpha / Level 1", result.Entries[0].FolderPath);
+        Assert.Equal(0, result.Entries[0].SortOrder);
+        Assert.Equal(["Alpha", "Level 1", "Level 2", "Level 3"], result.Entries[1].FolderSegments);
+        Assert.Equal(1, result.Entries[1].SortOrder);
+        Assert.Equal(["Alpha", "Level 1", "Level 2"], result.Entries[2].FolderSegments);
+        Assert.Equal(2, result.Entries[2].SortOrder);
+        Assert.Equal(["Beta", "Dev / Ops"], result.Entries[3].FolderSegments);
+        Assert.Equal(3, result.Entries[3].SortOrder);
+
+        Assert.Equal(["Alpha", "Beta"], result.Folders.Select(f => f.Name));
+        Assert.Equal([0, 1], result.Folders.Select(f => f.SortOrder));
+        var alpha = result.Folders[0];
+        Assert.Equal(["Empty", "Level 1"], alpha.Children.Select(f => f.Name));
+        Assert.Empty(alpha.Children[0].Children);
+        var level1 = alpha.Children[1];
+        Assert.Equal("Level 2", Assert.Single(level1.Children).Name);
+        Assert.Equal("Level 3", Assert.Single(level1.Children[0].Children).Name);
+        var beta = result.Folders[1];
+        Assert.Equal(["Dev / Ops", "Empty beta"], beta.Children.Select(f => f.Name));
+        Assert.Empty(beta.Children[1].Children);
+    }
+
+    [Fact]
+    public void ChromiumJson_ImportsEmptyFoldersAndDeepHierarchyInOrder()
+    {
+        const string json = """
+            {
+              "roots": {
+                "bookmark_bar": {
+                  "type": "folder", "name": "Bookmarks bar",
+                  "children": [
+                    { "type": "folder", "name": "Empty A", "children": [] },
+                    { "type": "url", "name": "First", "url": "https://example.com/1" },
+                    { "type": "folder", "name": "Deep", "children": [
+                        { "type": "folder", "name": "Deeper", "children": [
+                            { "type": "url", "name": "Nested", "url": "https://example.com/2" }
+                        ] }
+                    ] }
+                  ]
+                },
+                "other": { "type": "folder", "name": "Other bookmarks", "children": [] }
+              }
+            }
+            """;
+
+        var result = BookmarkParser.Parse(json, "Bookmarks.json");
+
+        Assert.Equal(2, result.Entries.Count);
+        Assert.Equal(["Bookmarks bar"], result.Entries[0].FolderSegments);
+        Assert.Equal(0, result.Entries[0].SortOrder);
+        Assert.Equal(["Bookmarks bar", "Deep", "Deeper"], result.Entries[1].FolderSegments);
+        Assert.Equal(1, result.Entries[1].SortOrder);
+
+        Assert.Equal(["Bookmarks bar", "Other bookmarks"], result.Folders.Select(f => f.Name));
+        var bar = result.Folders[0];
+        Assert.Equal(["Empty A", "Deep"], bar.Children.Select(f => f.Name));
+        Assert.Empty(bar.Children[0].Children);
+        Assert.Equal("Deeper", Assert.Single(bar.Children[1].Children).Name);
+        Assert.Empty(result.Folders[1].Children);
+    }
+
+    [Fact]
+    public void FirefoxJson_ImportsEmptyContainersAndDeepHierarchy()
+    {
+        const string json = """
+            {
+              "guid": "root________", "title": "", "type": "text/x-moz-place-container",
+              "children": [
+                { "guid": "menu________", "title": "Bookmarks Menu", "type": "text/x-moz-place-container",
+                  "children": [
+                    { "title": "Empty", "type": "text/x-moz-place-container", "children": [] },
+                    { "title": "Deep", "type": "text/x-moz-place-container",
+                      "children": [
+                        { "title": "Deeper", "type": "text/x-moz-place-container",
+                          "children": [
+                            { "title": "Post", "type": "text/x-moz-place", "uri": "https://example.org/post" }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                { "title": "Toolbar", "type": "text/x-moz-place-container", "children": [] }
+              ]
+            }
+            """;
+
+        var result = BookmarkParser.Parse(json, "bookmarks-2026.json");
+
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal(["Bookmarks Menu", "Deep", "Deeper"], entry.FolderSegments);
+        Assert.Equal("Bookmarks Menu / Deep / Deeper", entry.FolderPath);
+        Assert.Equal(0, entry.SortOrder);
+
+        Assert.Equal(["Bookmarks Menu", "Toolbar"], result.Folders.Select(f => f.Name));
+        var menu = result.Folders[0];
+        Assert.Equal(["Empty", "Deep"], menu.Children.Select(f => f.Name));
+        Assert.Empty(menu.Children[0].Children);
+        Assert.Equal("Deeper", Assert.Single(menu.Children[1].Children).Name);
+        Assert.Empty(result.Folders[1].Children);
+    }
+
+    [Fact]
     public void Parse_RejectsUnrecognizedOrEmptyInput()
     {
         Assert.Throws<BookmarkFormatException>(() => BookmarkParser.Parse("", "empty.html"));

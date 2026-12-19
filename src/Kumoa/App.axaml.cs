@@ -25,7 +25,8 @@ public partial class App : Application
             services.Initialize();
 
             var initialLinks = services.Repository.GetLinksAsync().GetAwaiter().GetResult();
-            var viewModel = new MainViewModel(services, initialLinks);
+            var initialFolders = services.Repository.GetFoldersAsync().GetAwaiter().GetResult();
+            var viewModel = new MainViewModel(services, initialLinks, initialFolders);
             var window = new MainWindow(services, viewModel);
             desktop.MainWindow = window;
 

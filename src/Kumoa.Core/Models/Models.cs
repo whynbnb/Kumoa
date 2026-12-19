@@ -23,19 +23,49 @@ public sealed class BookmarkEntry
     public string Url { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
+
+    /// <summary>Full folder path formatted for display, e.g. <c>Bookmarks bar / Dev / Tools</c>.</summary>
     public string FolderPath { get; set; } = string.Empty;
+
+    /// <summary>Exact folder names from the root to the bookmark's parent folder (unlimited depth).</summary>
+    public List<string> FolderSegments { get; set; } = [];
+
+    /// <summary>Original position of the bookmark in its import (0-based).</summary>
+    public int SortOrder { get; set; }
+
     public string SourceBrowser { get; set; } = string.Empty;
     public string SourceFile { get; set; } = string.Empty;
     public List<string> Tags { get; set; } = [];
     public DateTimeOffset? AddedAtUtc { get; set; }
 }
 
+/// <summary>A folder node parsed from a browser export. Folders can be empty and nested to any depth.</summary>
+public sealed class BookmarkFolder
+{
+    public string Name { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public List<BookmarkFolder> Children { get; set; } = [];
+}
+
 public sealed record BookmarkParseResult(
     IReadOnlyList<BookmarkEntry> Entries,
     string Browser,
-    string Format);
+    string Format,
+    IReadOnlyList<BookmarkFolder> Folders);
 
-public sealed record ImportResult(int Total, int Added, int Skipped)
+/// <summary>A persisted folder in the hierarchical bookmark tree.</summary>
+public sealed class FolderRecord
+{
+    public string Id { get; set; } = string.Empty;
+    public string ParentId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public int Depth { get; set; }
+    public int SortOrder { get; set; }
+    public DateTimeOffset ImportedAtUtc { get; set; }
+}
+
+public sealed record ImportResult(int Total, int Added, int Skipped, int FoldersAdded = 0)
 {
     public int Duplicates => Skipped;
 }
@@ -50,7 +80,16 @@ public sealed class LinkRecord
     public string Description { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
+
+    /// <summary>Id of the containing folder in <c>kumoa_folder</c>; empty for unfiled links.</summary>
+    public string FolderId { get; set; } = string.Empty;
+
+    /// <summary>Full display path derived from the folder hierarchy.</summary>
     public string FolderPath { get; set; } = string.Empty;
+
+    /// <summary>Original import order, preserved inside folders when sorting.</summary>
+    public int SortOrder { get; set; }
+
     public string SourceBrowser { get; set; } = string.Empty;
     public string SourceFile { get; set; } = string.Empty;
     public string Domain { get; set; } = string.Empty;
@@ -95,7 +134,9 @@ public sealed class LinkRecord
         Description = Description,
         Summary = Summary,
         Category = Category,
+        FolderId = FolderId,
         FolderPath = FolderPath,
+        SortOrder = SortOrder,
         SourceBrowser = SourceBrowser,
         SourceFile = SourceFile,
         Domain = Domain,

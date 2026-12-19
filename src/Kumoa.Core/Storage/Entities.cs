@@ -11,6 +11,8 @@ namespace Kumoa.Core.Storage;
 [Index("idx_kumoa_link_imported_at", "ImportedAtUtc DESC")]
 [Index("idx_kumoa_link_created_at", "CreatedAtUtc DESC")]
 [Index("idx_kumoa_link_folder", "FolderPath")]
+[Index("idx_kumoa_link_folder_id", "FolderId")]
+[Index("idx_kumoa_link_sort_order", "SortOrder")]
 [Index("idx_kumoa_link_status", "AnalysisStatus")]
 public sealed class LinkEntity
 {
@@ -35,8 +37,15 @@ public sealed class LinkEntity
     [Column(StringLength = 96, IsNullable = false)]
     public string Category { get; set; } = string.Empty;
 
+    /// <summary>Identifier of the row in <c>kumoa_folder</c>; nullable for databases upgraded from v1.2.</summary>
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? FolderId { get; set; }
+
     [Column(StringLength = 512, IsNullable = false)]
     public string FolderPath { get; set; } = string.Empty;
+
+    /// <summary>Original import order; nullable only so old databases can be upgraded in place.</summary>
+    public int? SortOrder { get; set; }
 
     [Column(StringLength = 32, IsNullable = false)]
     public string SourceBrowser { get; set; } = string.Empty;
@@ -99,6 +108,39 @@ public sealed class LinkEntity
 
     public bool GitHubArchived { get; set; }
     public DateTime? GitHubSyncedAtUtc { get; set; }
+}
+
+/// <summary>
+/// Hierarchical bookmark folder. <see cref="ParentId"/> is empty for top-level folders, and
+/// <see cref="PathKey"/> gives a case-insensitive unique key for merging imports.
+/// </summary>
+[Table(Name = "kumoa_folder")]
+[Index("uk_kumoa_folder_path_key", "PathKey", true)]
+[Index("idx_kumoa_folder_parent", "ParentId")]
+[Index("idx_kumoa_folder_sort_order", "SortOrder")]
+public sealed class FolderEntity
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string ParentId { get; set; } = string.Empty;
+
+    [Column(StringLength = 512, IsNullable = false)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Full display path using " / " as separator.</summary>
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Case-insensitive path key joined with a unit separator, used for import merging.</summary>
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string PathKey { get; set; } = string.Empty;
+
+    public int Depth { get; set; }
+    public int SortOrder { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime ImportedAtUtc { get; set; }
 }
 
 /// <summary>Tag dictionary row. <see cref="NormalizedName"/> gives case-insensitive uniqueness.</summary>

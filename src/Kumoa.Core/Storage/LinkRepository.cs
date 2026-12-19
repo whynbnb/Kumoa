@@ -1052,6 +1052,27 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Persists the result of a link health check on the link row.</summary>
+    public async Task UpdateLinkCheckAsync(
+        string id,
+        LinkHealthStatus status,
+        int httpStatusCode,
+        string error,
+        DateTimeOffset checkedAtUtc,
+        CancellationToken ct = default)
+    {
+        await RunWriteAsync(() =>
+        {
+            _fsql.Update<LinkEntity>()
+                .Set(l => l.LinkHealthStatus, (int)status)
+                .Set(l => l.LinkHealthHttpStatus, httpStatusCode)
+                .Set(l => l.LinkHealthError, string.IsNullOrEmpty(error) ? null : error)
+                .Set(l => l.LinkHealthCheckedAtUtc, ToDbDate(checkedAtUtc))
+                .Where(l => l.Id == id)
+                .ExecuteAffrows();
+        }, ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteLinksAsync(IEnumerable<string> ids, CancellationToken ct = default)
     {
         var idList = ids.Distinct(StringComparer.Ordinal).ToList();
@@ -2168,6 +2189,10 @@ public sealed class LinkRepository
             IsFavorite = link.IsFavorite,
             IsArchived = link.IsArchived,
             ArchivedAtUtc = link.ArchivedAtUtc is null ? null : ToDbDate(link.ArchivedAtUtc.Value),
+            LinkHealthStatus = (int)link.LinkHealth,
+            LinkHealthHttpStatus = link.LinkHealthHttpStatus,
+            LinkHealthError = string.IsNullOrEmpty(link.LinkHealthError) ? null : link.LinkHealthError,
+            LinkHealthCheckedAtUtc = link.LinkHealthCheckedAtUtc is null ? null : ToDbDate(link.LinkHealthCheckedAtUtc.Value),
             IsDeleted = link.IsDeleted,
             DeletedAtUtc = link.DeletedAtUtc is null ? null : ToDbDate(link.DeletedAtUtc.Value),
             DeletedBatchId = string.IsNullOrEmpty(link.DeletedBatchId) ? null : link.DeletedBatchId,
@@ -2213,6 +2238,10 @@ public sealed class LinkRepository
         IsFavorite = entity.IsFavorite,
         IsArchived = entity.IsArchived,
         ArchivedAtUtc = entity.ArchivedAtUtc is null ? null : FromDbDate(entity.ArchivedAtUtc.Value),
+        LinkHealth = (LinkHealthStatus)entity.LinkHealthStatus,
+        LinkHealthHttpStatus = entity.LinkHealthHttpStatus,
+        LinkHealthError = entity.LinkHealthError ?? string.Empty,
+        LinkHealthCheckedAtUtc = entity.LinkHealthCheckedAtUtc is null ? null : FromDbDate(entity.LinkHealthCheckedAtUtc.Value),
         IsDeleted = entity.IsDeleted,
         DeletedAtUtc = entity.DeletedAtUtc is null ? null : FromDbDate(entity.DeletedAtUtc.Value),
         DeletedBatchId = entity.DeletedBatchId ?? string.Empty,

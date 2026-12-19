@@ -512,4 +512,27 @@
   <x:String x:Key="FilterCategoryChipPrefix">分类：{0}</x:String>
   <x:String x:Key="FilterDomainChipPrefix">域名：{0}</x:String>
   <x:String x:Key="FilterStatusChipPrefix">状态：{0}</x:String>
+
+  <!-- Link health checker -->
+  <x:String x:Key="NavBroken">失效链接</x:String>
+  <x:String x:Key="HeaderBrokenTitle">失效链接</x:String>
+  <x:String x:Key="CheckLinksButton">检测链接</x:String>
+  <x:String x:Key="CheckLinksTooltip">检测所选链接的可用性；未勾选时检测当前列表中的所有链接。结果会保存状态码、检测时间与失败原因。</x:String>
+  <x:String x:Key="CheckingLinksProgressFormat">正在检测链接 {0} / {1}</x:String>
+  <x:String x:Key="ToastLinkCheckNothing">没有可检测的链接。</x:String>
+  <x:String x:Key="ToastLinkCheckCanceled">已取消链接检测，已完成的结果会保留。</x:String>
+  <x:String x:Key="ToastLinkCheckDoneFormat">链接检测完成（{0} 个）：正常 {1}，失效 {2}，受限 {3}。</x:String>
+  <x:String x:Key="DetailLinkHealth">链接状态</x:String>
+  <x:String x:Key="DetailLinkHealthCheck">检测</x:String>
+  <x:String x:Key="TipLinkHealth">通过 HTTP 请求检查链接是否可访问（优先 HEAD，必要时改用 GET；遇到 401/403/429 记为访问受限）。侧边栏“失效链接”会列出标记为失效的链接。</x:String>
+  <x:String x:Key="LinkHealthUnknown">尚未检测</x:String>
+  <x:String x:Key="LinkHealthOk">正常</x:String>
+  <x:String x:Key="LinkHealthBroken">失效</x:String>
+  <x:String x:Key="LinkHealthRestricted">访问受限</x:String>
+  <x:String x:Key="LinkHealthBrokenBadge">失效</x:String>
+  <x:String x:Key="LinkHealthHttpFormat">HTTP {0}</x:String>
+  <x:String x:Key="LinkHealthCheckedAtFormat">检测于 {0}</x:String>
+  <x:String x:Key="LinkHealthErrorTimeout">请求超时</x:String>
+  <x:String x:Key="LinkHealthErrorInvalidUrl">无效网址</x:String>
+  <x:String x:Key="LinkHealthErrorNetworkFormat">无法访问：{0}</x:String>
 </ResourceDictionary>

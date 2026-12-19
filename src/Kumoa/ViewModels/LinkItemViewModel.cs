@@ -102,6 +102,43 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool IsFavorite => Model.IsFavorite;
     public bool IsNotFavorite => !Model.IsFavorite;
 
+    public bool IsBroken => Model.LinkHealth == LinkHealthStatus.Broken;
+
+    public string LinkHealthStatusLine
+    {
+        get
+        {
+            var status = Model.LinkHealth switch
+            {
+                LinkHealthStatus.Ok => _loc.Get("LinkHealthOk"),
+                LinkHealthStatus.Broken => _loc.Get("LinkHealthBroken"),
+                LinkHealthStatus.Restricted => _loc.Get("LinkHealthRestricted"),
+                _ => _loc.Get("LinkHealthUnknown"),
+            };
+            if (Model.LinkHealth == LinkHealthStatus.Unknown)
+                return status;
+
+            var parts = new List<string>();
+            if (Model.LinkHealthHttpStatus > 0)
+                parts.Add(_loc.Format("LinkHealthHttpFormat", Model.LinkHealthHttpStatus));
+            var error = Model.LinkHealthError;
+            if (!string.IsNullOrWhiteSpace(error) && !error.StartsWith("HTTP ", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(error switch
+                {
+                    "timeout" => _loc.Get("LinkHealthErrorTimeout"),
+                    "invalid-url" => _loc.Get("LinkHealthErrorInvalidUrl"),
+                    _ => _loc.Format("LinkHealthErrorNetworkFormat", error),
+                });
+            }
+            if (Model.LinkHealthCheckedAtUtc is { } checkedAt)
+            {
+                parts.Add(_loc.Format("LinkHealthCheckedAtFormat", checkedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
+            }
+            return parts.Count == 0 ? status : status + " · " + string.Join(" · ", parts);
+        }
+    }
+
     public bool IsArchived => Model.IsArchived;
     public bool IsNotArchived => !Model.IsArchived;
     public string ArchiveActionText => _loc.Get(IsArchived ? "DetailUnarchive" : "DetailArchive");

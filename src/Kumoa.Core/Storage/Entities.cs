@@ -79,6 +79,15 @@ public sealed class LinkEntity : ISoftDelete
     public bool IsArchived { get; set; }
     public DateTime? ArchivedAtUtc { get; set; }
 
+    // Link health check (link checker).
+    public int LinkHealthStatus { get; set; }
+    public int LinkHealthHttpStatus { get; set; }
+
+    [Column(StringLength = 512, IsNullable = true)]
+    public string? LinkHealthError { get; set; }
+
+    public DateTime? LinkHealthCheckedAtUtc { get; set; }
+
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 

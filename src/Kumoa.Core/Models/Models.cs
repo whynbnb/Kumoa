@@ -9,6 +9,15 @@ public enum AnalysisStatus
     Failed = 3,
 }
 
+/// <summary>Result of the most recent link health check.</summary>
+public enum LinkHealthStatus
+{
+    Unknown = 0,
+    Ok = 1,
+    Broken = 2,
+    Restricted = 3,
+}
+
 public static class TagSources
 {
     public const string Manual = "manual";
@@ -118,6 +127,12 @@ public sealed class LinkRecord
     public bool IsArchived { get; set; }
     public DateTimeOffset? ArchivedAtUtc { get; set; }
 
+    /// <summary>Latest link health check result (persisted on the link).</summary>
+    public LinkHealthStatus LinkHealth { get; set; } = LinkHealthStatus.Unknown;
+    public int LinkHealthHttpStatus { get; set; }
+    public string LinkHealthError { get; set; } = string.Empty;
+    public DateTimeOffset? LinkHealthCheckedAtUtc { get; set; }
+
     /// <summary>True when the link is in the trash (soft deleted); only set on trash records.</summary>
     public bool IsDeleted { get; set; }
     public DateTimeOffset? DeletedAtUtc { get; set; }
@@ -172,6 +187,10 @@ public sealed class LinkRecord
         IsFavorite = IsFavorite,
         IsArchived = IsArchived,
         ArchivedAtUtc = ArchivedAtUtc,
+        LinkHealth = LinkHealth,
+        LinkHealthHttpStatus = LinkHealthHttpStatus,
+        LinkHealthError = LinkHealthError,
+        LinkHealthCheckedAtUtc = LinkHealthCheckedAtUtc,
         IsDeleted = IsDeleted,
         DeletedAtUtc = DeletedAtUtc,
         DeletedBatchId = DeletedBatchId,

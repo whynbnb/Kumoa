@@ -44,6 +44,7 @@ public sealed class AppServices
     public BackupService Backup { get; }
     public GitHubService GitHub { get; private set; } = null!;
     public PageMetadataService Pages { get; private set; } = null!;
+    public LinkCheckerService LinkChecker { get; private set; } = null!;
     public MafLinkAnalyzer Analyzer { get; }
     public LinkAnalysisService Analysis { get; private set; } = null!;
 
@@ -56,6 +57,7 @@ public sealed class AppServices
         var http = _customHttpClient ?? ProxyHttpClientFactory.CreateHttpClient(NetworkProxy, TimeSpan.FromSeconds(90));
         GitHub = new GitHubService(http);
         Pages = new PageMetadataService(http);
+        LinkChecker = new LinkCheckerService(http);
         Analysis = new LinkAnalysisService(Repository, GitHub, Pages, Analyzer);
     }
 

@@ -81,6 +81,18 @@
             </RadioButton>
 
             <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="broken"
+                         IsChecked="{Binding IsBrokenSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconLinkVariant}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavBroken}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding BrokenCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
                          Command="{Binding SetFilterCommand}" CommandParameter="archived"
                          IsChecked="{Binding IsArchivedSelected, Mode=OneWay}">
               <Grid ColumnDefinitions="24,*,Auto">
@@ -222,6 +234,10 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="icon" Command="{Binding CheckLinksCommand}" IsEnabled="{Binding !IsCheckingLinks}"
+                  ToolTip.Tip="{DynamicResource CheckLinksTooltip}">
+            <PathIcon Data="{StaticResource IconLinkVariant}" Width="17" Height="17" />
+          </Button>
           <Button Classes="icon importIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
             <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17" />
           </Button>
@@ -379,6 +395,22 @@
             <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" />
           </StackPanel>
         </Border>
+
+        <Border IsVisible="{Binding IsCheckingLinks}" Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12"
+                Padding="13,10" Margin="0,10,0,0">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <PathIcon Data="{StaticResource IconLinkVariant}" Width="13" Height="13"
+                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding CheckingProgressText}" FontSize="12.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="ghost small" Command="{Binding CancelLinkCheckCommand}"
+                      Content="{DynamicResource Cancel}" Padding="8,2" MinHeight="24" />
+            </Grid>
+            <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding CheckingProgressValue}" />
+          </StackPanel>
+        </Border>
       </StackPanel>
 
       <!-- Link list & empty states -->
@@ -458,6 +490,9 @@
                     <Border Classes="statusPill" Classes.done="{Binding IsDone}" Classes.analyzing="{Binding IsAnalyzing}"
                             Classes.failed="{Binding IsFailed}" IsVisible="{Binding ShowStatusPill}">
                       <TextBlock Text="{Binding StatusText}" />
+                    </Border>
+                    <Border Classes="statusPill failed" IsVisible="{Binding IsBroken}">
+                      <TextBlock Text="{DynamicResource LinkHealthBrokenBadge}" />
                     </Border>
                     <Border Classes="badge gold" IsVisible="{Binding HasGitHubStars}" Padding="8,3">
                       <StackPanel Orientation="Horizontal" Spacing="4">
@@ -555,6 +590,9 @@
                       <Border Classes="badge accent" IsVisible="{Binding IsArchived}" Padding="8,3">
                         <TextBlock Text="{DynamicResource DetailArchivedBadge}" FontSize="11.5" FontWeight="SemiBold" />
                       </Border>
+                      <Border Classes="statusPill failed" IsVisible="{Binding IsBroken}">
+                        <TextBlock Text="{DynamicResource LinkHealthBrokenBadge}" FontSize="11.5" FontWeight="SemiBold" />
+                      </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
                       <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
@@ -613,6 +651,26 @@
                       </StackPanel>
                     </Button>
                   </Grid>
+
+                  <!-- Link health -->
+                  <Border Classes="softCard" Padding="12,10">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <PathIcon Data="{StaticResource IconLinkVariant}" Width="13" Height="13"
+                                    Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                          <TextBlock Text="{DynamicResource DetailLinkHealth}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipLinkHealth}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost small" Padding="7,3" MinHeight="24"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CheckSelectedLinkCommand}"
+                                IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanCheckLinks}"
+                                Content="{DynamicResource DetailLinkHealthCheck}" />
+                      </Grid>
+                      <TextBlock Text="{Binding LinkHealthStatusLine}" FontSize="12.5"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
 
                   <!-- Analysis failure banner -->
                   <Border IsVisible="{Binding IsFailedWithMessage}" Background="{DynamicResource DangerSoftBrush}"

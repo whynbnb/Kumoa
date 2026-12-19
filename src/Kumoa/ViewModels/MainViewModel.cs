@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _suppressViewRefresh;
 
     private CancellationTokenSource? _analysisCts;
+    private CancellationTokenSource? _checkCts;
     private CancellationTokenSource? _toastCts;
     private int _batchTotal;
     private int _batchCompleted;
@@ -42,6 +43,11 @@ public sealed partial class MainViewModel : ObservableObject
     private int _batchFailed;
     private string? _batchLastError;
     private string? _batchWarning;
+    private int _checkTotal;
+    private int _checkCompleted;
+    private int _checkOk;
+    private int _checkBroken;
+    private int _checkRestricted;
 
     public MainViewModel(
         AppServices services,
@@ -128,6 +134,15 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsSyncingGitHub { get; set; }
 
     [ObservableProperty]
+    public partial bool IsCheckingLinks { get; set; }
+
+    [ObservableProperty]
+    public partial string CheckingProgressText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial double CheckingProgressValue { get; set; }
+
+    [ObservableProperty]
     public partial string ToastMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -148,6 +163,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsPendingSelected => _filterKind == "pending";
     public bool IsFavoritesSelected => _filterKind == "favorites";
     public bool IsGitHubSelected => _filterKind == "github";
+    public bool IsBrokenSelected => _filterKind == "broken";
     public bool IsArchivedSelected => _filterKind == "archived";
 
     public int AllCount => _allLinks.Count(l => !l.IsArchived);
@@ -155,6 +171,7 @@ public sealed partial class MainViewModel : ObservableObject
     public int AnalyzedCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus == AnalysisStatus.Done);
     public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && l.IsFavorite);
     public int GitHubCount => _allLinks.Count(l => !l.IsArchived && l.IsGitHub);
+    public int BrokenCount => _allLinks.Count(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken);
     public int ArchivedCount => _allLinks.Count(l => l.IsArchived);
     public int FilteredCount => Links.Count;
 
@@ -163,6 +180,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasLinks => Links.Count > 0;
     public bool HasChecked => SelectedCount > 0;
     public bool ShowCancel => IsAnalyzing;
+    public bool ShowCancelCheck => IsCheckingLinks;
+    public bool CanCheckLinks => !IsCheckingLinks && !IsAnalyzing;
 
     public bool HasFolders => _allFolders.Count > 0;
     public bool HasNoFolders => _allFolders.Count == 0;
@@ -194,6 +213,7 @@ public sealed partial class MainViewModel : ObservableObject
         "pending" => _loc.Get("HeaderPendingTitle"),
         "favorites" => _loc.Get("HeaderFavoritesTitle"),
         "github" => _loc.Get("HeaderGitHubTitle"),
+        "broken" => _loc.Get("HeaderBrokenTitle"),
         "archived" => _loc.Get("HeaderArchivedTitle"),
         _ => _loc.Get("HeaderAllTitle"),
     };
@@ -366,6 +386,12 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSyncGitHub));
     }
 
+    partial void OnIsCheckingLinksChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowCancelCheck));
+        OnPropertyChanged(nameof(CanCheckLinks));
+    }
+
     private void NotifySelectedChanged()
     {
         OnPropertyChanged(nameof(SelectedItem));
@@ -381,6 +407,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPendingSelected));
         OnPropertyChanged(nameof(IsFavoritesSelected));
         OnPropertyChanged(nameof(IsGitHubSelected));
+        OnPropertyChanged(nameof(IsBrokenSelected));
         OnPropertyChanged(nameof(IsArchivedSelected));
     }
 
@@ -391,6 +418,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AnalyzedCount));
         OnPropertyChanged(nameof(FavoriteCount));
         OnPropertyChanged(nameof(GitHubCount));
+        OnPropertyChanged(nameof(BrokenCount));
         OnPropertyChanged(nameof(ArchivedCount));
         OnPropertyChanged(nameof(FilteredCount));
         OnPropertyChanged(nameof(HeaderTitle));
@@ -425,6 +453,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(GitHubEnrichedFilterText));
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(CanSyncGitHub));
+        OnPropertyChanged(nameof(ShowCancelCheck));
+        OnPropertyChanged(nameof(CanCheckLinks));
     }
 
     // ---------------------------------------------------------------------
@@ -779,7 +809,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SetFilter(string kind)
     {
-        if (kind is not ("all" or "pending" or "favorites" or "github" or "archived"))
+        if (kind is not ("all" or "pending" or "favorites" or "github" or "broken" or "archived"))
             return;
         if (_filterKind == kind)
             return;
@@ -838,6 +868,7 @@ public sealed partial class MainViewModel : ObservableObject
             "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
             "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
             "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
+            "broken" => query.Where(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken),
             "archived" => query.Where(l => l.IsArchived),
             _ => query.Where(l => !l.IsArchived),
         };
@@ -1578,6 +1609,152 @@ public sealed partial class MainViewModel : ObservableObject
         {
             IsSyncingGitHub = false;
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Link health check
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task CheckLinksAsync()
+    {
+        if (IsCheckingLinks || IsAnalyzing)
+            return;
+
+        List<LinkRecord> targets;
+        if (_checkedIds.Count > 0)
+        {
+            targets = _allLinks.Where(l => _checkedIds.Contains(l.Id)).ToList();
+        }
+        else
+        {
+            targets = Links
+                .Select(item => _allLinks.FirstOrDefault(l => l.Id == item.Id))
+                .Where(l => l is not null)
+                .Select(l => l!)
+                .ToList();
+        }
+
+        if (targets.Count == 0)
+        {
+            ShowToast(_loc.Get("ToastLinkCheckNothing"));
+            return;
+        }
+        await RunLinkCheckAsync(targets);
+    }
+
+    [RelayCommand]
+    private async Task CheckSelectedLinkAsync()
+    {
+        if (IsCheckingLinks || IsAnalyzing || SelectedLink is null)
+            return;
+        var record = _allLinks.FirstOrDefault(l => l.Id == SelectedLink.Id);
+        if (record is null)
+            return;
+        await RunLinkCheckAsync([record]);
+    }
+
+    [RelayCommand]
+    private void CancelLinkCheck() => _checkCts?.Cancel();
+
+    private async Task RunLinkCheckAsync(IReadOnlyList<LinkRecord> rawTargets)
+    {
+        if (rawTargets.Count == 0 || IsCheckingLinks || IsAnalyzing)
+            return;
+
+        var targets = rawTargets.Select(l => l.Clone()).ToList();
+        _checkTotal = targets.Count;
+        _checkCompleted = 0;
+        _checkOk = 0;
+        _checkBroken = 0;
+        _checkRestricted = 0;
+
+        using var cts = new CancellationTokenSource();
+        _checkCts = cts;
+        IsCheckingLinks = true;
+        UpdateCheckProgress();
+
+        var checker = _services.LinkChecker;
+        using var gate = new SemaphoreSlim(4, 4);
+        var canceled = false;
+        try
+        {
+            var workers = targets.Select(async target =>
+            {
+                await gate.WaitAsync(cts.Token).ConfigureAwait(false);
+                try
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    var result = await checker.CheckAsync(target.Url, cts.Token).ConfigureAwait(false);
+                    await _services.Repository.UpdateLinkCheckAsync(
+                        target.Id,
+                        result.Status,
+                        result.HttpStatusCode,
+                        result.Error,
+                        DateTimeOffset.UtcNow,
+                        CancellationToken.None).ConfigureAwait(false);
+                    var fresh = await _services.Repository.GetLinkAsync(target.Id, CancellationToken.None).ConfigureAwait(false);
+                    if (fresh is not null)
+                        await Dispatcher.UIThread.InvokeAsync(() => OnLinkCheckItemFinished(fresh, result.Status));
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+
+            await Task.WhenAll(workers);
+        }
+        catch (OperationCanceledException)
+        {
+            canceled = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_checkCts, cts))
+                _checkCts = null;
+            IsCheckingLinks = false;
+            await ReloadLinksAsync();
+        }
+
+        if (canceled)
+        {
+            ShowToast(_loc.Get("ToastLinkCheckCanceled"));
+            return;
+        }
+
+        ShowToast(_loc.Format("ToastLinkCheckDoneFormat", _checkCompleted, _checkOk, _checkBroken, _checkRestricted));
+    }
+
+    private void OnLinkCheckItemFinished(LinkRecord fresh, LinkHealthStatus status)
+    {
+        var index = _allLinks.FindIndex(l => l.Id == fresh.Id);
+        if (index >= 0)
+            _allLinks[index] = fresh;
+
+        _checkCompleted++;
+        switch (status)
+        {
+            case LinkHealthStatus.Ok:
+                _checkOk++;
+                break;
+            case LinkHealthStatus.Broken:
+                _checkBroken++;
+                break;
+            case LinkHealthStatus.Restricted:
+                _checkRestricted++;
+                break;
+        }
+
+        RebuildView();
+        UpdateCheckProgress();
+    }
+
+    private void UpdateCheckProgress()
+    {
+        var total = Math.Max(1, _checkTotal);
+        CheckingProgressValue = Math.Clamp(_checkCompleted * 100d / total, 0, 100);
+        CheckingProgressText = _loc.Format("CheckingLinksProgressFormat", Math.Min(_checkCompleted, _checkTotal), _checkTotal);
     }
 
     private async Task TryCreateSafetySnapshotAsync(string label, string kind)

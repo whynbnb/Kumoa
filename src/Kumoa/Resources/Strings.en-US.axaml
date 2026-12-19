@@ -512,4 +512,27 @@
   <x:String x:Key="FilterCategoryChipPrefix">Category: {0}</x:String>
   <x:String x:Key="FilterDomainChipPrefix">Domain: {0}</x:String>
   <x:String x:Key="FilterStatusChipPrefix">Status: {0}</x:String>
+
+  <!-- Link health checker -->
+  <x:String x:Key="NavBroken">Broken links</x:String>
+  <x:String x:Key="HeaderBrokenTitle">Broken links</x:String>
+  <x:String x:Key="CheckLinksButton">Check links</x:String>
+  <x:String x:Key="CheckLinksTooltip">Check availability of the selected links, or every link in the current list when nothing is checked. Status code, check time and failure reason are saved.</x:String>
+  <x:String x:Key="CheckingLinksProgressFormat">Checking links {0} / {1}</x:String>
+  <x:String x:Key="ToastLinkCheckNothing">There are no links to check.</x:String>
+  <x:String x:Key="ToastLinkCheckCanceled">Link check cancelled. Results already saved are kept.</x:String>
+  <x:String x:Key="ToastLinkCheckDoneFormat">Link check finished ({0} links): {1} OK, {2} broken, {3} restricted.</x:String>
+  <x:String x:Key="DetailLinkHealth">Link status</x:String>
+  <x:String x:Key="DetailLinkHealthCheck">Check</x:String>
+  <x:String x:Key="TipLinkHealth">Checks whether the link is reachable over HTTP (HEAD first, GET as fallback; 401/403/429 are recorded as restricted). The “Broken links” sidebar view lists links marked as broken.</x:String>
+  <x:String x:Key="LinkHealthUnknown">Not checked yet</x:String>
+  <x:String x:Key="LinkHealthOk">OK</x:String>
+  <x:String x:Key="LinkHealthBroken">Broken</x:String>
+  <x:String x:Key="LinkHealthRestricted">Restricted</x:String>
+  <x:String x:Key="LinkHealthBrokenBadge">Broken</x:String>
+  <x:String x:Key="LinkHealthHttpFormat">HTTP {0}</x:String>
+  <x:String x:Key="LinkHealthCheckedAtFormat">checked {0}</x:String>
+  <x:String x:Key="LinkHealthErrorTimeout">request timed out</x:String>
+  <x:String x:Key="LinkHealthErrorInvalidUrl">invalid URL</x:String>
+  <x:String x:Key="LinkHealthErrorNetworkFormat">unreachable: {0}</x:String>
 </ResourceDictionary>

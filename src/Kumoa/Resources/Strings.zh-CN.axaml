@@ -391,7 +391,7 @@
   <x:String x:Key="TipAnalysisHistory">每次 LLM 分析都会保留历史记录；点击“应用”可恢复之前的摘要、分类和 LLM 标签。</x:String>
   <x:String x:Key="DetailPageHistory">网页快照历史</x:String>
   <x:String x:Key="DetailNoPageHistory">暂无网页快照。分析链接时会自动记录网页元数据快照。</x:String>
-  <x:String x:Key="TipPageHistory">分析时抓取的网页标题、描述、站点名和正文摘要会按时间保存为快照。</x:String>
+  <x:String x:Key="TipPageHistory">分析或手动抓取时保存的网页标题、描述、站点名、正文摘录与可读正文会按时间保存为快照；有正文的快照可以离线阅读。</x:String>
   <x:String x:Key="HistoryApplyAction">应用</x:String>
   <x:String x:Key="HistoryFailedLabel">分析失败</x:String>
   <x:String x:Key="HistoryUnknownModel">未知模型</x:String>
@@ -633,4 +633,15 @@
   <x:String x:Key="ManagerUndoingImport">正在撤销导入…</x:String>
   <x:String x:Key="ImportRunUndoSuccessFormat">已撤销导入：移除 {0} 个链接、{1} 个新建的空文件夹。</x:String>
   <x:String x:Key="ImportRunUndoAlready">这次导入已经撤销过了。</x:String>
+
+  <!-- Offline reading -->
+  <x:String x:Key="HistoryReadContent">阅读正文</x:String>
+  <x:String x:Key="ReaderTitle">离线阅读</x:String>
+  <x:String x:Key="ReaderOpenInBrowser">在浏览器打开</x:String>
+  <x:String x:Key="ReaderClose">关闭</x:String>
+  <x:String x:Key="ReaderEmpty">这次快照没有可阅读的正文。</x:String>
+  <x:String x:Key="DetailCaptureSnapshot">抓取网页快照</x:String>
+  <x:String x:Key="TipCaptureSnapshot">立即抓取当前网页的标题、描述与可读正文并保存为快照，不需要调用 LLM。</x:String>
+  <x:String x:Key="ToastSnapshotSaved">已保存网页快照，可离线阅读正文。</x:String>
+  <x:String x:Key="ToastSnapshotEmpty">未能从该网页提取内容。</x:String>
 </ResourceDictionary>

@@ -93,6 +93,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks for a save path (title, suggested file name, extension); null when cancelled.</summary>
     public Func<string, string, string, Task<string?>>? PickExportPath { get; set; }
 
+    /// <summary>Set by the main window to open the offline reader for a page snapshot.</summary>
+    public Action<PageSnapshotRecord>? RequestOpenReader { get; set; }
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -139,6 +142,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsCheckingLinks { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsCapturingSnapshot { get; set; }
 
     [ObservableProperty]
     public partial string CheckingProgressText { get; set; } = string.Empty;
@@ -192,6 +198,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowCancel => IsAnalyzing;
     public bool ShowCancelCheck => IsCheckingLinks;
     public bool CanCheckLinks => !IsCheckingLinks && !IsAnalyzing;
+    public bool CanCaptureSnapshot => !IsCapturingSnapshot;
 
     public bool HasFolders => _allFolders.Count > 0;
     public bool HasNoFolders => _allFolders.Count == 0;
@@ -335,13 +342,15 @@ public sealed partial class MainViewModel : ObservableObject
             var pages = await _services.Repository.GetPageSnapshotsAsync(item.Id);
             if (!ReferenceEquals(SelectedLink, item))
                 return;
-            item.SetHistory(analysis, pages, ApplyHistoryAsync);
+            item.SetHistory(analysis, pages, ApplyHistoryAsync, OpenPageReader);
         }
         catch (Exception)
         {
             // History is auxiliary; never let a history query break link selection.
         }
     }
+
+    private void OpenPageReader(PageSnapshotRecord record) => RequestOpenReader?.Invoke(record);
 
     private async Task ApplyHistoryAsync(long historyId)
     {
@@ -414,6 +423,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanCheckLinks));
     }
 
+    partial void OnIsCapturingSnapshotChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanCaptureSnapshot));
+    }
+
     private void NotifySelectedChanged()
     {
         OnPropertyChanged(nameof(SelectedItem));
@@ -477,6 +491,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSyncGitHub));
         OnPropertyChanged(nameof(ShowCancelCheck));
         OnPropertyChanged(nameof(CanCheckLinks));
+        OnPropertyChanged(nameof(CanCaptureSnapshot));
         OnPropertyChanged(nameof(IsManualSort));
     }
 
@@ -1796,6 +1811,56 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Manual page snapshot capture (offline reading)
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task CapturePageSnapshotAsync()
+    {
+        if (IsCapturingSnapshot || SelectedLink is null)
+            return;
+        var record = _allLinks.FirstOrDefault(l => string.Equals(l.Id, SelectedLink.Id, StringComparison.Ordinal));
+        if (record is null)
+            return;
+        if (!UrlNormalizer.TryNormalize(record.Url, out _, out var uri) || uri is null)
+        {
+            ShowToast(_loc.Get("ToastSnapshotEmpty"), isError: true);
+            return;
+        }
+
+        IsCapturingSnapshot = true;
+        try
+        {
+            var page = await _services.Pages.FetchAsync(uri);
+            if (page is null ||
+                (string.IsNullOrWhiteSpace(page.Title) &&
+                 string.IsNullOrWhiteSpace(page.Description) &&
+                 string.IsNullOrWhiteSpace(page.Excerpt) &&
+                 string.IsNullOrWhiteSpace(page.Content)))
+            {
+                ShowToast(_loc.Get("ToastSnapshotEmpty"), isError: true);
+                return;
+            }
+
+            await _services.Repository.AddPageSnapshotAsync(record.Id, record.Url, page);
+            if (string.IsNullOrWhiteSpace(record.Description) && !string.IsNullOrWhiteSpace(page.Description))
+                await _services.Repository.UpdateDescriptionIfEmptyAsync(record.Id, page.Description);
+            await ReloadLinksAsync(record.Id);
+            if (SelectedLink is { } selected && string.Equals(selected.Id, record.Id, StringComparison.Ordinal))
+                await LoadHistoryAsync(selected);
+            ShowToast(_loc.Get("ToastSnapshotSaved"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+        finally
+        {
+            IsCapturingSnapshot = false;
         }
     }
 

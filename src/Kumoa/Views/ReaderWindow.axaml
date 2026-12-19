@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Kumoa.Views.ReaderWindow"
+        Title="Kumoa"
+        Icon="/Assets/icon.ico"
+        Width="780" Height="700"
+        MinWidth="600" MinHeight="480"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28,22,28,20">
+    <StackPanel Grid.Row="0" Spacing="4">
+      <TextBlock x:Name="HeaderTitle" Classes="h1" FontSize="21" TextWrapping="Wrap" />
+      <TextBlock x:Name="MetaText" Classes="caption" TextWrapping="Wrap" />
+      <TextBlock x:Name="UrlText" Classes="caption" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="divider" Margin="0,14,0,12" />
+
+    <Border Grid.Row="2" Classes="sectionCard" Padding="18">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock x:Name="ContentText" TextWrapping="Wrap" LineHeight="24" FontSize="14"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" Margin="0,16,0,0">
+      <Button Grid.Column="1" x:Name="OpenButton" Click="OnOpenInBrowserClick" Margin="0,0,8,0" />
+      <Button Grid.Column="2" x:Name="CloseButton" Classes="primary" Click="OnCloseClick" IsCancel="True" IsDefault="True" MinWidth="86" />
+    </Grid>
+  </Grid>
+</Window>

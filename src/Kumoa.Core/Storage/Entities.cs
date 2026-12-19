@@ -288,6 +288,10 @@ public sealed class PageSnapshotEntity
     [Column(IsNullable = false)]
     public string Excerpt { get; set; } = string.Empty;
 
+    /// <summary>Readable page text for offline reading; nullable for snapshots created before v1.5.</summary>
+    [Column(IsNullable = true)]
+    public string? Content { get; set; }
+
     public DateTime FetchedAtUtc { get; set; }
 }
 

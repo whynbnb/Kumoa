@@ -391,7 +391,7 @@
   <x:String x:Key="TipAnalysisHistory">Every LLM run is kept; click Apply to restore a previous summary, category and LLM tags.</x:String>
   <x:String x:Key="DetailPageHistory">PAGE SNAPSHOT HISTORY</x:String>
   <x:String x:Key="DetailNoPageHistory">No page snapshots yet. Page metadata snapshots are recorded automatically during analysis.</x:String>
-  <x:String x:Key="TipPageHistory">Titles, descriptions, site names and excerpts fetched during analysis are kept as timestamped snapshots.</x:String>
+  <x:String x:Key="TipPageHistory">Titles, descriptions, site names, excerpts and readable page text captured during analysis or manual capture are kept as timestamped snapshots; snapshots with text can be read offline.</x:String>
   <x:String x:Key="HistoryApplyAction">Apply</x:String>
   <x:String x:Key="HistoryFailedLabel">Failed</x:String>
   <x:String x:Key="HistoryUnknownModel">Unknown model</x:String>
@@ -633,4 +633,15 @@ Design Inspiration</x:String>
   <x:String x:Key="ManagerUndoingImport">Undoing import…</x:String>
   <x:String x:Key="ImportRunUndoSuccessFormat">Import undone: removed {0} links and {1} newly created empty folders.</x:String>
   <x:String x:Key="ImportRunUndoAlready">This import was already undone.</x:String>
+
+  <!-- Offline reading -->
+  <x:String x:Key="HistoryReadContent">Read</x:String>
+  <x:String x:Key="ReaderTitle">Offline reader</x:String>
+  <x:String x:Key="ReaderOpenInBrowser">Open in browser</x:String>
+  <x:String x:Key="ReaderClose">Close</x:String>
+  <x:String x:Key="ReaderEmpty">This snapshot has no readable text.</x:String>
+  <x:String x:Key="DetailCaptureSnapshot">Capture snapshot</x:String>
+  <x:String x:Key="TipCaptureSnapshot">Fetch the page title, description and readable text right now and save it as a snapshot without calling the LLM.</x:String>
+  <x:String x:Key="ToastSnapshotSaved">Page snapshot saved; the text is available for offline reading.</x:String>
+  <x:String x:Key="ToastSnapshotEmpty">Could not extract content from this page.</x:String>
 </ResourceDictionary>

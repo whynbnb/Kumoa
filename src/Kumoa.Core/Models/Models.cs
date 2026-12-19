@@ -245,7 +245,7 @@ public sealed record GitHubRepoInfo(
 
 public sealed record GitHubAccountInfo(string Login, string Name, int? RateLimitRemaining, int? RateLimitLimit);
 
-public sealed record PageMetadata(string Title, string Description, string SiteName, string Excerpt);
+public sealed record PageMetadata(string Title, string Description, string SiteName, string Excerpt, string Content = "");
 
 public sealed record AnalysisResult(string Summary, IReadOnlyList<string> Tags, string Category);
 

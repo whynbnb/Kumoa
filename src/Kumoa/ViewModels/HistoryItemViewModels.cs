@@ -51,10 +51,15 @@ public sealed partial class AnalysisHistoryItemViewModel : ObservableObject
 }
 
 /// <summary>One historical page metadata snapshot row in the link detail panel.</summary>
-public sealed class PageSnapshotItemViewModel
+public sealed partial class PageSnapshotItemViewModel : ObservableObject
 {
-    public PageSnapshotItemViewModel(PageSnapshotRecord record, LocalizationService loc)
+    private readonly PageSnapshotRecord _record;
+    private readonly Action<PageSnapshotRecord>? _onRead;
+
+    public PageSnapshotItemViewModel(PageSnapshotRecord record, LocalizationService loc, Action<PageSnapshotRecord>? onRead = null)
     {
+        _record = record;
+        _onRead = onRead;
         TimeText = record.FetchedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         TitleText = string.IsNullOrWhiteSpace(record.Title) ? loc.Get("HistoryUntitledPage") : record.Title;
         DescriptionText = record.Description;
@@ -63,6 +68,8 @@ public sealed class PageSnapshotItemViewModel
         HasDescription = !string.IsNullOrWhiteSpace(record.Description);
         HasExcerpt = !string.IsNullOrWhiteSpace(record.Excerpt);
         HasSiteName = !string.IsNullOrWhiteSpace(record.SiteName);
+        HasContent = !string.IsNullOrWhiteSpace(record.Content);
+        ReadText = loc.Get("HistoryReadContent");
     }
 
     public string TimeText { get; }
@@ -73,4 +80,9 @@ public sealed class PageSnapshotItemViewModel
     public bool HasDescription { get; }
     public bool HasExcerpt { get; }
     public bool HasSiteName { get; }
+    public bool HasContent { get; }
+    public string ReadText { get; }
+
+    [RelayCommand]
+    private void Read() => _onRead?.Invoke(_record);
 }

@@ -34,6 +34,10 @@ public sealed class PageSnapshotRecord
     public string Description { get; set; } = string.Empty;
     public string SiteName { get; set; } = string.Empty;
     public string Excerpt { get; set; } = string.Empty;
+
+    /// <summary>Readable page text captured for offline reading (may be empty for older snapshots).</summary>
+    public string Content { get; set; } = string.Empty;
+
     public DateTimeOffset FetchedAtUtc { get; set; }
 }
 

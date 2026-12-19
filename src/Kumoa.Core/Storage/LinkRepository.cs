@@ -1784,6 +1784,7 @@ public sealed class LinkRepository
             Description = page.Description,
             SiteName = page.SiteName,
             Excerpt = page.Excerpt,
+            Content = page.Content,
             FetchedAtUtc = DateTime.UtcNow,
         };
 
@@ -1812,6 +1813,7 @@ public sealed class LinkRepository
             Description = e.Description,
             SiteName = e.SiteName,
             Excerpt = e.Excerpt,
+            Content = e.Content ?? string.Empty,
             FetchedAtUtc = FromDbDate(e.FetchedAtUtc),
         }).ToList();
     }

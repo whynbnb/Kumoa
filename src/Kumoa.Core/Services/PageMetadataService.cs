@@ -161,7 +161,45 @@ public sealed partial class PageMetadataService
         if (text.Length > 1400)
             text = text[..1400].TrimEnd() + "…";
 
-        return new PageMetadata(title, description, siteName, text);
+        var readableContent = ExtractReadableContent(html);
+        return new PageMetadata(title, description, siteName, text, readableContent);
+    }
+
+    /// <summary>Extracts readable article text (preferring &lt;article&gt;/&lt;main&gt;) for offline reading.</summary>
+    private static string ExtractReadableContent(string html)
+    {
+        const int maxChars = 20_000;
+        var candidate = html;
+
+        var article = ArticleRegex().Match(html);
+        if (article.Success && article.Groups["body"].Value.Length > 24)
+        {
+            candidate = article.Groups["body"].Value;
+        }
+        else
+        {
+            var main = MainRegex().Match(html);
+            if (main.Success && main.Groups["body"].Value.Length > 24)
+                candidate = main.Groups["body"].Value;
+        }
+
+        candidate = ScriptStyleRegex().Replace(candidate, " ");
+        candidate = CommentRegex().Replace(candidate, " ");
+        candidate = BlockBreakRegex().Replace(candidate, "\n");
+        candidate = TagRegex().Replace(candidate, " ");
+
+        var lines = new List<string>();
+        foreach (var rawLine in WebUtility.HtmlDecode(candidate).Split('\n'))
+        {
+            var line = WhitespaceRegex().Replace(rawLine, " ").Trim();
+            if (line.Length > 0)
+                lines.Add(line);
+        }
+
+        var content = string.Join("\n", lines);
+        if (content.Length > maxChars)
+            content = content[..maxChars].TrimEnd() + "…";
+        return content;
     }
 
     private static Dictionary<string, string> ParseAttributes(string attributes)
@@ -212,6 +250,15 @@ public sealed partial class PageMetadataService
 
     [GeneratedRegex(@"<[^>]+>", RegexOptions.Singleline, 1000)]
     private static partial Regex TagRegex();
+
+    [GeneratedRegex(@"<article\b[^>]*>(?<body>.*?)</article\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
+    private static partial Regex ArticleRegex();
+
+    [GeneratedRegex(@"<main\b[^>]*>(?<body>.*?)</main\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
+    private static partial Regex MainRegex();
+
+    [GeneratedRegex(@"</?(p|div|br|hr|li|ul|ol|h[1-6]|section|article|main|tr|table|blockquote|pre|header|footer)\b[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex BlockBreakRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
     private static partial Regex WhitespaceRegex();

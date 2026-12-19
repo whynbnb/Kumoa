@@ -154,14 +154,15 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public void SetHistory(
         IReadOnlyList<AnalysisHistoryRecord> analysis,
         IReadOnlyList<PageSnapshotRecord> pages,
-        Func<long, Task> applyAnalysis)
+        Func<long, Task> applyAnalysis,
+        Action<PageSnapshotRecord>? readPage = null)
     {
         AnalysisHistory.Clear();
         foreach (var record in analysis)
             AnalysisHistory.Add(new AnalysisHistoryItemViewModel(record, _loc, applyAnalysis));
         PageSnapshots.Clear();
         foreach (var record in pages)
-            PageSnapshots.Add(new PageSnapshotItemViewModel(record, _loc));
+            PageSnapshots.Add(new PageSnapshotItemViewModel(record, _loc, readPage));
         OnPropertyChanged(nameof(HasAnalysisHistory));
         OnPropertyChanged(nameof(HasNoAnalysisHistory));
         OnPropertyChanged(nameof(HasPageSnapshots));

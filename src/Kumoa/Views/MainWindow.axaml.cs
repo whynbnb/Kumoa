@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
         viewModel.RequestTextInput = PickTextInputAsync;
         viewModel.PickExportPath = PickExportPathAsync;
+        viewModel.RequestOpenReader = record => _ = ShowReaderAsync(record);
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -285,6 +286,14 @@ public partial class MainWindow : Window
                 return item;
         }
         return null;
+    }
+
+    private async Task ShowReaderAsync(PageSnapshotRecord record)
+    {
+        if (_services is null)
+            return;
+        var window = new ReaderWindow(_services, record);
+        await window.ShowDialog(this);
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e) => await PickAndImportAsync();

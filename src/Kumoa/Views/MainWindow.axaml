@@ -886,11 +886,18 @@
 
                   <!-- Page snapshot history -->
                   <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <PathIcon Data="{StaticResource IconEarth}" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
-                      <TextBlock Text="{DynamicResource DetailPageHistory}" Classes="sectionLabel" VerticalAlignment="Center" />
-                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipPageHistory}" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconEarth}" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="{DynamicResource DetailPageHistory}" Classes="sectionLabel" VerticalAlignment="Center" />
+                        <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipPageHistory}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="ghost small" Padding="7,3" MinHeight="24"
+                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CapturePageSnapshotCommand}"
+                              IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanCaptureSnapshot}"
+                              Content="{DynamicResource DetailCaptureSnapshot}"
+                              ToolTip.Tip="{DynamicResource TipCaptureSnapshot}" />
+                    </Grid>
                     <ItemsControl ItemsSource="{Binding PageSnapshots}" IsVisible="{Binding HasPageSnapshots}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -901,8 +908,13 @@
                         <DataTemplate x:DataType="vm:PageSnapshotItemViewModel">
                           <Border Classes="softCard" Margin="0,0,0,6" Padding="11,9">
                             <StackPanel Spacing="4">
-                              <TextBlock Text="{Binding TitleText}" FontSize="12.5" FontWeight="SemiBold"
-                                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{Binding TitleText}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                <Button Grid.Column="1" Classes="ghost small" Command="{Binding ReadCommand}"
+                                        IsVisible="{Binding HasContent}" Content="{Binding ReadText}"
+                                        Padding="7,2" MinHeight="22" Margin="6,0,0,0" VerticalAlignment="Top" />
+                              </Grid>
                               <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Classes="caption" Text="{Binding TimeText}" />
                                 <TextBlock Classes="caption" Text="{Binding SiteNameText}" IsVisible="{Binding HasSiteName}" />

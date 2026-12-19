@@ -543,4 +543,14 @@
   <x:String x:Key="ToastUndoNothing">Cannot undo: the links may already exist or their folder is still in the trash.</x:String>
   <x:String x:Key="ToastMoveUndone">Moved back to the previous folders.</x:String>
   <x:String x:Key="ShortcutsTip">Shortcuts: Ctrl/⌘+F or / search · Ctrl/⌘+N add link · Ctrl/⌘+I import · Ctrl/⌘+E edit selected · Ctrl/⌘+A select all · Ctrl/⌘+Shift+A invert · Enter open selected · Delete delete · Esc clear all filters</x:String>
+
+  <!-- Export current selection / view -->
+  <x:String x:Key="ExportButton">Export current list</x:String>
+  <x:String x:Key="ExportMarkdownAction">Export as Markdown</x:String>
+  <x:String x:Key="ExportCsvAction">Export as CSV</x:String>
+  <x:String x:Key="ExportMarkdownPickerTitle">Export as Markdown</x:String>
+  <x:String x:Key="ExportCsvPickerTitle">Export as CSV</x:String>
+  <x:String x:Key="ExportMarkdownTitle">Kumoa bookmarks export</x:String>
+  <x:String x:Key="ToastExportedLinksFormat">Exported {0} links: {1}</x:String>
+  <x:String x:Key="ToastExportEmpty">There are no links to export.</x:String>
 </ResourceDictionary>

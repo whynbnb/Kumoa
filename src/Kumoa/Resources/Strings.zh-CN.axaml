@@ -543,4 +543,14 @@
   <x:String x:Key="ToastUndoNothing">无法撤销：链接可能已存在，或所在文件夹仍在回收站中。</x:String>
   <x:String x:Key="ToastMoveUndone">已移回原收藏夹。</x:String>
   <x:String x:Key="ShortcutsTip">快捷键：Ctrl/⌘+F 或 / 搜索 · Ctrl/⌘+N 添加链接 · Ctrl/⌘+I 导入 · Ctrl/⌘+E 编辑所选 · Ctrl/⌘+A 全选 · Ctrl/⌘+Shift+A 反选 · Enter 打开所选 · Delete 删除 · Esc 清除全部筛选</x:String>
+
+  <!-- Export current selection / view -->
+  <x:String x:Key="ExportButton">导出当前列表</x:String>
+  <x:String x:Key="ExportMarkdownAction">导出为 Markdown</x:String>
+  <x:String x:Key="ExportCsvAction">导出为 CSV</x:String>
+  <x:String x:Key="ExportMarkdownPickerTitle">导出为 Markdown</x:String>
+  <x:String x:Key="ExportCsvPickerTitle">导出为 CSV</x:String>
+  <x:String x:Key="ExportMarkdownTitle">Kumoa 书签导出</x:String>
+  <x:String x:Key="ToastExportedLinksFormat">已导出 {0} 个链接：{1}</x:String>
+  <x:String x:Key="ToastExportEmpty">没有可导出的链接。</x:String>
 </ResourceDictionary>

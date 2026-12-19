@@ -160,6 +160,12 @@ public sealed class BackupService
     public Task RestoreBackupAsync(LibraryBackup backup, CancellationToken ct = default)
         => _repository.RestoreLibraryAsync(backup, ct);
 
+    public Task ExportLinksCsvAsync(string destinationPath, IReadOnlyList<LinkRecord> links, CancellationToken ct = default)
+        => WriteTextFileAsync(destinationPath, LinkExporter.ToCsv(links), restrictPermissions: false, ct);
+
+    public Task ExportLinksMarkdownAsync(string destinationPath, IReadOnlyList<LinkRecord> links, string title, string unfiledLabel, CancellationToken ct = default)
+        => WriteTextFileAsync(destinationPath, LinkExporter.ToMarkdown(links, title, unfiledLabel), restrictPermissions: false, ct);
+
     public async Task ExportBookmarksHtmlAsync(string destinationPath, CancellationToken ct = default)
     {
         var links = await _repository.GetLinksAsync(ct).ConfigureAwait(false);

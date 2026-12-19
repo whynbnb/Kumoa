@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
         viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
         viewModel.RequestTextInput = PickTextInputAsync;
+        viewModel.PickExportPath = PickExportPathAsync;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -129,6 +130,36 @@ public partial class MainWindow : Window
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e) => await PickAndImportAsync();
+
+    private void OnExportMarkdownClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+            _viewModel.ExportCurrentMarkdownCommand.Execute(null);
+    }
+
+    private void OnExportCsvClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+            _viewModel.ExportCurrentCsvCommand.Execute(null);
+    }
+
+    private async Task<string?> PickExportPathAsync(string title, string suggestedName, string extension)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = extension,
+            FileTypeChoices =
+            [
+                new FilePickerFileType(extension.ToUpperInvariant())
+                {
+                    Patterns = [$"*.{extension}"],
+                },
+            ],
+        });
+        return file?.TryGetLocalPath();
+    }
 
     private async Task PickAndImportAsync()
     {

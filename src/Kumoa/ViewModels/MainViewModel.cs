@@ -90,6 +90,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks for a single line of text (title, subtitle, placeholder, confirm text); null when cancelled.</summary>
     public Func<string, string, string, string, Task<string?>>? RequestTextInput { get; set; }
 
+    /// <summary>Asks for a save path (title, suggested file name, extension); null when cancelled.</summary>
+    public Func<string, string, string, Task<string?>>? PickExportPath { get; set; }
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -1660,6 +1663,62 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             IsSyncingGitHub = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Export current view / selection to CSV or Markdown
+    // ---------------------------------------------------------------------
+
+    private List<LinkRecord> CollectExportTargets()
+    {
+        var ordered = Links
+            .Select(item => _allLinks.FirstOrDefault(l => l.Id == item.Id))
+            .Where(l => l is not null)
+            .Select(l => l!)
+            .ToList();
+        if (_checkedIds.Count == 0)
+            return ordered;
+        var selected = ordered.Where(l => _checkedIds.Contains(l.Id)).ToList();
+        return selected.Count > 0 ? selected : _allLinks.Where(l => _checkedIds.Contains(l.Id)).ToList();
+    }
+
+    [RelayCommand]
+    private Task ExportCurrentCsvAsync() => ExportCurrentAsync(csv: true);
+
+    [RelayCommand]
+    private Task ExportCurrentMarkdownAsync() => ExportCurrentAsync(csv: false);
+
+    private async Task ExportCurrentAsync(bool csv)
+    {
+        if (PickExportPath is null)
+            return;
+        var targets = CollectExportTargets();
+        if (targets.Count == 0)
+        {
+            ShowToast(_loc.Get("ToastExportEmpty"), isError: true);
+            return;
+        }
+
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var path = await PickExportPath(
+            _loc.Get(csv ? "ExportCsvPickerTitle" : "ExportMarkdownPickerTitle"),
+            $"Kumoa-links-{stamp}.{(csv ? "csv" : "md")}",
+            csv ? "csv" : "md");
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            if (csv)
+                await _services.Backup.ExportLinksCsvAsync(path, targets);
+            else
+                await _services.Backup.ExportLinksMarkdownAsync(path, targets, _loc.Get("ExportMarkdownTitle"), _loc.Get("CleanupUnfiled"));
+            ShowToast(_loc.Format("ToastExportedLinksFormat", targets.Count, Path.GetFileName(path)));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
         }
     }
 

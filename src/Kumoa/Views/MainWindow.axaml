@@ -238,6 +238,15 @@
                   ToolTip.Tip="{DynamicResource CheckLinksTooltip}">
             <PathIcon Data="{StaticResource IconLinkVariant}" Width="17" Height="17" />
           </Button>
+          <Button Classes="icon" ToolTip.Tip="{DynamicResource ExportButton}">
+            <PathIcon Data="{StaticResource IconDownload}" Width="17" Height="17" />
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="{DynamicResource ExportMarkdownAction}" Click="OnExportMarkdownClick" />
+                <MenuItem Header="{DynamicResource ExportCsvAction}" Click="OnExportCsvClick" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
           <Button Classes="icon importIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
             <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17" />
           </Button>

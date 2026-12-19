@@ -28,6 +28,10 @@ public sealed partial class MainViewModel : ObservableObject
     private string _filterKind = "all";
     private string? _folderFilter;
     private string? _tagFilter;
+    private string? _categoryFilter;
+    private string? _domainFilter;
+    private string? _statusFilter;
+    private bool _onlyGitHubEnriched;
     private bool _suppressViewRefresh;
 
     private CancellationTokenSource? _analysisCts;
@@ -54,6 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         RefreshSortOptions();
         RefreshFilterOptions();
+        RefreshDetailFilterOptions();
         RebuildView();
     }
 
@@ -82,6 +87,9 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
+    public ObservableCollection<FilterChoiceViewModel> CategoryFilters { get; } = [];
+    public ObservableCollection<FilterChoiceViewModel> DomainFilters { get; } = [];
+    public ObservableCollection<FilterChoiceViewModel> StatusFilters { get; } = [];
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
@@ -91,6 +99,18 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial SortOptionViewModel? SelectedSort { get; set; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedCategoryFilter { get; set; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedDomainFilter { get; set; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedStatusFilter { get; set; }
+
+    [ObservableProperty]
+    public partial bool OnlyGitHubEnriched { get; set; }
 
     [ObservableProperty]
     public partial int SelectedCount { get; set; }
@@ -151,7 +171,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasFolderFilter => _folderFilter is not null;
     public bool HasTagFilter => _tagFilter is not null;
-    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter;
+    public bool HasCategoryFilter => _categoryFilter is not null;
+    public bool HasDomainFilter => _domainFilter is not null;
+    public bool HasStatusFilter => _statusFilter is not null;
+    public bool HasGitHubEnrichedFilter => _onlyGitHubEnriched;
+    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter || HasCategoryFilter || HasDomainFilter || HasStatusFilter || HasGitHubEnrichedFilter;
+    public string CategoryFilterText => _loc.Format("FilterCategoryChipPrefix", _categoryFilter ?? string.Empty);
+    public string DomainFilterText => _loc.Format("FilterDomainChipPrefix", _domainFilter ?? string.Empty);
+    public string StatusFilterText => _loc.Format(
+        "FilterStatusChipPrefix",
+        StatusFilters.FirstOrDefault(o => string.Equals(o.Key, _statusFilter, StringComparison.Ordinal))?.DisplayName ?? string.Empty);
+    public string GitHubEnrichedFilterText => _loc.Get("FilterGitHubEnriched");
     public string FolderFilterText => _folderFilter is null
         ? string.Empty
         : _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Path
@@ -216,6 +246,38 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!_suppressViewRefresh)
             RebuildView();
+    }
+
+    partial void OnSelectedCategoryFilterChanged(FilterChoiceViewModel? value)
+    {
+        if (_suppressViewRefresh)
+            return;
+        _categoryFilter = value is null || value.Key == "all" ? null : value.Key;
+        RebuildView();
+    }
+
+    partial void OnSelectedDomainFilterChanged(FilterChoiceViewModel? value)
+    {
+        if (_suppressViewRefresh)
+            return;
+        _domainFilter = value is null || value.Key == "all" ? null : value.Key;
+        RebuildView();
+    }
+
+    partial void OnSelectedStatusFilterChanged(FilterChoiceViewModel? value)
+    {
+        if (_suppressViewRefresh)
+            return;
+        _statusFilter = value is null || value.Key == "all" ? null : value.Key;
+        RebuildView();
+    }
+
+    partial void OnOnlyGitHubEnrichedChanged(bool value)
+    {
+        if (_suppressViewRefresh)
+            return;
+        _onlyGitHubEnriched = value;
+        RebuildView();
     }
 
     partial void OnSelectedLinkChanged(LinkItemViewModel? value)
@@ -350,9 +412,17 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoTags));
         OnPropertyChanged(nameof(HasFolderFilter));
         OnPropertyChanged(nameof(HasTagFilter));
+        OnPropertyChanged(nameof(HasCategoryFilter));
+        OnPropertyChanged(nameof(HasDomainFilter));
+        OnPropertyChanged(nameof(HasStatusFilter));
+        OnPropertyChanged(nameof(HasGitHubEnrichedFilter));
         OnPropertyChanged(nameof(HasAnyExtraFilters));
         OnPropertyChanged(nameof(FolderFilterText));
         OnPropertyChanged(nameof(TagFilterText));
+        OnPropertyChanged(nameof(CategoryFilterText));
+        OnPropertyChanged(nameof(DomainFilterText));
+        OnPropertyChanged(nameof(StatusFilterText));
+        OnPropertyChanged(nameof(GitHubEnrichedFilterText));
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(CanSyncGitHub));
     }
@@ -444,6 +514,86 @@ public sealed partial class MainViewModel : ObservableObject
                 string.Equals(_tagFilter, name, StringComparison.OrdinalIgnoreCase),
                 "#" + name,
                 ToggleTag));
+        }
+    }
+
+    private void RefreshDetailFilterOptions()
+    {
+        _suppressViewRefresh = true;
+        try
+        {
+            var categories = _allLinks
+                .Select(l => (l.Category ?? string.Empty).Trim())
+                .Where(c => c.Length > 0)
+                .GroupBy(c => c, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new { Name = g.First(), Count = g.Count() })
+                .OrderByDescending(g => g.Count)
+                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            CategoryFilters.Clear();
+            CategoryFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterCategoryAll")));
+            foreach (var category in categories)
+                CategoryFilters.Add(new FilterChoiceViewModel(category.Name, _loc.Format("FilterCategoryOptionFormat", category.Name, category.Count)));
+            SelectedCategoryFilter = CategoryFilters.FirstOrDefault(o => string.Equals(o.Key, _categoryFilter, StringComparison.OrdinalIgnoreCase))
+                                     ?? CategoryFilters[0];
+            if (SelectedCategoryFilter.Key == "all")
+                _categoryFilter = null;
+
+            var domains = _allLinks
+                .Select(l => (l.Domain ?? string.Empty).Trim())
+                .Where(d => d.Length > 0)
+                .GroupBy(d => d, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new { Name = g.First(), Count = g.Count() })
+                .OrderByDescending(g => g.Count)
+                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Take(80)
+                .ToList();
+            DomainFilters.Clear();
+            DomainFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterDomainAll")));
+            foreach (var domain in domains)
+                DomainFilters.Add(new FilterChoiceViewModel(domain.Name, _loc.Format("FilterDomainOptionFormat", domain.Name, domain.Count)));
+            SelectedDomainFilter = DomainFilters.FirstOrDefault(o => string.Equals(o.Key, _domainFilter, StringComparison.OrdinalIgnoreCase))
+                                   ?? DomainFilters[0];
+            if (SelectedDomainFilter.Key == "all")
+                _domainFilter = null;
+
+            var statusKey = _statusFilter ?? "all";
+            StatusFilters.Clear();
+            StatusFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterStatusAll")));
+            StatusFilters.Add(new FilterChoiceViewModel("new", _loc.Get("FilterStatusNew")));
+            StatusFilters.Add(new FilterChoiceViewModel("done", _loc.Get("FilterStatusDone")));
+            StatusFilters.Add(new FilterChoiceViewModel("failed", _loc.Get("FilterStatusFailed")));
+            SelectedStatusFilter = StatusFilters.FirstOrDefault(o => string.Equals(o.Key, statusKey, StringComparison.Ordinal)) ?? StatusFilters[0];
+            _statusFilter = SelectedStatusFilter.Key == "all" ? null : SelectedStatusFilter.Key;
+
+            OnlyGitHubEnriched = _onlyGitHubEnriched;
+        }
+        finally
+        {
+            _suppressViewRefresh = false;
+        }
+    }
+
+    private void ResetDetailFilterSelections()
+    {
+        _categoryFilter = null;
+        _domainFilter = null;
+        _statusFilter = null;
+        _onlyGitHubEnriched = false;
+        _suppressViewRefresh = true;
+        try
+        {
+            if (CategoryFilters.Count > 0)
+                SelectedCategoryFilter = CategoryFilters[0];
+            if (DomainFilters.Count > 0)
+                SelectedDomainFilter = DomainFilters[0];
+            if (StatusFilters.Count > 0)
+                SelectedStatusFilter = StatusFilters[0];
+            OnlyGitHubEnriched = false;
+        }
+        finally
+        {
+            _suppressViewRefresh = false;
         }
     }
 
@@ -641,10 +791,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ClearExtraFilters()
     {
-        if (_folderFilter is null && _tagFilter is null)
+        if (!HasAnyExtraFilters)
             return;
         _folderFilter = null;
         _tagFilter = null;
+        ResetDetailFilterSelections();
         RefreshFilterOptions();
         RebuildView();
     }
@@ -658,6 +809,7 @@ public sealed partial class MainViewModel : ObservableObject
         _filterKind = "all";
         _folderFilter = null;
         _tagFilter = null;
+        ResetDetailFilterSelections();
         NotifyFilterFlags();
         RefreshFilterOptions();
         RebuildView();
@@ -697,6 +849,26 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (_tagFilter is not null)
             query = query.Where(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase)));
+        if (_categoryFilter is not null)
+        {
+            query = query.Where(l => string.Equals((l.Category ?? string.Empty).Trim(), _categoryFilter, StringComparison.OrdinalIgnoreCase));
+        }
+        if (_domainFilter is not null)
+        {
+            query = query.Where(l => string.Equals((l.Domain ?? string.Empty).Trim(), _domainFilter, StringComparison.OrdinalIgnoreCase));
+        }
+        if (_statusFilter is not null)
+        {
+            query = _statusFilter switch
+            {
+                "new" => query.Where(l => l.AnalysisStatus == AnalysisStatus.New),
+                "done" => query.Where(l => l.AnalysisStatus == AnalysisStatus.Done),
+                "failed" => query.Where(l => l.AnalysisStatus == AnalysisStatus.Failed),
+                _ => query,
+            };
+        }
+        if (_onlyGitHubEnriched)
+            query = query.Where(l => l.GitHubSyncedAtUtc is not null);
 
         var term = SearchQuery.Trim();
         if (term.Length > 0)
@@ -970,6 +1142,7 @@ public sealed partial class MainViewModel : ObservableObject
             _currentLinkId = selectId;
 
         RefreshFilterOptions();
+        RefreshDetailFilterOptions();
         RebuildView();
     }
 
@@ -982,6 +1155,7 @@ public sealed partial class MainViewModel : ObservableObject
         _filterKind = "all";
         _folderFilter = null;
         _tagFilter = null;
+        ResetDetailFilterSelections();
         _currentLinkId = linkId;
         NotifyFilterFlags();
         RefreshFilterOptions();
@@ -1460,6 +1634,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         RefreshSortOptions();
         RefreshFilterOptions();
+        RefreshDetailFilterOptions();
         RebuildView();
         NotifyComputedState();
     }

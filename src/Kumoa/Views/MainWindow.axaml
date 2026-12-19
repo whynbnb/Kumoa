@@ -266,7 +266,36 @@
 
       <!-- Filters, batch bar & progress -->
       <StackPanel Grid.Row="2">
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,11,0,0" IsVisible="{Binding HasAnyExtraFilters}">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,11,0,0">
+          <ComboBox Width="148" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter, Mode=TwoWay}"
+                    ToolTip.Tip="{DynamicResource FilterCategoryTooltip}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Width="148" ItemsSource="{Binding DomainFilters}" SelectedItem="{Binding SelectedDomainFilter, Mode=TwoWay}"
+                    ToolTip.Tip="{DynamicResource FilterDomainTooltip}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox Width="126" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}"
+                    ToolTip.Tip="{DynamicResource FilterStatusTooltip}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterChoiceViewModel">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox IsChecked="{Binding OnlyGitHubEnriched, Mode=TwoWay}" VerticalAlignment="Center"
+                    Content="{DynamicResource FilterGitHubEnriched}" ToolTip.Tip="{DynamicResource FilterGitHubEnrichedTooltip}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding HasAnyExtraFilters}">
           <Border Classes="tag" IsVisible="{Binding HasFolderFilter}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <PathIcon Data="{StaticResource IconFolder}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
@@ -278,6 +307,18 @@
               <PathIcon Data="{StaticResource IconTag}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
               <TextBlock Text="{Binding TagFilterText}" />
             </StackPanel>
+          </Border>
+          <Border Classes="tag" IsVisible="{Binding HasCategoryFilter}">
+            <TextBlock Text="{Binding CategoryFilterText}" />
+          </Border>
+          <Border Classes="tag neutral" IsVisible="{Binding HasDomainFilter}">
+            <TextBlock Text="{Binding DomainFilterText}" />
+          </Border>
+          <Border Classes="tag neutral" IsVisible="{Binding HasStatusFilter}">
+            <TextBlock Text="{Binding StatusFilterText}" />
+          </Border>
+          <Border Classes="tag neutral" IsVisible="{Binding HasGitHubEnrichedFilter}">
+            <TextBlock Text="{Binding GitHubEnrichedFilterText}" />
           </Border>
           <Button Classes="ghost small" Command="{Binding ClearExtraFiltersCommand}" Content="{DynamicResource ClearFilters}"
                   Padding="8,3" MinHeight="26" />

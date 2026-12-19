@@ -33,3 +33,6 @@ public sealed partial class FilterOptionViewModel : ObservableObject
 }
 
 public sealed record SortOptionViewModel(string Key, string DisplayName);
+
+/// <summary>Choice row for the category/domain/status filter drop-downs.</summary>
+public sealed record FilterChoiceViewModel(string Key, string DisplayName);

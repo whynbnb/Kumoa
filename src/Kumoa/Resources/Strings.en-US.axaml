@@ -494,4 +494,22 @@
   <x:String x:Key="TagManagerOrphansDeletedFormat">Removed {0} orphan tags.</x:String>
   <x:String x:Key="TagManagerDeleteConfirmTitle">Delete tag?</x:String>
   <x:String x:Key="TagManagerDeleteConfirmMessageFormat">The tag “{0}” will be removed from every link (including links in the trash). Continue?</x:String>
+
+  <!-- Detailed filters -->
+  <x:String x:Key="FilterCategoryAll">All categories</x:String>
+  <x:String x:Key="FilterDomainAll">All domains</x:String>
+  <x:String x:Key="FilterStatusAll">All statuses</x:String>
+  <x:String x:Key="FilterStatusNew">Unanalyzed</x:String>
+  <x:String x:Key="FilterStatusDone">Analyzed</x:String>
+  <x:String x:Key="FilterStatusFailed">Failed</x:String>
+  <x:String x:Key="FilterGitHubEnriched">Synced GitHub info only</x:String>
+  <x:String x:Key="FilterCategoryOptionFormat">{0} ({1})</x:String>
+  <x:String x:Key="FilterDomainOptionFormat">{0} ({1})</x:String>
+  <x:String x:Key="FilterCategoryTooltip">Filter by the category assigned by AI analysis</x:String>
+  <x:String x:Key="FilterDomainTooltip">Filter by domain (shows the 80 most common domains)</x:String>
+  <x:String x:Key="FilterStatusTooltip">Filter by analysis status</x:String>
+  <x:String x:Key="FilterGitHubEnrichedTooltip">Only show links whose GitHub repository metadata has been synced from the API</x:String>
+  <x:String x:Key="FilterCategoryChipPrefix">Category: {0}</x:String>
+  <x:String x:Key="FilterDomainChipPrefix">Domain: {0}</x:String>
+  <x:String x:Key="FilterStatusChipPrefix">Status: {0}</x:String>
 </ResourceDictionary>

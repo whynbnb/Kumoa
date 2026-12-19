@@ -494,4 +494,22 @@
   <x:String x:Key="TagManagerOrphansDeletedFormat">已清理 {0} 个孤立标签。</x:String>
   <x:String x:Key="TagManagerDeleteConfirmTitle">删除标签？</x:String>
   <x:String x:Key="TagManagerDeleteConfirmMessageFormat">将从所有链接中移除标签「{0}」（包括回收站中的链接）。是否继续？</x:String>
+
+  <!-- Detailed filters -->
+  <x:String x:Key="FilterCategoryAll">全部分类</x:String>
+  <x:String x:Key="FilterDomainAll">全部域名</x:String>
+  <x:String x:Key="FilterStatusAll">全部状态</x:String>
+  <x:String x:Key="FilterStatusNew">未分析</x:String>
+  <x:String x:Key="FilterStatusDone">已分析</x:String>
+  <x:String x:Key="FilterStatusFailed">分析失败</x:String>
+  <x:String x:Key="FilterGitHubEnriched">仅已同步 GitHub 信息</x:String>
+  <x:String x:Key="FilterCategoryOptionFormat">{0} ({1})</x:String>
+  <x:String x:Key="FilterDomainOptionFormat">{0} ({1})</x:String>
+  <x:String x:Key="FilterCategoryTooltip">按 AI 分析的分类筛选</x:String>
+  <x:String x:Key="FilterDomainTooltip">按域名筛选（显示数量最多的前 80 个域名）</x:String>
+  <x:String x:Key="FilterStatusTooltip">按分析状态筛选</x:String>
+  <x:String x:Key="FilterGitHubEnrichedTooltip">只显示已从 GitHub API 同步仓库信息的链接</x:String>
+  <x:String x:Key="FilterCategoryChipPrefix">分类：{0}</x:String>
+  <x:String x:Key="FilterDomainChipPrefix">域名：{0}</x:String>
+  <x:String x:Key="FilterStatusChipPrefix">状态：{0}</x:String>
 </ResourceDictionary>

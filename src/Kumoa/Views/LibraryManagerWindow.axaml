@@ -26,6 +26,13 @@
         </StackPanel>
 
         <StackPanel Grid.Row="1" Spacing="2">
+          <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="overview"
+                       IsChecked="{Binding IsOverviewTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconNotes}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavOverview}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
           <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="backup"
                        IsChecked="{Binding IsBackupTab, Mode=OneWay}">
             <Grid ColumnDefinitions="24,*">
@@ -86,6 +93,183 @@
 
       <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="30,12,30,28">
+
+          <!-- ============================== Overview ============================== -->
+          <StackPanel IsVisible="{Binding IsOverviewTab}" Spacing="14">
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="h3" Text="{DynamicResource OverviewSummarySection}" />
+                  <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipOverview}" />
+                </StackPanel>
+                <WrapPanel Orientation="Horizontal">
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatTotal}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewTotal}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatAnalyzed}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewAnalyzed}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatPending}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewPending}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatFailed}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewFailed}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatFavorites}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewFavorites}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatGitHub}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewGitHub}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatBroken}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewBroken}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatArchived}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewArchived}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatFolders}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewFolders}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatTags}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewTags}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatCategories}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewCategories}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatTrashLinks}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewTrashLinks}" Classes="caption" />
+                </StackPanel>
+              </Border>
+              <Border Classes="softCard" Width="152" Margin="0,0,10,10" Padding="13,10">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding StatTrashFolders}" FontSize="22" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{DynamicResource OverviewTrashFolders}" Classes="caption" />
+                </StackPanel>
+              </Border>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*,*">
+              <Border Classes="sectionCard" Margin="0,0,10,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="h3" Text="{DynamicResource OverviewTopCategories}" />
+                  <ItemsControl ItemsSource="{Binding TopCategories}" IsVisible="{Binding HasTopCategories}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CountedNameItemViewModel">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="caption" Margin="8,0,0,0" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" Text="{DynamicResource OverviewNoData}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasNoTopCategories}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" Classes="sectionCard" Margin="0,0,10,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="h3" Text="{DynamicResource OverviewTopDomains}" />
+                  <ItemsControl ItemsSource="{Binding TopDomains}" IsVisible="{Binding HasTopDomains}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CountedNameItemViewModel">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="caption" Margin="8,0,0,0" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" Text="{DynamicResource OverviewNoData}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasNoTopDomains}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Classes="sectionCard">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="h3" Text="{DynamicResource OverviewTopTags}" />
+                  <ItemsControl ItemsSource="{Binding TopTags}" IsVisible="{Binding HasTopTags}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CountedNameItemViewModel">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12.5"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="caption" Margin="8,0,0,0" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" Text="{DynamicResource OverviewNoData}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasNoTopTags}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
 
           <!-- ============================== Backup & snapshots ============================== -->
           <StackPanel IsVisible="{Binding IsBackupTab}" Spacing="14">

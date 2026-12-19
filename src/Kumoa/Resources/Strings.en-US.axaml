@@ -580,4 +580,28 @@ Design Inspiration</x:String>
   <x:String x:Key="ValidationTemperatureInvalid">Temperature must be a number between 0 and 2, or empty.</x:String>
   <x:String x:Key="ValidationContextLengthInvalid">Context length must be a whole number between 256 and 2000000, or empty.</x:String>
   <x:String x:Key="ValidationConcurrencyInvalid">Concurrency must be a whole number between 1 and 8, or empty.</x:String>
+
+  <!-- Overview statistics -->
+  <x:String x:Key="ManagerNavOverview">Overview</x:String>
+  <x:String x:Key="ManagerTitleOverview">Overview</x:String>
+  <x:String x:Key="ManagerSubtitleOverview">See library totals, analysis progress and top breakdowns at a glance.</x:String>
+  <x:String x:Key="ManagerTipOverview">Statistics cover the active library: archived links and trash are counted separately, and top categories, domains and tags only count non-archived links.</x:String>
+  <x:String x:Key="OverviewSummarySection">Library overview</x:String>
+  <x:String x:Key="OverviewTotal">Total links</x:String>
+  <x:String x:Key="OverviewAnalyzed">Analyzed</x:String>
+  <x:String x:Key="OverviewPending">Unanalyzed</x:String>
+  <x:String x:Key="OverviewFailed">Failed</x:String>
+  <x:String x:Key="OverviewFavorites">Favorites</x:String>
+  <x:String x:Key="OverviewGitHub">GitHub repos</x:String>
+  <x:String x:Key="OverviewBroken">Broken links</x:String>
+  <x:String x:Key="OverviewArchived">Archived</x:String>
+  <x:String x:Key="OverviewFolders">Folders</x:String>
+  <x:String x:Key="OverviewTags">Tags</x:String>
+  <x:String x:Key="OverviewCategories">Categories</x:String>
+  <x:String x:Key="OverviewTrashLinks">Trash links</x:String>
+  <x:String x:Key="OverviewTrashFolders">Trash folders</x:String>
+  <x:String x:Key="OverviewTopCategories">Top categories</x:String>
+  <x:String x:Key="OverviewTopDomains">Top domains</x:String>
+  <x:String x:Key="OverviewTopTags">Top tags</x:String>
+  <x:String x:Key="OverviewNoData">No data yet.</x:String>
 </ResourceDictionary>

@@ -580,4 +580,28 @@
   <x:String x:Key="ValidationTemperatureInvalid">温度需为 0 到 2 之间的数字，或留空。</x:String>
   <x:String x:Key="ValidationContextLengthInvalid">上下文长度需为 256 到 2000000 之间的整数，或留空。</x:String>
   <x:String x:Key="ValidationConcurrencyInvalid">并发数需为 1 到 8 之间的整数，或留空。</x:String>
+
+  <!-- Overview statistics -->
+  <x:String x:Key="ManagerNavOverview">统计概览</x:String>
+  <x:String x:Key="ManagerTitleOverview">统计概览</x:String>
+  <x:String x:Key="ManagerSubtitleOverview">查看书签库的整体数量、分析进度与热门分布。</x:String>
+  <x:String x:Key="ManagerTipOverview">统计基于当前活跃的书签库：已归档链接与回收站内容单独计数，热门分类、域名和标签只统计未归档链接。</x:String>
+  <x:String x:Key="OverviewSummarySection">书签库概览</x:String>
+  <x:String x:Key="OverviewTotal">总链接</x:String>
+  <x:String x:Key="OverviewAnalyzed">已分析</x:String>
+  <x:String x:Key="OverviewPending">未分析</x:String>
+  <x:String x:Key="OverviewFailed">分析失败</x:String>
+  <x:String x:Key="OverviewFavorites">收藏</x:String>
+  <x:String x:Key="OverviewGitHub">GitHub 仓库</x:String>
+  <x:String x:Key="OverviewBroken">失效链接</x:String>
+  <x:String x:Key="OverviewArchived">已归档</x:String>
+  <x:String x:Key="OverviewFolders">收藏夹</x:String>
+  <x:String x:Key="OverviewTags">标签</x:String>
+  <x:String x:Key="OverviewCategories">分类</x:String>
+  <x:String x:Key="OverviewTrashLinks">回收站链接</x:String>
+  <x:String x:Key="OverviewTrashFolders">回收站文件夹</x:String>
+  <x:String x:Key="OverviewTopCategories">热门分类</x:String>
+  <x:String x:Key="OverviewTopDomains">主要域名</x:String>
+  <x:String x:Key="OverviewTopTags">常用标签</x:String>
+  <x:String x:Key="OverviewNoData">暂无数据。</x:String>
 </ResourceDictionary>

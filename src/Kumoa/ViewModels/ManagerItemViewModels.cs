@@ -9,6 +9,9 @@ namespace Kumoa.ViewModels;
 
 public sealed record CleanupModeOption(string Key, string DisplayName);
 
+/// <summary>Row for a top category/domain/tag in the overview tab.</summary>
+public sealed record CountedNameItemViewModel(string Name, string CountText);
+
 /// <summary>Row for one local time-slice snapshot in the data manager.</summary>
 public sealed partial class SnapshotItemViewModel : ObservableObject
 {

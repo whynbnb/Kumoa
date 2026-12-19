@@ -12,7 +12,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 {
     private readonly AppServices _services;
     private readonly LocalizationService _loc;
-    private string _selectedTab = "backup";
+    private string _selectedTab = "overview";
 
     public LibraryManagerViewModel(AppServices services)
     {
@@ -42,7 +42,49 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public ObservableCollection<TrashLinkItemViewModel> DeletedLinks { get; } = [];
     public ObservableCollection<TrashFolderItemViewModel> DeletedFolders { get; } = [];
     public ObservableCollection<ImportRunItemViewModel> ImportRuns { get; } = [];
+    public ObservableCollection<CountedNameItemViewModel> TopCategories { get; } = [];
+    public ObservableCollection<CountedNameItemViewModel> TopDomains { get; } = [];
+    public ObservableCollection<CountedNameItemViewModel> TopTags { get; } = [];
     public IReadOnlyList<CleanupModeOption> CleanupModes { get; }
+
+    [ObservableProperty]
+    public partial string StatTotal { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatAnalyzed { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatPending { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatFailed { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatFavorites { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatGitHub { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatBroken { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatArchived { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatFolders { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatTags { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatCategories { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatTrashLinks { get; set; } = "0";
+
+    [ObservableProperty]
+    public partial string StatTrashFolders { get; set; } = "0";
 
     [ObservableProperty]
     public partial CleanupModeOption SelectedCleanupMode { get; set; }
@@ -71,6 +113,14 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool HasNoImportRuns => ImportRuns.Count == 0;
     public string CleanupGroupCountText => _loc.Format("CleanupGroupCountFormat", CleanupGroups.Count);
 
+    public bool HasTopCategories => TopCategories.Count > 0;
+    public bool HasNoTopCategories => TopCategories.Count == 0;
+    public bool HasTopDomains => TopDomains.Count > 0;
+    public bool HasNoTopDomains => TopDomains.Count == 0;
+    public bool HasTopTags => TopTags.Count > 0;
+    public bool HasNoTopTags => TopTags.Count == 0;
+
+    public bool IsOverviewTab => _selectedTab == "overview";
     public bool IsBackupTab => _selectedTab == "backup";
     public bool IsCleanupTab => _selectedTab == "cleanup";
     public bool IsTrashTab => _selectedTab == "trash";
@@ -78,6 +128,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     public string PageTitle => _loc.Get(_selectedTab switch
     {
+        "overview" => "ManagerTitleOverview",
         "cleanup" => "ManagerTitleCleanup",
         "trash" => "ManagerTitleTrash",
         "imports" => "ManagerTitleImports",
@@ -86,6 +137,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     public string PageSubtitle => _loc.Get(_selectedTab switch
     {
+        "overview" => "ManagerSubtitleOverview",
         "cleanup" => "ManagerSubtitleCleanup",
         "trash" => "ManagerSubtitleTrash",
         "imports" => "ManagerSubtitleImports",
@@ -94,6 +146,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     public string PageTip => _loc.Get(_selectedTab switch
     {
+        "overview" => "ManagerTipOverview",
         "cleanup" => "ManagerTipCleanup",
         "trash" => "ManagerTipTrash",
         "imports" => "ManagerTipImports",
@@ -116,6 +169,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         _initialized = true;
         await RunBusyAsync(_loc.Get("ManagerLoading"), async () =>
         {
+            await LoadStatsAsync();
             await LoadSnapshotsAsync();
             await LoadCleanupGroupsAsync();
             await LoadTrashAsync();
@@ -126,9 +180,10 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task SelectTabAsync(string tab)
     {
-        if (tab is not ("backup" or "cleanup" or "trash" or "imports") || _selectedTab == tab)
+        if (tab is not ("overview" or "backup" or "cleanup" or "trash" or "imports") || _selectedTab == tab)
             return;
         _selectedTab = tab;
+        OnPropertyChanged(nameof(IsOverviewTab));
         OnPropertyChanged(nameof(IsBackupTab));
         OnPropertyChanged(nameof(IsCleanupTab));
         OnPropertyChanged(nameof(IsTrashTab));
@@ -138,6 +193,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         OnPropertyChanged(nameof(PageTip));
         switch (_selectedTab)
         {
+            case "overview":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadStatsAsync);
+                break;
             case "backup":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSnapshotsAsync);
                 break;
@@ -151,6 +209,47 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadImportsAsync);
                 break;
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Overview statistics
+    // ---------------------------------------------------------------------
+
+    private async Task LoadStatsAsync()
+    {
+        var stats = await _services.Repository.GetLibraryStatsAsync();
+        static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+        StatTotal = N(stats.TotalLinks);
+        StatAnalyzed = N(stats.AnalyzedLinks);
+        StatPending = N(stats.PendingLinks);
+        StatFailed = N(stats.FailedLinks);
+        StatFavorites = N(stats.FavoriteLinks);
+        StatGitHub = N(stats.GitHubLinks);
+        StatBroken = N(stats.BrokenLinks);
+        StatArchived = N(stats.ArchivedLinks);
+        StatFolders = N(stats.FolderCount);
+        StatTags = N(stats.TagCount);
+        StatCategories = N(stats.CategoryCount);
+        StatTrashLinks = N(stats.TrashLinks);
+        StatTrashFolders = N(stats.TrashFolders);
+
+        static void Fill(ObservableCollection<CountedNameItemViewModel> target, IReadOnlyList<CountedName> source)
+        {
+            target.Clear();
+            foreach (var item in source)
+                target.Add(new CountedNameItemViewModel(item.Name, item.Count.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        Fill(TopCategories, stats.TopCategories);
+        Fill(TopDomains, stats.TopDomains);
+        Fill(TopTags, stats.TopTags);
+        OnPropertyChanged(nameof(HasTopCategories));
+        OnPropertyChanged(nameof(HasNoTopCategories));
+        OnPropertyChanged(nameof(HasTopDomains));
+        OnPropertyChanged(nameof(HasNoTopDomains));
+        OnPropertyChanged(nameof(HasTopTags));
+        OnPropertyChanged(nameof(HasNoTopTags));
     }
 
     // ---------------------------------------------------------------------

@@ -1942,6 +1942,64 @@ public sealed class LinkRepository
     }
 
     // ---------------------------------------------------------------------
+    // Library overview statistics
+    // ---------------------------------------------------------------------
+
+    public async Task<LibraryStats> GetLibraryStatsAsync(int topCount = 8, CancellationToken ct = default)
+    {
+        var links = await GetLinksAsync(ct).ConfigureAwait(false);
+        var folders = await GetFoldersAsync(ct).ConfigureAwait(false);
+        var deletedLinks = await GetDeletedLinksAsync(ct).ConfigureAwait(false);
+        var deletedFolders = await GetDeletedFoldersAsync(ct).ConfigureAwait(false);
+
+        topCount = Math.Max(1, topCount);
+        var active = links.Where(l => !l.IsArchived).ToList();
+        var archived = links.Count(l => l.IsArchived);
+
+        List<CountedName> Top(IEnumerable<string> values) => values
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .GroupBy(v => v.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => new CountedName(g.First(), g.Count()))
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(topCount)
+            .ToList();
+
+        var categories = Top(active.Select(l => l.Category));
+        var domains = Top(active.Select(l => l.Domain));
+        var tagValues = active.SelectMany(l => l.Tags).ToList();
+        var topTags = Top(tagValues);
+        var categoryCount = active
+            .Select(l => (l.Category ?? string.Empty).Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        var tagCount = tagValues
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+        return new LibraryStats(
+            TotalLinks: active.Count,
+            ArchivedLinks: archived,
+            FavoriteLinks: active.Count(l => l.IsFavorite),
+            AnalyzedLinks: active.Count(l => l.AnalysisStatus == AnalysisStatus.Done),
+            PendingLinks: active.Count(l => l.AnalysisStatus == AnalysisStatus.New),
+            FailedLinks: active.Count(l => l.AnalysisStatus == AnalysisStatus.Failed),
+            GitHubLinks: active.Count(l => l.IsGitHub),
+            BrokenLinks: active.Count(l => l.LinkHealth == LinkHealthStatus.Broken),
+            TrashLinks: deletedLinks.Count,
+            TrashFolders: deletedFolders.Count,
+            FolderCount: folders.Count,
+            CategoryCount: categoryCount,
+            TagCount: tagCount,
+            TopCategories: categories,
+            TopDomains: domains,
+            TopTags: topTags);
+    }
+
+    // ---------------------------------------------------------------------
     // Tracked import sources and run history
     // ---------------------------------------------------------------------
 

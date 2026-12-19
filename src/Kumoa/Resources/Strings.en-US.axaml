@@ -758,4 +758,14 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupApplyButtonFormat">Apply changes ({0})</x:String>
   <x:String x:Key="SnapshotKindAutoCleanup">Before cleanup</x:String>
   <x:String x:Key="SnapshotLabelBeforeCleanup">Automatic snapshot before cleanup</x:String>
+  <x:String x:Key="DetailCleanLink">Clean link</x:String>
+  <x:String x:Key="LinkMenuQuickClean">Quick clean this link</x:String>
+  <x:String x:Key="LinkMenuDeepClean">Deep clean this link…</x:String>
+  <x:String x:Key="LinkCleanupConfirmAction">Clean</x:String>
+  <x:String x:Key="LinkCleanupWindowSubtitleSingle">Only the selected link will be cleaned; choose a style and rules, review the preview, then apply. Nothing runs automatically.</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">This will clean the link URL from {0} to {1}. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="ToastLinkCleanupNoChange">This link has nothing to clean.</x:String>
+  <x:String x:Key="ToastLinkCleanupConflict">The cleaned URL conflicts with an existing link and was skipped.</x:String>
+  <x:String x:Key="ToastLinkCleaned">Link URL cleaned.</x:String>
+  <x:String x:Key="ToastLinkCleanupUndone">Restored the URL from before cleanup.</x:String>
 </ResourceDictionary>

@@ -40,6 +40,7 @@
 在“数据管理 → 链接清理”中可按需手动清理已保存的链接网址，**不会自动执行**。修改前会自动保存快照；清理后的链接会保留标签、AI 摘要、文件夹位置与 GitHub 信息。若清理后的网址与现有链接冲突，会自动跳过并在结果中计数。
 
 - **快速清理**：一键移除常见追踪参数（`utm_*`、`spm_id_from`、`fbclid` 等），并把 GitHub 仓库子页面归并到仓库主目录。例如 `https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor` → `https://github.com/wtdcode/CelesteExtractor`，`https://www.bilibili.com/?spm_id_from=333.881.0.0` → `https://www.bilibili.com`。
+- **单个链接清理**：选中一个链接后，可点击右侧详情面板顶部的清理图标，或右键卡片选择“快速清理此链接” / “深度清理此链接…”；快速清理会确认前后网址，深度清理会只针对该链接打开清理面板。清理后可通过 Toast 撤销。
 - **深度清理**：打开独立面板，可选择 **轻度 / 标准 / 深度** 风格或单独勾选规则，并实时预览每一项修改后再应用：
   - 移除追踪参数（`utm_*`、`spm_id_from`、`fbclid` 等）
   - 移除来源 / 分享参数（`ref`、`from`、`si`、`feature` 等）

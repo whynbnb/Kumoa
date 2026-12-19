@@ -410,6 +410,10 @@
                     <Separator />
                     <MenuItem Header="{DynamicResource DetailLinkHealthCheck}" Click="OnLinkMenuItemClick" Tag="check" />
                     <MenuItem Header="{DynamicResource DetailCaptureSnapshot}" Click="OnLinkMenuItemClick" Tag="snapshot" />
+                    <Separator />
+                    <MenuItem Header="{DynamicResource LinkMenuQuickClean}" Click="OnLinkMenuItemClick" Tag="quick-clean" />
+                    <MenuItem Header="{DynamicResource LinkMenuDeepClean}" Click="OnLinkMenuItemClick" Tag="deep-clean" />
+                    <Separator />
                     <MenuItem Header="{DynamicResource DetailCopy}" Click="OnLinkMenuItemClick" Tag="copy" />
                     <Separator />
                     <MenuItem Header="{DynamicResource DetailDelete}" Click="OnLinkMenuItemClick" Tag="delete" />
@@ -649,6 +653,9 @@
                       </Button>
                       <Button Classes="icon small" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleArchiveSelectedCommand}" ToolTip.Tip="{Binding ArchiveActionText}">
                         <PathIcon Data="{StaticResource IconArchive}" Width="14" Height="14" />
+                      </Button>
+                      <Button Classes="icon small" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CleanSelectedCommand}" ToolTip.Tip="{DynamicResource DetailCleanLink}">
+                        <PathIcon Data="{StaticResource IconBroom}" Width="14" Height="14" />
                       </Button>
                       <Button Classes="icon small" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CopySelectedUrlCommand}" ToolTip.Tip="{DynamicResource DetailCopy}">
                         <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" />

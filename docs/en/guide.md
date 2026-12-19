@@ -40,6 +40,7 @@
 Under "Data manager → Link cleanup" you can manually clean stored link URLs on demand; it **never runs automatically**. A snapshot is saved first, and cleaned links keep their tags, AI summaries, folder locations and GitHub metadata. If a cleaned URL conflicts with an existing link, that link is skipped and counted in the result.
 
 - **Quick cleanup**: one click removes common tracking parameters (`utm_*`, `spm_id_from`, `fbclid`, etc.) and collapses GitHub repository subpages to the repository root. For example `https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor` → `https://github.com/wtdcode/CelesteExtractor` and `https://www.bilibili.com/?spm_id_from=333.881.0.0` → `https://www.bilibili.com`.
+- **Single-link cleanup**: after selecting a link, click the cleanup icon at the top of the details panel, or right-click the card and choose "Quick clean this link" / "Deep clean this link…". Quick cleanup confirms the before/after URL, and deep cleanup opens the cleanup panel scoped to that link only. Cleaned links can be undone from the toast.
 - **Deep cleanup**: opens a separate panel where you can pick a **Light / Standard / Aggressive** style or toggle individual rules, with a live preview of every change before applying:
   - Remove tracking parameters (`utm_*`, `spm_id_from`, `fbclid`, etc.)
   - Remove referral / share parameters (`ref`, `from`, `si`, `feature`, etc.)

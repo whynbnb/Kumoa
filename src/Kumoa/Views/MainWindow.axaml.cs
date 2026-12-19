@@ -48,6 +48,18 @@ public partial class MainWindow : Window
         viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
         viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
         viewModel.RequestTextInput = PickTextInputAsync;
+        viewModel.ConfirmLinkCleanupAsync = async (title, message) =>
+        {
+            var loc = services.Localization;
+            var dialog = new ConfirmWindow(title, message, loc.Get("LinkCleanupConfirmAction"), loc.Get("Cancel"));
+            return await dialog.ShowDialog<bool>(this);
+        };
+        viewModel.RequestOpenCleanupPanel = async linkId =>
+        {
+            var dialog = new LinkCleanupWindow(services, linkId);
+            await dialog.ShowDialog(this);
+            return dialog.AppliedAny;
+        };
         viewModel.PickExportPath = PickExportPathAsync;
         viewModel.RequestOpenReader = record => _ = ShowReaderAsync(record);
         viewModel.ListResetRequested += ScrollLinkListToTop;
@@ -453,6 +465,12 @@ public partial class MainWindow : Window
                 break;
             case "snapshot":
                 _viewModel.CapturePageSnapshotCommand.Execute(null);
+                break;
+            case "quick-clean":
+                _viewModel.CleanSelectedCommand.Execute(null);
+                break;
+            case "deep-clean":
+                _viewModel.DeepCleanSelectedCommand.Execute(null);
                 break;
             case "copy":
                 _viewModel.CopySelectedUrlCommand.Execute(null);

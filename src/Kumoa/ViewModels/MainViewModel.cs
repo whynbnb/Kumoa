@@ -92,6 +92,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks for a single line of text (title, subtitle, placeholder, confirm text); null when cancelled.</summary>
     public Func<string, string, string, string, Task<string?>>? RequestTextInput { get; set; }
 
+    /// <summary>Shows a confirmation dialog for cleaning a single link URL.</summary>
+    public Func<string, string, Task<bool>>? ConfirmLinkCleanupAsync { get; set; }
+
+    /// <summary>Opens the deep cleanup panel for one selected link and returns true when its URL changed.</summary>
+    public Func<string, Task<bool>>? RequestOpenCleanupPanel { get; set; }
+
     /// <summary>Asks for a save path (title, suggested file name, extension); null when cancelled.</summary>
     public Func<string, string, string, Task<string?>>? PickExportPath { get; set; }
 
@@ -1944,6 +1950,85 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             IsSyncingGitHub = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Single-link URL cleanup
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task CleanSelectedAsync()
+    {
+        if (SelectedLink is null)
+            return;
+        var linkId = SelectedLink.Id;
+        try
+        {
+            var preview = await _services.Repository.PreviewLinkCleanupForLinkAsync(linkId, LinkCleanupPresets.Quick);
+            if (preview.TotalCount == 0)
+            {
+                ShowToast(_loc.Get("ToastLinkCleanupNoChange"));
+                return;
+            }
+
+            var change = preview.Changes[0];
+            if (change.Conflict)
+            {
+                ShowToast(_loc.Get("ToastLinkCleanupConflict"), isError: true);
+                return;
+            }
+
+            if (ConfirmLinkCleanupAsync is not null &&
+                !await ConfirmLinkCleanupAsync(
+                    _loc.Get("LinkCleanupQuickConfirmTitle"),
+                    _loc.Format("LinkCleanupSingleConfirmMessageFormat", change.OldUrl, change.NewUrl)))
+            {
+                return;
+            }
+
+            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
+            var result = await _services.Repository.ApplyLinkCleanupForLinkAsync(linkId, LinkCleanupPresets.Quick);
+            await ReloadLinksAsync(linkId);
+            if (result.Updated == 0)
+            {
+                ShowToast(_loc.Get("ToastLinkCleanupNoChange"));
+                return;
+            }
+
+            ShowToast(
+                _loc.Get("ToastLinkCleaned"),
+                actionText: _loc.Get("ToastUndo"),
+                action: async () =>
+                {
+                    if (!await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl))
+                        return;
+                    await ReloadLinksAsync(linkId);
+                    ShowToast(_loc.Get("ToastLinkCleanupUndone"));
+                });
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeepCleanSelectedAsync()
+    {
+        if (SelectedLink is null || RequestOpenCleanupPanel is null)
+            return;
+        var linkId = SelectedLink.Id;
+        try
+        {
+            var changed = await RequestOpenCleanupPanel(linkId);
+            await ReloadLinksAsync(linkId);
+            if (changed)
+                ShowToast(_loc.Get("ToastLinkCleaned"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
         }
     }
 

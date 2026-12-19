@@ -16,10 +16,10 @@ public partial class LinkCleanupWindow : Window
         _viewModel = null!;
     }
 
-    public LinkCleanupWindow(AppServices services)
+    public LinkCleanupWindow(AppServices services, string? linkId = null)
     {
         InitializeComponent();
-        _viewModel = new LinkCleanupViewModel(services);
+        _viewModel = new LinkCleanupViewModel(services, linkId);
         DataContext = _viewModel;
         var loc = services.Localization;
 

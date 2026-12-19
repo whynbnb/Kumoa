@@ -758,4 +758,14 @@
   <x:String x:Key="LinkCleanupApplyButtonFormat">应用修改（{0}）</x:String>
   <x:String x:Key="SnapshotKindAutoCleanup">清理前自动</x:String>
   <x:String x:Key="SnapshotLabelBeforeCleanup">清理前自动快照</x:String>
+  <x:String x:Key="DetailCleanLink">清理链接</x:String>
+  <x:String x:Key="LinkMenuQuickClean">快速清理此链接</x:String>
+  <x:String x:Key="LinkMenuDeepClean">深度清理此链接…</x:String>
+  <x:String x:Key="LinkCleanupConfirmAction">清理</x:String>
+  <x:String x:Key="LinkCleanupWindowSubtitleSingle">当前仅清理所选链接；选择清理风格与规则，确认预览后再应用，不会自动执行。</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">将把该链接的网址从 {0} 清理为 {1}。操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="ToastLinkCleanupNoChange">该链接无需清理。</x:String>
+  <x:String x:Key="ToastLinkCleanupConflict">清理后的网址与现有链接冲突，已跳过。</x:String>
+  <x:String x:Key="ToastLinkCleaned">已清理链接网址。</x:String>
+  <x:String x:Key="ToastLinkCleanupUndone">已恢复清理前的网址。</x:String>
 </ResourceDictionary>

@@ -22,15 +22,23 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     private const int MaxPreviewItems = 200;
     private readonly AppServices _services;
     private readonly LocalizationService _loc;
+    private readonly string? _linkId;
     private bool _suppressRuleRefresh;
     private int _previewVersion;
 
-    public LinkCleanupViewModel(AppServices services)
+    public LinkCleanupViewModel(AppServices services, string? linkId = null)
     {
         _services = services;
         _loc = services.Localization;
+        _linkId = string.IsNullOrWhiteSpace(linkId) ? null : linkId;
+        SubtitleText = _linkId is null
+            ? _loc.Get("LinkCleanupWindowSubtitle")
+            : _loc.Get("LinkCleanupWindowSubtitleSingle");
         ApplyRules(LinkCleanupPresets.Standard);
     }
+
+    public string SubtitleText { get; }
+    public bool IsSingleLink => _linkId is not null;
 
     public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
@@ -178,7 +186,10 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     private async Task RefreshPreviewAsync()
     {
         var version = Interlocked.Increment(ref _previewVersion);
-        var preview = await _services.Repository.PreviewLinkCleanupAsync(BuildRules());
+        var rules = BuildRules();
+        var preview = _linkId is null
+            ? await _services.Repository.PreviewLinkCleanupAsync(rules)
+            : await _services.Repository.PreviewLinkCleanupForLinkAsync(_linkId, rules);
         if (version != _previewVersion)
             return;
 
@@ -234,7 +245,9 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         {
             var rules = BuildRules();
             await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
-            var result = await _services.Repository.ApplyLinkCleanupAsync(rules);
+            var result = _linkId is null
+                ? await _services.Repository.ApplyLinkCleanupAsync(rules)
+                : await _services.Repository.ApplyLinkCleanupForLinkAsync(_linkId, rules);
             if (result.Updated > 0)
                 AppliedAny = true;
             await RefreshPreviewAsync();

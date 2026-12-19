@@ -14,7 +14,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="26,22,26,20">
     <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,12">
       <TextBlock Classes="h1" FontSize="21" Text="{DynamicResource LinkCleanupWindowHeading}" />
-      <TextBlock Classes="muted" Text="{DynamicResource LinkCleanupWindowSubtitle}" TextWrapping="Wrap" />
+      <TextBlock Classes="muted" Text="{Binding SubtitleText}" TextWrapping="Wrap" />
     </StackPanel>
 
     <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">

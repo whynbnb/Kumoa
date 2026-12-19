@@ -113,17 +113,38 @@ public sealed class LinkRepository
     // Manual URL cleanup
     // ---------------------------------------------------------------------
 
-    public async Task<LinkCleanupPreview> PreviewLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+    public Task<LinkCleanupPreview> PreviewLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+        => PreviewLinkCleanupCoreAsync(rules, linkId: null, ct);
+
+    public Task<LinkCleanupPreview> PreviewLinkCleanupForLinkAsync(string linkId, LinkCleanupRules rules, CancellationToken ct = default)
+        => PreviewLinkCleanupCoreAsync(rules, linkId, ct);
+
+    private async Task<LinkCleanupPreview> PreviewLinkCleanupCoreAsync(
+        LinkCleanupRules rules,
+        string? linkId,
+        CancellationToken ct)
     {
         var entities = await _fsql.Select<LinkEntity>()
             .OrderBy(l => l.ImportedAtUtc)
             .OrderBy(l => l.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        return new LinkCleanupPreview(ComputeLinkCleanup(entities, rules));
+        var changes = ComputeLinkCleanup(entities, rules);
+        if (!string.IsNullOrEmpty(linkId))
+            changes = changes.Where(c => string.Equals(c.LinkId, linkId, StringComparison.Ordinal)).ToList();
+        return new LinkCleanupPreview(changes);
     }
 
-    public async Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+    public Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
+        => ApplyLinkCleanupCoreAsync(rules, linkId: null, ct);
+
+    public Task<LinkCleanupApplyResult> ApplyLinkCleanupForLinkAsync(string linkId, LinkCleanupRules rules, CancellationToken ct = default)
+        => ApplyLinkCleanupCoreAsync(rules, linkId, ct);
+
+    private async Task<LinkCleanupApplyResult> ApplyLinkCleanupCoreAsync(
+        LinkCleanupRules rules,
+        string? linkId,
+        CancellationToken ct)
     {
         if (rules == LinkCleanupRules.None)
             return new LinkCleanupApplyResult(0, 0);
@@ -138,6 +159,8 @@ public sealed class LinkRepository
                     .OrderBy(l => l.Id)
                     .ToList();
                 var changes = ComputeLinkCleanup(entities, rules);
+                if (!string.IsNullOrEmpty(linkId))
+                    changes = changes.Where(c => string.Equals(c.LinkId, linkId, StringComparison.Ordinal)).ToList();
                 var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
                 var updated = 0;
                 var skipped = 0;
@@ -174,6 +197,43 @@ public sealed class LinkRepository
                 result = new LinkCleanupApplyResult(updated, skipped);
             });
             return result;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Directly updates a link URL (used to undo a single-link cleanup).</summary>
+    public async Task<bool> SetLinkUrlAsync(string linkId, string url, CancellationToken ct = default)
+    {
+        if (!UrlNormalizer.TryNormalize(url, out var normalized, out var uri) || uri is null)
+            throw new ArgumentException("A valid HTTP(S) URL is required.", nameof(url));
+
+        var storedUrl = uri.ToString();
+        var domain = UrlNormalizer.GetDomain(storedUrl);
+        var isGitHubHost = GitHubUrl.IsGitHubHost(uri);
+        var hasRepo = GitHubUrl.TryParseRepo(storedUrl, out var owner, out var repo);
+
+        return await RunWriteAsync(() =>
+        {
+            var updated = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                if (ExistsByNormalizedUrl(normalized, excludingId: linkId))
+                    return;
+
+                var entity = _fsql.Select<LinkEntity>().Where(l => l.Id == linkId).First();
+                if (entity is null)
+                    return;
+
+                entity.Url = storedUrl;
+                entity.NormalizedUrl = normalized;
+                entity.ActiveUrlKey = normalized;
+                entity.Domain = domain;
+                entity.IsGitHub = isGitHubHost;
+                entity.GitHubOwner = hasRepo ? owner : string.Empty;
+                entity.GitHubRepo = hasRepo ? repo : string.Empty;
+                _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
+                updated = true;
+            });
+            return updated;
         }, ct).ConfigureAwait(false);
     }
 

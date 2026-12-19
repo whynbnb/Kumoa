@@ -135,6 +135,64 @@ public class LinkCleanupTests
     }
 
     [Fact]
+    public async Task SingleLinkCleanup_OnlyTouchesSelectedLink_AndCanBeUndone()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var selected = LinkFactory.CreateManual(
+            "https://www.bilibili.com/?spm_id_from=333.881.0.0", "Selected", "", "", []);
+        var other = LinkFactory.CreateManual(
+            "https://example.com/page?utm_source=feed", "Other", "", "", []);
+        await repo.AddLinkAsync(selected, []);
+        await repo.AddLinkAsync(other, []);
+
+        var preview = await repo.PreviewLinkCleanupForLinkAsync(selected.Id, LinkCleanupPresets.Quick);
+        var change = Assert.Single(preview.Changes);
+        Assert.Equal("https://www.bilibili.com", change.NewUrl);
+        Assert.False(change.Conflict);
+
+        var result = await repo.ApplyLinkCleanupForLinkAsync(selected.Id, LinkCleanupPresets.Quick);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal(0, result.SkippedConflicts);
+
+        var links = await repo.GetLinksAsync();
+        Assert.Equal("https://www.bilibili.com", Assert.Single(links, l => l.Id == selected.Id).Url);
+        Assert.Equal("https://example.com/page?utm_source=feed", Assert.Single(links, l => l.Id == other.Id).Url);
+
+        // Undo restores the original URL and normalization fields.
+        Assert.True(await repo.SetLinkUrlAsync(selected.Id, change.OldUrl));
+        var restored = await repo.GetLinkAsync(selected.Id);
+        Assert.NotNull(restored);
+        Assert.Equal("https://www.bilibili.com/?spm_id_from=333.881.0.0", restored!.Url);
+        Assert.Contains("spm_id_from", restored.NormalizedUrl);
+    }
+
+    [Fact]
+    public async Task SingleLinkCleanup_ReportsConflictWithExistingLink()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var tracked = LinkFactory.CreateManual("https://example.com/page?utm_source=x", "Tracked", "", "", []);
+        var existing = LinkFactory.CreateManual("https://example.com/page", "Existing", "", "", []);
+        await repo.AddLinkAsync(tracked, []);
+        await repo.AddLinkAsync(existing, []);
+
+        var preview = await repo.PreviewLinkCleanupForLinkAsync(tracked.Id, LinkCleanupPresets.Quick);
+        var change = Assert.Single(preview.Changes);
+        Assert.True(change.Conflict);
+        Assert.Equal(1, preview.ConflictCount);
+
+        var result = await repo.ApplyLinkCleanupForLinkAsync(tracked.Id, LinkCleanupPresets.Quick);
+        Assert.Equal(0, result.Updated);
+        Assert.Equal(1, result.SkippedConflicts);
+        Assert.Equal("https://example.com/page?utm_source=x", (await repo.GetLinkAsync(tracked.Id))!.Url);
+    }
+
+    [Fact]
     public async Task NonHttpUrls_AreRejectedByCleaner()
     {
         Assert.False(LinkCleaner.TryCleanUrl("ftp://example.com/file", LinkCleanupPresets.Quick, out _));

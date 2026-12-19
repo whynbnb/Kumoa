@@ -505,7 +505,8 @@
                     </StackPanel>
                   </StackPanel>
 
-                  <StackPanel Grid.Column="3" Spacing="5" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0"
+                              HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
                             ToolTip.Tip="{DynamicResource FavoriteTooltip}" HorizontalAlignment="Right">
                       <Grid Width="16" Height="16">

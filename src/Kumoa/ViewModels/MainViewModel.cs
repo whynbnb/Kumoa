@@ -101,6 +101,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Raised when filters, search or sort change so the main window scrolls the link list back to the top.</summary>
     public event Action? ListResetRequested;
 
+    /// <summary>Raised around incremental list updates (without resetScroll) so the view can keep the top visible row anchored.</summary>
+    public event Action? ListRebuildStarting;
+    public event Action? ListRebuildCompleted;
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -1064,6 +1068,8 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         var filtered = query.ToList();
+        if (!resetScroll)
+            ListRebuildStarting?.Invoke();
         _suppressViewRefresh = true;
         var previousSelected = SelectedLink;
         var previousSelectedIndex = previousSelected is null ? -1 : Links.IndexOf(previousSelected);
@@ -1144,6 +1150,8 @@ public sealed partial class MainViewModel : ObservableObject
         NotifyComputedState();
         if (resetScroll)
             ListResetRequested?.Invoke();
+        else
+            ListRebuildCompleted?.Invoke();
     }
 
     private bool SyncLinkItem(LinkItemViewModel item, LinkRecord record)

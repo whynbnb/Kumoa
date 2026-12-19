@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private PointerPressedEventArgs? _linkDragStart;
     private string? _linkDragId;
     private Point _linkDragStartPoint;
+    private string? _scrollAnchorId;
+    private double _scrollAnchorTop;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -49,6 +51,8 @@ public partial class MainWindow : Window
         viewModel.PickExportPath = PickExportPathAsync;
         viewModel.RequestOpenReader = record => _ = ShowReaderAsync(record);
         viewModel.ListResetRequested += ScrollLinkListToTop;
+        viewModel.ListRebuildStarting += CaptureLinkListAnchor;
+        viewModel.ListRebuildCompleted += RestoreLinkListAnchor;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -145,10 +149,80 @@ public partial class MainWindow : Window
         {
             if (LinkList.ItemCount > 0)
                 LinkList.ScrollIntoView(0);
-            var scrollViewer = LinkList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            var scrollViewer = FindLinkListScrollViewer();
             if (scrollViewer is not null)
                 scrollViewer.Offset = new Vector(scrollViewer.Offset.X, 0);
         }, DispatcherPriority.Loaded);
+    }
+
+    private ScrollViewer? FindLinkListScrollViewer()
+        => LinkList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
+    /// <summary>Remembers the top visible link row and its pixel offset before the list updates in place.</summary>
+    private void CaptureLinkListAnchor()
+    {
+        _scrollAnchorId = null;
+        var anchor = FindTopVisibleLinkContainer();
+        if (anchor is null)
+            return;
+        _scrollAnchorId = anchor.Value.Id;
+        _scrollAnchorTop = anchor.Value.Top;
+    }
+
+    /// <summary>Restores the remembered top row after layout so analysis/archive updates do not move the viewport.</summary>
+    private void RestoreLinkListAnchor()
+    {
+        var anchorId = _scrollAnchorId;
+        var anchorTop = _scrollAnchorTop;
+        _scrollAnchorId = null;
+        if (anchorId is null)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var scrollViewer = FindLinkListScrollViewer();
+            if (scrollViewer is null)
+                return;
+            var target = LinkList.GetVisualDescendants()
+                .OfType<ListBoxItem>()
+                .FirstOrDefault(c => c.DataContext is LinkItemViewModel item &&
+                                     string.Equals(item.Id, anchorId, StringComparison.Ordinal));
+            if (target is null)
+                return;
+            var newTop = target.TranslatePoint(new Point(0, 0), LinkList)?.Y;
+            if (newTop is null)
+                return;
+            var delta = newTop.Value - anchorTop;
+            if (Math.Abs(delta) < 0.5)
+                return;
+            var maxOffset = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
+            var newOffset = Math.Clamp(scrollViewer.Offset.Y + delta, 0, maxOffset);
+            if (Math.Abs(newOffset - scrollViewer.Offset.Y) > 0.5)
+                scrollViewer.Offset = new Vector(scrollViewer.Offset.X, newOffset);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private (string Id, double Top)? FindTopVisibleLinkContainer()
+    {
+        string? bestId = null;
+        var bestTop = double.PositiveInfinity;
+        foreach (var container in LinkList.GetVisualDescendants().OfType<ListBoxItem>())
+        {
+            if (container.DataContext is not LinkItemViewModel item)
+                continue;
+            var top = container.TranslatePoint(new Point(0, 0), LinkList)?.Y;
+            if (top is null)
+                continue;
+            var bottom = top.Value + container.Bounds.Height;
+            if (bottom <= 0.5)
+                continue;
+            if (top.Value < bestTop)
+            {
+                bestTop = top.Value;
+                bestId = item.Id;
+            }
+        }
+        return bestId is null ? null : (bestId, bestTop);
     }
 
     // ---------------------------------------------------------------------

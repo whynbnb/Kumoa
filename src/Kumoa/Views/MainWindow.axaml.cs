@@ -29,7 +29,7 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
 
-        viewModel.RequestOpenSettings = () => _ = OpenSettingsAsync("general");
+        viewModel.RequestOpenSettings = () => _ = OpenSettingsAsync("providers");
         viewModel.ConfirmDeleteAsync = ConfirmDeleteAsync;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);

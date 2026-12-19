@@ -111,6 +111,33 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsGitHubTab => _selectedTab == "github";
     public bool IsAboutTab => _selectedTab == "about";
 
+    public string PageTitle => _selectedTab switch
+    {
+        "providers" => _loc.Get("SettingsProvidersTitle"),
+        "network" => _loc.Get("ProxyTitle"),
+        "github" => _loc.Get("GitHubTitle"),
+        "about" => _loc.Get("AboutTitle"),
+        _ => _loc.Get("SettingsGeneralTitle"),
+    };
+
+    public string PageSubtitle => _selectedTab switch
+    {
+        "providers" => _loc.Get("SettingsProvidersSubtitle"),
+        "network" => _loc.Get("ProxySubtitle"),
+        "github" => _loc.Get("GitHubSubtitle"),
+        "about" => _loc.Get("AboutSubtitle"),
+        _ => _loc.Get("SettingsGeneralSubtitle"),
+    };
+
+    public string PageTip => _selectedTab switch
+    {
+        "providers" => _loc.Get("SettingsProvidersTip"),
+        "network" => _loc.Get("ProxyScopeHint"),
+        "github" => _loc.Get("GitHubLinkHint"),
+        "about" => _loc.Get("AboutCredits"),
+        _ => _loc.Get("SettingsGeneralTip"),
+    };
+
     [RelayCommand]
     private void SelectTab(string tab)
     {
@@ -122,6 +149,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNetworkTab));
         OnPropertyChanged(nameof(IsGitHubTab));
         OnPropertyChanged(nameof(IsAboutTab));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageSubtitle));
+        OnPropertyChanged(nameof(PageTip));
     }
 
     [RelayCommand]
@@ -877,7 +907,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var version = Assembly.GetExecutingAssembly()
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
-                ?? "1.0.0";
+                ?? "1.1.0";
             var plus = version.IndexOf('+');
             return plus >= 0 ? version[..plus] : version;
         }
@@ -919,6 +949,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsThemeSystem));
         OnPropertyChanged(nameof(IsThemeLight));
         OnPropertyChanged(nameof(IsThemeDark));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(PageSubtitle));
+        OnPropertyChanged(nameof(PageTip));
         OnPropertyChanged(nameof(EditorTitle));
         OnPropertyChanged(nameof(CanSetActiveProvider));
         OnPropertyChanged(nameof(ShowActiveBadge));

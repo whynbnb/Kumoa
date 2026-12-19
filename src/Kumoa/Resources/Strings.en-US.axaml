@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Brand -->
   <x:String x:Key="AppName">Kumoa</x:String>
-  <x:String x:Key="BrandTagline">Your intelligent bookmark library</x:String>
+  <x:String x:Key="BrandTagline">A calm home for your bookmarks</x:String>
 
   <!-- Sidebar navigation -->
   <x:String x:Key="NavLibrary">LIBRARY</x:String>
@@ -26,8 +26,8 @@
   <x:String x:Key="SearchPlaceholder">Search titles, URLs, tags or summaries…</x:String>
   <x:String x:Key="ImportButton">Import bookmarks</x:String>
   <x:String x:Key="AddButton">Add link</x:String>
-  <x:String x:Key="AnalyzePendingFormat">AI analyze {0} pending</x:String>
-  <x:String x:Key="AnalyzeSelectedFormat">AI analyze {0} selected</x:String>
+  <x:String x:Key="AnalyzePendingFormat">Analyze {0} pending</x:String>
+  <x:String x:Key="AnalyzeSelectedFormat">Analyze {0} selected</x:String>
   <x:String x:Key="AllAnalyzed">Everything analyzed</x:String>
   <x:String x:Key="Cancel">Cancel</x:String>
   <x:String x:Key="SortLabel">Sort</x:String>
@@ -43,14 +43,14 @@
   <x:String x:Key="DeleteChecked">Delete selected</x:String>
   <x:String x:Key="DeselectAll">Deselect all</x:String>
   <x:String x:Key="CurrentModelLabel">Active model: {0}</x:String>
-  <x:String x:Key="NoProvider">No AI provider configured</x:String>
+  <x:String x:Key="NoProvider">No model configured — click to open Settings</x:String>
 
   <!-- Empty states -->
-  <x:String x:Key="EmptyTitle">Start taming your bookmarks</x:String>
-  <x:String x:Key="EmptySubtitle">Import bookmarks exported from Chrome, Edge or Firefox, or add a link manually. Kumoa uses AI to summarise and tag every link, with extra GitHub repository enrichment.</x:String>
+  <x:String x:Key="EmptyTitle">Start tidying your bookmarks</x:String>
+  <x:String x:Key="EmptySubtitle">Import a browser bookmark file, or add a link manually.</x:String>
   <x:String x:Key="EmptyImport">Import bookmarks file</x:String>
   <x:String x:Key="EmptyAdd">Add a link</x:String>
-  <x:String x:Key="EmptyHint">Supports Netscape HTML (Chrome / Edge / Firefox exports) and Chromium or Firefox JSON backups. You can also drop files straight onto this window.</x:String>
+  <x:String x:Key="EmptyHint">Supports Netscape HTML exports from Chrome, Edge, Brave and Firefox, plus Chromium and Firefox JSON backups. You can also drop one or more files onto the window; duplicate URLs are skipped automatically.</x:String>
   <x:String x:Key="NoResultsTitle">No links match</x:String>
   <x:String x:Key="NoResultsSubtitle">Try a different search term, or clear the active folder, tag and library filters.</x:String>
   <x:String x:Key="ClearAllFilters">Clear all filters</x:String>
@@ -60,7 +60,7 @@
   <x:String x:Key="Analyzing">Analyzing</x:String>
   <x:String x:Key="Analyzed">Analyzed</x:String>
   <x:String x:Key="AnalysisFailedLabel">Failed</x:String>
-  <x:String x:Key="EmptySummary">No summary yet. Run AI analysis to let Kumoa understand this link.</x:String>
+  <x:String x:Key="EmptySummary">No summary yet</x:String>
   <x:String x:Key="MoreTagsFormat">+{0}</x:String>
   <x:String x:Key="FavoriteTooltip">Toggle favorite</x:String>
   <x:String x:Key="SelectTooltip">Select for batch analysis or deletion</x:String>
@@ -72,24 +72,24 @@
   <x:String x:Key="DetailCopy">Copy URL</x:String>
   <x:String x:Key="DetailEdit">Edit</x:String>
   <x:String x:Key="DetailDelete">Delete</x:String>
-  <x:String x:Key="DetailAnalyze">Analyze with AI</x:String>
+  <x:String x:Key="DetailAnalyze">Analyze</x:String>
   <x:String x:Key="DetailReanalyze">Re-analyze</x:String>
-  <x:String x:Key="DetailSyncGitHub">Sync GitHub metadata</x:String>
-  <x:String x:Key="DetailSummary">AI summary</x:String>
-  <x:String x:Key="DetailSummaryEmpty">No summary yet. Configure an LLM and run AI analysis to generate a summary and tags.</x:String>
+  <x:String x:Key="DetailSyncGitHub">Sync metadata</x:String>
+  <x:String x:Key="DetailSummary">Summary</x:String>
+  <x:String x:Key="DetailSummaryEmpty">No summary yet.</x:String>
   <x:String x:Key="DetailDescription">Description &amp; notes</x:String>
-  <x:String x:Key="DetailNoDescription">No description or notes yet.</x:String>
+  <x:String x:Key="DetailNoDescription">No description</x:String>
   <x:String x:Key="DetailCategory">Category</x:String>
   <x:String x:Key="DetailTags">Tags</x:String>
-  <x:String x:Key="DetailNoTags">No tags yet. Run AI analysis or edit the link to add some.</x:String>
+  <x:String x:Key="DetailNoTags">No tags</x:String>
   <x:String x:Key="DetailGitHub">GitHub repository</x:String>
   <x:String x:Key="DetailStars">Stars</x:String>
   <x:String x:Key="DetailForks">Forks</x:String>
   <x:String x:Key="DetailLanguage">Language</x:String>
   <x:String x:Key="DetailLicense">License</x:String>
   <x:String x:Key="DetailArchived">Archived</x:String>
-  <x:String x:Key="DetailNotSynced">GitHub metadata has not been synced yet. Analyze this link with a token configured, or click “Sync GitHub metadata”.</x:String>
-  <x:String x:Key="DetailGitHubDescriptionEmpty">This repository has no description.</x:String>
+  <x:String x:Key="DetailNotSynced">Repository metadata is not synced yet.</x:String>
+  <x:String x:Key="DetailGitHubDescriptionEmpty">No description provided.</x:String>
   <x:String x:Key="DetailSyncedAt">Synced {0}</x:String>
   <x:String x:Key="DetailAnalyzedBy">Analyzed by {0} · {1}</x:String>
   <x:String x:Key="DetailError">Last analysis failed</x:String>
@@ -125,9 +125,9 @@
 
   <!-- Settings shell -->
   <x:String x:Key="SettingsTitle">Settings</x:String>
-  <x:String x:Key="SettingsSubtitle">Personalise Kumoa's appearance, AI models and GitHub integration.</x:String>
+  <x:String x:Key="SettingsSubtitle">Appearance, models and data sources.</x:String>
   <x:String x:Key="SettingsNavGeneral">General</x:String>
-  <x:String x:Key="SettingsNavProviders">AI Models</x:String>
+  <x:String x:Key="SettingsNavProviders">Models</x:String>
   <x:String x:Key="SettingsNavNetwork">Network</x:String>
   <x:String x:Key="SettingsNavGitHub">GitHub</x:String>
   <x:String x:Key="SettingsNavAbout">About</x:String>
@@ -135,9 +135,9 @@
 
   <!-- Settings: general -->
   <x:String x:Key="SettingsGeneralTitle">General</x:String>
-  <x:String x:Key="SettingsGeneralSubtitle">Language and theme changes apply instantly and are saved automatically.</x:String>
+  <x:String x:Key="SettingsGeneralSubtitle">Language, theme and analysis preferences</x:String>
   <x:String x:Key="SettingsLanguage">Interface language</x:String>
-  <x:String x:Key="SettingsLanguageDesc">The interface updates immediately; AI summaries are generated in this language too.</x:String>
+  <x:String x:Key="SettingsLanguageDesc">The interface switches instantly; summaries, tags and categories generated afterwards use the selected language.</x:String>
   <x:String x:Key="LanguageChinese">简体中文</x:String>
   <x:String x:Key="LanguageEnglish">English</x:String>
   <x:String x:Key="SettingsTheme">Appearance</x:String>
@@ -147,38 +147,38 @@
   <x:String x:Key="ThemeDark">Dark</x:String>
   <x:String x:Key="ToggleOn">On</x:String>
   <x:String x:Key="ToggleOff">Off</x:String>
-  <x:String x:Key="SettingsBehavior">Analysis &amp; import</x:String>
-  <x:String x:Key="SettingsAutoAnalyze">Analyze automatically after import</x:String>
-  <x:String x:Key="SettingsAutoAnalyzeDesc">Start analysing new links with the active AI model as soon as an import finishes (uses model quota).</x:String>
-  <x:String x:Key="SettingsFetchPage">Fetch page metadata</x:String>
-  <x:String x:Key="SettingsFetchPageDesc">Read the title, description and text excerpt of normal pages for more accurate LLM summaries.</x:String>
+  <x:String x:Key="SettingsBehavior">Analysis</x:String>
+  <x:String x:Key="SettingsAutoAnalyze">Analyze after import</x:String>
+  <x:String x:Key="SettingsAutoAnalyzeDesc">Immediately analyse newly imported links with the active model. Uses model quota; turn it on after a model is configured.</x:String>
+  <x:String x:Key="SettingsFetchPage">Fetch page details</x:String>
+  <x:String x:Key="SettingsFetchPageDesc">Reads the page title, description and text excerpt for better summaries; unreachable pages are skipped automatically.</x:String>
 
   <!-- Settings: providers -->
-  <x:String x:Key="SettingsProvidersTitle">AI model providers</x:String>
-  <x:String x:Key="SettingsProvidersSubtitle">Configure multiple OpenAI-compatible endpoints and switch the active model at any time. Keys stay on this device.</x:String>
-  <x:String x:Key="ProviderAdd">Add provider</x:String>
-  <x:String x:Key="ProviderEmptyTitle">No AI providers yet</x:String>
-  <x:String x:Key="ProviderEmptySubtitle">Add an OpenAI-compatible base URL, API key and model name to start generating summaries and tags.</x:String>
+  <x:String x:Key="SettingsProvidersTitle">Models</x:String>
+  <x:String x:Key="SettingsProvidersSubtitle">Add and switch the models used for summaries and tags.</x:String>
+  <x:String x:Key="ProviderAdd">Add model</x:String>
+  <x:String x:Key="ProviderEmptyTitle">No models yet</x:String>
+  <x:String x:Key="ProviderEmptySubtitle">Add an OpenAI-compatible endpoint, key and model name to get started.</x:String>
   <x:String x:Key="ProviderActive">Active</x:String>
-  <x:String x:Key="ProviderSetActive">Set as active</x:String>
+  <x:String x:Key="ProviderSetActive">Set active</x:String>
   <x:String x:Key="ProviderEdit">Edit</x:String>
   <x:String x:Key="ProviderDelete">Delete</x:String>
   <x:String x:Key="ProviderName">Display name</x:String>
   <x:String x:Key="ProviderNamePlaceholder">e.g. DeepSeek / Local Ollama</x:String>
   <x:String x:Key="ProviderBaseUrl">Base URL</x:String>
   <x:String x:Key="ProviderBaseUrlPlaceholder">https://api.openai.com/v1</x:String>
-  <x:String x:Key="ProviderBaseUrlHint">OpenAI-compatible endpoint, usually ending in /v1. A bare host automatically gets /v1.</x:String>
+  <x:String x:Key="ProviderBaseUrlHint">OpenAI-compatible endpoint, usually ending in /v1. A bare host gets /v1 automatically.</x:String>
   <x:String x:Key="ProviderApiKey">API key</x:String>
   <x:String x:Key="ProviderApiKeyPlaceholder">sk-…</x:String>
-  <x:String x:Key="ProviderApiKeyHint">Stored only in the local config file and sent only to the endpoint you configure.</x:String>
+  <x:String x:Key="ProviderApiKeyHint">Stored only in the local config file and sent only to the endpoint above.</x:String>
   <x:String x:Key="ProviderModel">Model</x:String>
   <x:String x:Key="ProviderModelPlaceholder">e.g. gpt-4o-mini or deepseek-chat</x:String>
-  <x:String x:Key="ProviderSave">Save provider</x:String>
-  <x:String x:Key="ProviderTest">Test connection</x:String>
+  <x:String x:Key="ProviderSave">Save</x:String>
+  <x:String x:Key="ProviderTest">Test</x:String>
   <x:String x:Key="ProviderTesting">Testing…</x:String>
-  <x:String x:Key="ProviderNewTitle">Add provider</x:String>
-  <x:String x:Key="ProviderEditTitle">Edit provider</x:String>
-  <x:String x:Key="ProviderSelectHint">Select a provider on the left, or add a new endpoint.</x:String>
+  <x:String x:Key="ProviderNewTitle">Add model</x:String>
+  <x:String x:Key="ProviderEditTitle">Edit model</x:String>
+  <x:String x:Key="ProviderSelectHint">Select a provider on the left, or add a new one.</x:String>
   <x:String x:Key="ProviderTestSuccessFormat">Connected · {0} ms</x:String>
   <x:String x:Key="ProviderTestReplyFormat">Reply: {0}</x:String>
   <x:String x:Key="ProviderSavedToast">Provider saved.</x:String>
@@ -193,49 +193,49 @@
   <x:String x:Key="ProviderDeleteConfirmMessage">This removes “{0}” and its saved API key. This cannot be undone.</x:String>
 
   <!-- Settings: network proxy -->
-  <x:String x:Key="ProxyTitle">Network proxy</x:String>
-  <x:String x:Key="ProxySubtitle">Configure an HTTP or SOCKS5 proxy for AI models, GitHub and page fetching. Leave empty to use your system network settings.</x:String>
+  <x:String x:Key="ProxyTitle">Network</x:String>
+  <x:String x:Key="ProxySubtitle">HTTP / HTTPS / SOCKS5 proxy</x:String>
   <x:String x:Key="ProxyUrlLabel">Proxy URL</x:String>
   <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 or socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h (socks5h behaves like socks5: host names are resolved by the proxy). If authentication is needed, include it as scheme://user:password@host:port. The setting is stored only on this device.</x:String>
-  <x:String x:Key="ProxyBypassLocal">Bypass proxy for local and LAN addresses</x:String>
-  <x:String x:Key="ProxyBypassLocalDesc">Requests to localhost, 127.0.0.1 and private ranges such as 10.x, 172.16–31.x and 192.168.x skip the proxy. Useful for local or LAN-hosted LLM servers.</x:String>
-  <x:String x:Key="ProxySave">Save proxy</x:String>
-  <x:String x:Key="ProxyClear">Disable proxy</x:String>
+  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h. Credentials can be included as scheme://user:password@host:port. With socks5/socks5h the proxy resolves host names. Leave empty to use HTTP_PROXY / HTTPS_PROXY environment variables.</x:String>
+  <x:String x:Key="ProxyBypassLocal">Bypass local and LAN addresses</x:String>
+  <x:String x:Key="ProxyBypassLocalDesc">localhost, 127.0.0.1, ::1 and private ranges such as 10.x, 172.16–31.x and 192.168.x skip the proxy. Useful for LLM servers on your LAN.</x:String>
+  <x:String x:Key="ProxySave">Save</x:String>
+  <x:String x:Key="ProxyClear">Disable</x:String>
   <x:String x:Key="ProxySaved">Proxy settings saved and applied immediately.</x:String>
   <x:String x:Key="ProxyCleared">Explicit proxy disabled. System network settings will be used.</x:String>
-  <x:String x:Key="ProxyDisabledStatus">No explicit proxy is active. System default network settings are used (HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY environment variables).</x:String>
+  <x:String x:Key="ProxyDisabledStatus">No explicit proxy. Using default system network settings.</x:String>
   <x:String x:Key="ProxyEnabledStatusFormat">Active proxy: {0}</x:String>
   <x:String x:Key="ProxyUrlInvalid">Invalid proxy URL. Examples: http://127.0.0.1:7890 or socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyScopeHint">The proxy is used for AI analysis, the GitHub API and page metadata fetches, including connection tests on the AI Models and GitHub tabs. Changes apply immediately to the next request, with no restart needed.</x:String>
+  <x:String x:Key="ProxyScopeHint">The proxy is used for model requests, the GitHub API and page fetching, including connection tests on the Models and GitHub tabs. Changes apply to the next request without a restart.</x:String>
 
   <!-- Settings: GitHub -->
   <x:String x:Key="GitHubTitle">GitHub integration</x:String>
-  <x:String x:Key="GitHubSubtitle">Add a personal access token to fetch repository descriptions, stars, languages, topics and READMEs when analysing GitHub links.</x:String>
+  <x:String x:Key="GitHubSubtitle">Extra details for GitHub repository links</x:String>
   <x:String x:Key="GitHubToken">Personal access token</x:String>
   <x:String x:Key="GitHubTokenPlaceholder">github_pat_… or ghp_…</x:String>
-  <x:String x:Key="GitHubTokenHint">Public repositories only need read-only access (for fine-grained tokens, Public Repositories read-only is enough). The token is stored locally and sent only to api.github.com.</x:String>
-  <x:String x:Key="GitHubSave">Save token</x:String>
-  <x:String x:Key="GitHubTest">Test token</x:String>
-  <x:String x:Key="GitHubClear">Clear token</x:String>
-  <x:String x:Key="GitHubTesting">Verifying…</x:String>
+  <x:String x:Key="GitHubTokenHint">Public repositories only need read-only access (for fine-grained tokens, Public Repositories read-only is enough); private repositories additionally need Contents read-only. Unauthenticated requests are limited to 60/hour, or 5,000/hour with a token. The token is stored locally and sent only to api.github.com.</x:String>
+  <x:String x:Key="GitHubSave">Save</x:String>
+  <x:String x:Key="GitHubTest">Test</x:String>
+  <x:String x:Key="GitHubClear">Clear</x:String>
+  <x:String x:Key="GitHubTesting">Checking…</x:String>
   <x:String x:Key="GitHubSaved">GitHub token saved.</x:String>
   <x:String x:Key="GitHubCleared">GitHub token cleared.</x:String>
-  <x:String x:Key="GitHubNoToken">No token configured. Unauthenticated requests are limited to 60/hour; a token raises this to 5,000/hour and unlocks private repositories you can access.</x:String>
+  <x:String x:Key="GitHubNoToken">No token · 60 requests/hour unauthenticated</x:String>
   <x:String x:Key="GitHubTokenConfigured">Token configured</x:String>
   <x:String x:Key="GitHubTestSuccess">Token is valid: {0}{1}</x:String>
   <x:String x:Key="GitHubRateSuffix"> · API quota {0}/{1}</x:String>
   <x:String x:Key="GitHubTestFailed">Verification failed: {0}</x:String>
-  <x:String x:Key="GitHubLinkHint">GitHub metadata is enriched automatically during AI analysis. You can also refresh repository data on its own from the link details panel via “Sync GitHub metadata”.</x:String>
+  <x:String x:Key="GitHubLinkHint">Repository descriptions, stars, languages, topics and READMEs are fetched automatically when analysing GitHub links. You can also sync metadata on its own from the link details panel.</x:String>
 
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">About Kumoa</x:String>
-  <x:String x:Key="AboutDescription">Kumoa is a local-first bookmark manager: import browser bookmarks, generate AI summaries and tags with an LLM, and enrich GitHub repositories with live metadata.</x:String>
+  <x:String x:Key="AboutDescription">Kumoa imports browser bookmarks, keeps links organised and uses a model of your choice for summaries and tags. Everything stays on this device.</x:String>
   <x:String x:Key="AboutVersion">Version</x:String>
   <x:String x:Key="AboutStack">Built with</x:String>
   <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>
   <x:String x:Key="AboutData">Data location</x:String>
-  <x:String x:Key="AboutDataDesc">Bookmarks, tags and settings live on this device. API keys and the GitHub token are stored in files readable only by your user.</x:String>
+  <x:String x:Key="AboutDataDesc">Bookmarks, tags and analysis live in kumoa.db; model settings and tokens are stored in local config files readable only by your user (plain text, not encrypted).</x:String>
   <x:String x:Key="AboutOpenData">Open data folder</x:String>
   <x:String x:Key="AboutCredits">AI features are powered by Microsoft Agent Framework over OpenAI-compatible Chat Completions endpoints that you configure.</x:String>
 
@@ -248,10 +248,10 @@
   <x:String x:Key="ToastImportNone">No new links found ({0} duplicates skipped).</x:String>
   <x:String x:Key="ToastImportFailed">Import failed: {0}</x:String>
   <x:String x:Key="ToastImportEmpty">No importable bookmarks were found in the file.</x:String>
-  <x:String x:Key="ToastNoProvider">Configure an AI provider in Settings first.</x:String>
+  <x:String x:Key="ToastNoProvider">Add a model under Models first.</x:String>
   <x:String x:Key="ToastAnalysisDoneFormat">Analysis finished: {0} succeeded, {1} failed.</x:String>
-  <x:String x:Key="ToastAnalysisCanceled">Analysis cancelled. Completed results were saved.</x:String>
-  <x:String x:Key="ToastAnalysisNothing">There are no links to analyze.</x:String>
+  <x:String x:Key="ToastAnalysisCanceled">Analysis cancelled. Completed results were kept.</x:String>
+  <x:String x:Key="ToastAnalysisNothing">There is nothing to analyze.</x:String>
   <x:String x:Key="ToastCopied">URL copied to the clipboard.</x:String>
   <x:String x:Key="ToastDeletedFormat">Deleted {0} links.</x:String>
   <x:String x:Key="ToastLinkSaved">Link saved.</x:String>
@@ -260,4 +260,10 @@
   <x:String x:Key="ToastGitHubSyncFailed">GitHub sync failed: {0}</x:String>
   <x:String x:Key="ToastLoadFailed">Could not load the library: {0}</x:String>
   <x:String x:Key="ToastSettingsSaveFailed">Could not save settings: {0}</x:String>
+  <x:String x:Key="EmptySupportLine">Works with Chrome, Edge and Firefox bookmark files</x:String>
+  <x:String x:Key="TipSummary">Summaries are generated by the active model from the title, notes and page or GitHub metadata.</x:String>
+  <x:String x:Key="TipGitHubSync">Public repository details are available without a token (60 requests/hour). Add a token to raise the limit and access private repositories.</x:String>
+  <x:String x:Key="AboutSubtitle">A local-first bookmark manager</x:String>
+  <x:String x:Key="SettingsGeneralTip">Changes apply instantly and are saved automatically.</x:String>
+  <x:String x:Key="SettingsProvidersTip">Each provider needs a name, base URL, API key and model name. Keys stay on this device and are sent only to the endpoint you enter.</x:String>
 </ResourceDictionary>

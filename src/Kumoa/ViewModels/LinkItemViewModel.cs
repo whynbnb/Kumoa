@@ -105,6 +105,7 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool IsAnalyzing => Model.AnalysisStatus == AnalysisStatus.Analyzing;
     public bool IsDone => Model.AnalysisStatus == AnalysisStatus.Done;
     public bool IsFailed => Model.AnalysisStatus == AnalysisStatus.Failed;
+    public bool ShowStatusPill => IsAnalyzing || IsFailed;
 
     public string StatusText => Model.AnalysisStatus switch
     {

@@ -1,6 +1,6 @@
 # Kumoa
 
-**你的智能书签库 · Your intelligent bookmark library**
+**收藏夹，井井有条 · A calm home for your bookmarks**
 
 Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书签管理器：导入 Chromium / Firefox 导出的收藏夹，用 **Microsoft Agent Framework (MAF)** 驱动 LLM 自动生成摘要、标签与分类，对 GitHub 仓库链接提供额外增强，并支持配置多个 OpenAI 兼容模型端点以及 HTTP / SOCKS5 代理。
 
@@ -47,19 +47,19 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 - 设置中可配置 GitHub Personal Access Token（PAT）并 **测试 Token**（显示登录账号与 API 配额）。
 - 未配置 Token 也可使用（未认证请求 60 次/小时）；配置后提升到 5,000 次/小时，并可访问有权限的私有仓库。
 - 公开仓库只需只读权限（Fine-grained token 勾选 *Public Repositories read-only* 即可）。
-- AI 分析 GitHub 仓库链接时自动同步仓库信息；也可以在详情面板点击 **同步 GitHub 信息** 单独刷新（不调用 LLM）。
+- 分析 GitHub 仓库链接时自动同步仓库信息；也可以在详情面板点击 **同步仓库信息** 单独刷新（不调用 LLM）。
 - 侧边栏“GitHub 仓库”可筛选全部 GitHub 链接；卡片展示星标数并以 GitHub 图标标识。
 
 ### 多模型配置
 
-- 设置 → **AI 模型** 中可添加任意数量的 OpenAI 兼容端点，每个配置包含：显示名称、Base URL、API Key、模型名称。
+- 设置 → **模型服务** 中可添加任意数量的 OpenAI 兼容端点，每个配置包含：显示名称、Base URL、API Key、模型名称。
 - 支持 **设为当前模型**、编辑、删除、**测试连接**（通过 MAF 真实请求一次模型并显示耗时与回复）。
 - Base URL 留空路径时会自动补全 `/v1`（例如 `http://localhost:11434` → `http://localhost:11434/v1`）；已有路径的网关地址原样保留（去掉末尾 `/`）。
 - 使用你的测试端点（`.../v1`、模型 `hub/deepseek-flash`）完成了真实分析验证；仓库内不包含任何 API Key。
 
 ### 网络代理（HTTP / SOCKS5）
 
-- 设置 → **网络代理** 中可配置显式代理，支持：
+- 设置 → **网络** 中可配置显式代理，支持：
   - `http://host:port`
   - `https://host:port`
   - `socks5://host:port`（`socks5h://` 与 `socks://` 会规范化为 `socks5://`，域名由代理解析）
@@ -75,6 +75,8 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 
 ### 界面与个性化
 
+- 界面保持简洁：常用操作直接可见，高级设置归入侧边栏与设置页；说明性文字默认收进 **info 图标** 的悬浮提示，不占用版面。
+- 克制的暖灰与墨绿配色、扁平按钮与更少的装饰元素，弱化“AI 感”；核心操作仍然清晰直接。
 - 中文（简体）/ English 即时切换，无需重启；XAML 使用 `DynamicResource`，代码使用 `LocalizationService`。
 - 主题支持 **跟随系统 / 浅色 / 深色**，即时生效；自绘控件样式（按钮、卡片、标签、侧边栏、开关、设置项）。
 - 卡片式三栏布局、空状态引导、拖拽导入、Toast 提示与确认对话框。
@@ -115,7 +117,7 @@ dotnet restore
 dotnet run --project src/Kumoa
 ```
 
-首次启动会创建本地数据库与配置。进入 **设置 → AI 模型** 添加并测试一个模型后，即可开始 AI 分析。
+首次启动会创建本地数据库与配置。进入 **设置 → 模型服务** 添加并测试一个模型后，即可开始分析链接。
 
 ### 构建 macOS 应用包
 
@@ -125,7 +127,7 @@ scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x
 open dist/Kumoa.app
 ```
 
-脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.0.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.1.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
 
 ### 其他平台
 
@@ -172,7 +174,7 @@ dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj --filter FullyQualifi
 
 ### 2. 配置模型
 
-设置 → **AI 模型** → **添加模型**：
+设置 → **模型服务** → **添加模型**：
 
 | 字段 | 示例 |
 | --- | --- |
@@ -185,27 +187,27 @@ dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj --filter FullyQualifi
 
 ### 3. 配置 GitHub Token
 
-设置 → **GitHub** → 粘贴 PAT → **测试 Token**（可选）→ **保存 Token**。
+设置 → **GitHub** → 粘贴 PAT → **测试**（可选）→ **保存**。
 
 - 公开仓库只读：fine-grained token 的 *Public Repositories: Read-only* 即可。
 - 私有仓库需要额外授予对应仓库的 *Contents: Read-only* 权限。
-- Token 保存后，AI 分析 GitHub 链接时会自动请求仓库信息与 README；详情页也可单独 **同步 GitHub 信息**。
+- Token 保存后，分析 GitHub 链接时会自动请求仓库信息与 README；详情页也可单独 **同步仓库信息**。
 
 ### 4. 配置代理
 
-设置 → **网络代理** → 输入地址（如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`）→ 按需选择是否绕过本地/局域网地址 → **保存代理**。**关闭代理** 会清除显式代理并回退到系统网络设置。
+设置 → **网络** → 输入地址（如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`）→ 按需选择是否绕过本地/局域网地址 → **保存**。**关闭代理** 会清除显式代理并回退到系统默认网络设置。
 
 - 代理对 LLM、GitHub 与网页元数据抓取同时生效。
 - 若代理需要认证：`socks5://user:password@127.0.0.1:1080`。
 - `socks5h://` 会被规范化为 `socks5://`，由代理解析目标域名。
 - 指向局域网 LLM（如 `192.168.x.x`、`10.x.x.x`）时，保持“本地与局域网地址绕过代理”开启即可让模型请求直连、同时让外部 GitHub / 网页请求走代理。
-- 修改代理后无需重启；已在“AI 模型”测试和“GitHub”测试中生效。
+- 修改代理后无需重启；在“模型服务”和“GitHub”页的测试按钮中同样生效。
 
 ### 5. 分析链接
 
-- 未勾选任何链接时，点击主按钮 **AI 分析 N 个待处理**：分析所有未分析或上次失败的链接。
-- 勾选一个或多个链接后，批量操作条出现，主按钮变为 **AI 分析所选 N 个**（可用于重新分析已完成的链接）；也可批量删除。
-- 详情面板中的 **AI 分析 / 重新分析** 针对当前链接。
+- 未勾选任何链接时，点击主按钮 **分析 N 个待处理**：分析所有未分析或上次失败的链接；未配置模型时会自动打开“模型服务”设置页。
+- 勾选一个或多个链接后，批量操作条出现，主按钮变为 **分析所选 N 个**（可用于重新分析已完成的链接）；也可批量删除。
+- 详情面板中的 **分析 / 重新分析** 针对当前链接。
 - 分析进度条显示已完成数量，可随时 **取消**；已完成的结果会保留，被取消或尚未开始的链接恢复到待分析状态。
 - 设置中可开启 **导入后自动分析** 与 **抓取网页元数据**。
 

@@ -156,6 +156,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public bool HasActiveProvider => _services.ActiveProvider is not null;
+    public bool ShowAnalyzeButton => AllCount > 0 || IsAnalyzing;
     public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || PendingCount > 0);
 
     public string AnalyzePrimaryLabel
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return _loc.Format("AnalyzeSelectedFormat", SelectedCount);
             if (PendingCount > 0)
                 return _loc.Format("AnalyzePendingFormat", PendingCount);
-            return _loc.Get("AllAnalyzed");
+            return _loc.Get(AllCount == 0 ? "DetailAnalyze" : "AllAnalyzed");
         }
     }
 
@@ -203,6 +204,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnIsAnalyzingChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowCancel));
+        OnPropertyChanged(nameof(ShowAnalyzeButton));
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));
@@ -243,6 +245,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderCountText));
         OnPropertyChanged(nameof(CurrentModelText));
         OnPropertyChanged(nameof(HasActiveProvider));
+        OnPropertyChanged(nameof(ShowAnalyzeButton));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));
         OnPropertyChanged(nameof(IsLibraryEmpty));

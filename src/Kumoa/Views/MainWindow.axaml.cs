@@ -266,6 +266,83 @@ public partial class MainWindow : Window
         await _viewModel.MoveLinksToFolderAsync(ids, folder.Key);
     }
 
+    // ---------------------------------------------------------------------
+    // Sidebar folder hover quick-move & context menus
+    // ---------------------------------------------------------------------
+
+    private void OnFolderRowPointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderOptionViewModel folder })
+            folder.IsHovered = true;
+    }
+
+    private void OnFolderRowPointerExited(object? sender, PointerEventArgs e)
+    {
+        if (sender is Control { DataContext: FolderOptionViewModel folder })
+            folder.IsHovered = false;
+    }
+
+    private async void OnFolderMoveSelectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null || sender is not MenuItem { DataContext: FolderOptionViewModel folder })
+            return;
+        await _viewModel.QuickMoveToFolderAsync(folder.Key);
+    }
+
+    private void OnLinkCardContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_viewModel is null)
+            return;
+        if (sender is Control { DataContext: LinkItemViewModel item })
+            _viewModel.SelectedLink = item;
+    }
+
+    private void OnLinkMenuItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null || sender is not MenuItem { Tag: string action })
+            return;
+        switch (action)
+        {
+            case "open":
+                _viewModel.OpenSelectedCommand.Execute(null);
+                break;
+            case "edit":
+                if (_viewModel.SelectedLink is { } selected)
+                    _ = ShowLinkEditorAsync(selected.Model);
+                break;
+            case "analyze":
+                _viewModel.AnalyzeSelectedOneCommand.Execute(null);
+                break;
+            case "favorite":
+                _viewModel.ToggleFavoriteSelectedCommand.Execute(null);
+                break;
+            case "archive":
+                _viewModel.ToggleArchiveSelectedCommand.Execute(null);
+                break;
+            case "move":
+                _viewModel.MoveSelectedCommand.Execute(null);
+                break;
+            case "add-tags":
+                _viewModel.AddTagsSelectedCommand.Execute(null);
+                break;
+            case "remove-tags":
+                _viewModel.RemoveTagsSelectedCommand.Execute(null);
+                break;
+            case "check":
+                _viewModel.CheckSelectedLinkCommand.Execute(null);
+                break;
+            case "snapshot":
+                _viewModel.CapturePageSnapshotCommand.Execute(null);
+                break;
+            case "copy":
+                _viewModel.CopySelectedUrlCommand.Execute(null);
+                break;
+            case "delete":
+                _viewModel.DeleteSelectedCommand.Execute(null);
+                break;
+        }
+    }
+
     private static T? FindVisualAncestor<T>(Visual? source) where T : Visual
     {
         for (var current = source; current is not null; current = current.GetVisualParent())

@@ -123,9 +123,12 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FolderOptionViewModel">
                   <Grid ColumnDefinitions="18,*" Margin="{Binding IndentMargin}"
-                        DragDrop.AllowDrop="True" DragDrop.DragOver="OnFolderDragOver" DragDrop.Drop="OnFolderDrop">
+                        DragDrop.AllowDrop="True" DragDrop.DragOver="OnFolderDragOver" DragDrop.Drop="OnFolderDrop"
+                        PointerEntered="OnFolderRowPointerEntered" PointerExited="OnFolderRowPointerExited">
                     <Grid.ContextMenu>
                       <ContextMenu>
+                        <MenuItem Header="{DynamicResource FolderMenuMoveSelectionHere}" Click="OnFolderMoveSelectionClick" />
+                        <Separator />
                         <MenuItem Header="{DynamicResource FolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
                         <MenuItem Header="{DynamicResource FolderMenuRename}" Command="{Binding RenameCommand}" />
                         <MenuItem Header="{DynamicResource FolderMenuMove}" Command="{Binding MoveCommand}" />
@@ -141,15 +144,28 @@
                       </Panel>
                     </Button>
                     <Border Grid.Column="0" Width="18" IsVisible="{Binding HasNoChildren}" />
-                    <Button Grid.Column="1" Classes="sideRow" Classes.active="{Binding IsSelected}"
-                            Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}" Padding="6,6,9,6">
-                      <Grid ColumnDefinitions="20,*,Auto">
-                        <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="11" VerticalAlignment="Center" />
-                      </Grid>
-                    </Button>
+                    <Panel Grid.Column="1">
+                      <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
+                              Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}" Padding="6,6,9,6">
+                        <Grid ColumnDefinitions="20,*,Auto">
+                          <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="11" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsNotHovered}" />
+                        </Grid>
+                      </Button>
+                      <Button Classes="treeToggle" Width="24" Height="24" MinHeight="24" Padding="0"
+                              HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,5,0"
+                              IsVisible="{Binding IsHovered}"
+                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).QuickMoveToFolderCommand}"
+                              CommandParameter="{Binding Key}"
+                              IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanQuickMoveSelection}"
+                              ToolTip.ShowOnDisabled="True"
+                              ToolTip.Tip="{DynamicResource FolderQuickMoveTooltip}">
+                        <PathIcon Data="{StaticResource IconMoveHere}" Width="13" Height="13" />
+                      </Button>
+                    </Panel>
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -447,7 +463,28 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:LinkItemViewModel">
               <Border Classes="linkCard" Classes.current="{Binding IsCurrent}"
-                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnLinkCardDragOver" DragDrop.Drop="OnLinkCardDrop">
+                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnLinkCardDragOver" DragDrop.Drop="OnLinkCardDrop"
+                      ContextRequested="OnLinkCardContextRequested">
+                <Border.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="{DynamicResource DetailOpen}" Click="OnLinkMenuItemClick" Tag="open" />
+                    <MenuItem Header="{DynamicResource DetailEdit}" Click="OnLinkMenuItemClick" Tag="edit" />
+                    <Separator />
+                    <MenuItem Header="{Binding AnalyzeButtonText}" Click="OnLinkMenuItemClick" Tag="analyze" />
+                    <MenuItem Header="{Binding FavoriteMenuText}" Click="OnLinkMenuItemClick" Tag="favorite" />
+                    <MenuItem Header="{Binding ArchiveActionText}" Click="OnLinkMenuItemClick" Tag="archive" />
+                    <MenuItem Header="{DynamicResource BatchMoveAction}" Click="OnLinkMenuItemClick" Tag="move" />
+                    <Separator />
+                    <MenuItem Header="{DynamicResource BatchAddTagsAction}" Click="OnLinkMenuItemClick" Tag="add-tags" />
+                    <MenuItem Header="{DynamicResource BatchRemoveTagsAction}" Click="OnLinkMenuItemClick" Tag="remove-tags" />
+                    <Separator />
+                    <MenuItem Header="{DynamicResource DetailLinkHealthCheck}" Click="OnLinkMenuItemClick" Tag="check" />
+                    <MenuItem Header="{DynamicResource DetailCaptureSnapshot}" Click="OnLinkMenuItemClick" Tag="snapshot" />
+                    <MenuItem Header="{DynamicResource DetailCopy}" Click="OnLinkMenuItemClick" Tag="copy" />
+                    <Separator />
+                    <MenuItem Header="{DynamicResource DetailDelete}" Click="OnLinkMenuItemClick" Tag="delete" />
+                  </ContextMenu>
+                </Border.ContextMenu>
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
 
                   <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}"

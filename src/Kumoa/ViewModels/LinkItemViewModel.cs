@@ -101,6 +101,7 @@ public sealed partial class LinkItemViewModel : ObservableObject
 
     public bool IsFavorite => Model.IsFavorite;
     public bool IsNotFavorite => !Model.IsFavorite;
+    public string FavoriteMenuText => _loc.Get(IsFavorite ? "LinkMenuUnfavorite" : "LinkMenuFavorite");
 
     public bool IsBroken => Model.LinkHealth == LinkHealthStatus.Broken;
 

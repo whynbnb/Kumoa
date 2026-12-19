@@ -56,9 +56,14 @@ public sealed partial class FolderOptionViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsExpanded { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsHovered { get; set; }
+
     public bool IsCollapsed => !IsExpanded;
+    public bool IsNotHovered => !IsHovered;
 
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(IsCollapsed));
+    partial void OnIsHoveredChanged(bool value) => OnPropertyChanged(nameof(IsNotHovered));
 
     [RelayCommand]
     private void Select() => _actions.Select(Key);

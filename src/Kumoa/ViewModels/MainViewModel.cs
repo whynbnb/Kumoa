@@ -199,6 +199,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowCancelCheck => IsCheckingLinks;
     public bool CanCheckLinks => !IsCheckingLinks && !IsAnalyzing;
     public bool CanCaptureSnapshot => !IsCapturingSnapshot;
+    public bool CanQuickMoveSelection => SelectedCount > 0 || SelectedLink is not null;
 
     public bool HasFolders => _allFolders.Count > 0;
     public bool HasNoFolders => _allFolders.Count == 0;
@@ -435,6 +436,12 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(NoSelection));
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(CanSyncGitHub));
+        OnPropertyChanged(nameof(CanQuickMoveSelection));
+    }
+
+    partial void OnSelectedCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanQuickMoveSelection));
     }
 
     private void NotifyFilterFlags()
@@ -1111,6 +1118,48 @@ public sealed partial class MainViewModel : ObservableObject
         await MoveLinksCoreAsync(ids, targetId);
     }
 
+    [RelayCommand]
+    private async Task MoveSelectedAsync()
+    {
+        if (SelectedLink is null || RequestLinkMoveTarget is null)
+            return;
+        var linkId = SelectedLink.Id;
+        var targetId = await RequestLinkMoveTarget(1);
+        if (targetId is null)
+            return;
+
+        await MoveLinksCoreAsync([linkId], targetId);
+    }
+
+    /// <summary>Moves the checked links, or the selected link when nothing is checked, straight into a sidebar folder.</summary>
+    [RelayCommand]
+    public async Task QuickMoveToFolderAsync(string? folderId)
+    {
+        if (string.IsNullOrWhiteSpace(folderId) ||
+            !_allFolders.Any(f => string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var ids = GetQuickMoveLinkIds();
+        if (ids.Count == 0)
+        {
+            ShowToast(_loc.Get("ToastSelectLinkFirst"), isError: true);
+            return;
+        }
+
+        await MoveLinksCoreAsync(ids, folderId);
+    }
+
+    private List<string> GetQuickMoveLinkIds()
+    {
+        var validIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        var checkedValid = _checkedIds.Where(validIds.Contains).ToList();
+        if (checkedValid.Count > 0)
+            return checkedValid;
+        return SelectedLink is { } selected && validIds.Contains(selected.Id) ? [selected.Id] : [];
+    }
+
     /// <summary>Moves links to a folder (used by drag-and-drop onto sidebar folders).</summary>
     public async Task MoveLinksToFolderAsync(IReadOnlyList<string> ids, string folderId)
     {
@@ -1154,13 +1203,18 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task AddTagsCheckedAsync()
+    private Task AddTagsCheckedAsync() => AddTagsCoreAsync(_checkedIds.ToList(), single: false);
+
+    [RelayCommand]
+    private Task AddTagsSelectedAsync()
+        => SelectedLink is null ? Task.CompletedTask : AddTagsCoreAsync([SelectedLink.Id], single: true);
+
+    private async Task AddTagsCoreAsync(IReadOnlyList<string> ids, bool single)
     {
-        var ids = _checkedIds.ToList();
         if (ids.Count == 0 || RequestTextInput is null)
             return;
         var input = await RequestTextInput(
-            _loc.Get("BatchAddTagsTitle"),
+            _loc.Get(single ? "SingleAddTagsTitle" : "BatchAddTagsTitle"),
             _loc.Format("BatchAddTagsSubtitleFormat", ids.Count),
             _loc.Get("FieldTagsPlaceholder"),
             _loc.Get("BatchApplyAction"));
@@ -1181,13 +1235,18 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RemoveTagsCheckedAsync()
+    private Task RemoveTagsCheckedAsync() => RemoveTagsCoreAsync(_checkedIds.ToList(), single: false);
+
+    [RelayCommand]
+    private Task RemoveTagsSelectedAsync()
+        => SelectedLink is null ? Task.CompletedTask : RemoveTagsCoreAsync([SelectedLink.Id], single: true);
+
+    private async Task RemoveTagsCoreAsync(IReadOnlyList<string> ids, bool single)
     {
-        var ids = _checkedIds.ToList();
         if (ids.Count == 0 || RequestTextInput is null)
             return;
         var input = await RequestTextInput(
-            _loc.Get("BatchRemoveTagsTitle"),
+            _loc.Get(single ? "SingleRemoveTagsTitle" : "BatchRemoveTagsTitle"),
             _loc.Format("BatchRemoveTagsSubtitleFormat", ids.Count),
             _loc.Get("BatchRemoveTagsPlaceholder"),
             _loc.Get("BatchApplyAction"));

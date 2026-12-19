@@ -644,4 +644,13 @@
   <x:String x:Key="TipCaptureSnapshot">立即抓取当前网页的标题、描述与可读正文并保存为快照，不需要调用 LLM。</x:String>
   <x:String x:Key="ToastSnapshotSaved">已保存网页快照，可离线阅读正文。</x:String>
   <x:String x:Key="ToastSnapshotEmpty">未能从该网页提取内容。</x:String>
+
+  <!-- Sidebar quick move & link context menu -->
+  <x:String x:Key="FolderQuickMoveTooltip">移动所选链接到此收藏夹</x:String>
+  <x:String x:Key="FolderMenuMoveSelectionHere">将所选链接移动到此收藏夹</x:String>
+  <x:String x:Key="ToastSelectLinkFirst">请先选择一个链接，或勾选要移动的链接。</x:String>
+  <x:String x:Key="LinkMenuFavorite">收藏</x:String>
+  <x:String x:Key="LinkMenuUnfavorite">取消收藏</x:String>
+  <x:String x:Key="SingleAddTagsTitle">添加标签</x:String>
+  <x:String x:Key="SingleRemoveTagsTitle">移除标签</x:String>
 </ResourceDictionary>

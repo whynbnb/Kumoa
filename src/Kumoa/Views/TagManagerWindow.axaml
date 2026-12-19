@@ -1,0 +1,90 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        x:Class="Kumoa.Views.TagManagerWindow"
+        x:DataType="vm:TagManagerViewModel"
+        Title="{DynamicResource TagManagerTitle}"
+        Icon="/Assets/icon.ico"
+        Width="760" Height="580"
+        MinWidth="660" MinHeight="480"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,*" Margin="28,22,28,20">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Classes="h1" Text="{DynamicResource TagManagerTitle}" FontSize="22" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="caption" Text="{DynamicResource TagManagerSubtitle}" VerticalAlignment="Center" />
+          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TagManagerTip}" />
+        </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="primary" Command="{Binding DoneCommand}" Content="{DynamicResource SettingsDone}"
+              VerticalAlignment="Center" MinWidth="80" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="resultBanner" Classes.error="{Binding StatusIsError}"
+            IsVisible="{Binding HasStatus}" Margin="0,14,0,0">
+      <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="250,*" Margin="0,16,0,0">
+      <Border Grid.Column="0" Classes="sectionCard" Padding="8" Margin="0,0,14,0">
+        <Grid RowDefinitions="*,Auto">
+          <ListBox Grid.Row="0" Background="Transparent" BorderThickness="0"
+                   ItemsSource="{Binding Tags}" SelectedItem="{Binding SelectedTag, Mode=TwoWay}"
+                   IsVisible="{Binding HasTags}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TagManagerItemViewModel">
+                <Grid ColumnDefinitions="*,Auto" Margin="2,4">
+                  <StackPanel Grid.Column="0" Spacing="1">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding SourcesText}" IsVisible="{Binding HasSources}"
+                               TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding CountText}" Classes="caption" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="0" Classes="muted" Text="{DynamicResource TagManagerEmpty}" TextWrapping="Wrap"
+                     Margin="8" IsVisible="{Binding HasNoTags}" />
+          <Button Grid.Row="1" Classes="ghost small" Command="{Binding DeleteOrphansCommand}"
+                  Content="{DynamicResource TagManagerDeleteOrphans}" HorizontalAlignment="Left" Margin="4,8,4,4" />
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="sectionCard" Padding="18" VerticalAlignment="Top">
+        <Grid>
+          <TextBlock Classes="muted" Text="{DynamicResource TagManagerSelectHint}" TextWrapping="Wrap"
+                     IsVisible="{Binding HasNoSelection}" Margin="4,8" />
+          <StackPanel Spacing="12" IsVisible="{Binding HasSelection}">
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding SelectedName}" FontSize="18" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding SelectedCountText}" />
+              <TextBlock Classes="caption" Text="{Binding SelectedSourcesText}" IsVisible="{Binding HasSelectedSources}" />
+            </StackPanel>
+
+            <Border Classes="divider" />
+
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{DynamicResource TagManagerTargetLabel}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TagManagerTargetHint}" />
+              </StackPanel>
+              <TextBox Text="{Binding TargetName, Mode=TwoWay}" PlaceholderText="{DynamicResource TagManagerTargetPlaceholder}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="primary" Command="{Binding RenameOrMergeCommand}" Content="{DynamicResource TagManagerRenameAction}" />
+              <Button Classes="danger" Command="{Binding DeleteSelectedCommand}" Content="{DynamicResource TagManagerDeleteAction}" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

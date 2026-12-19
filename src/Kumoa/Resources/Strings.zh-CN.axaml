@@ -465,4 +465,33 @@
   <x:String x:Key="ToastLinksMovedFormat">已将 {0} 个链接移动到「{1}」。</x:String>
   <x:String x:Key="ToastTagsAddedFormat">已为 {0} 个链接添加标签：{1}。</x:String>
   <x:String x:Key="ToastTagsRemovedFormat">已从 {0} 个链接移除标签：{1}。</x:String>
+
+  <!-- Tag manager -->
+  <x:String x:Key="TagManageTooltip">管理标签：重命名、合并或删除</x:String>
+  <x:String x:Key="TagManagerTitle">标签管理</x:String>
+  <x:String x:Key="TagManagerSubtitle">重命名、合并或删除标签，保留链接与标签来源。</x:String>
+  <x:String x:Key="TagManagerTip">重命名时如果新名称已存在，会自动把当前标签合并到已有标签：同一链接在每个来源下的关联只保留一份，手动、导入、GitHub 与 AI 标签来源都不会丢失。删除标签会从所有链接（含回收站中的链接）上移除它。</x:String>
+  <x:String x:Key="TagManagerEmpty">还没有标签。</x:String>
+  <x:String x:Key="TagManagerSelectHint">从左侧选择一个标签以重命名、合并或删除。</x:String>
+  <x:String x:Key="TagManagerUnused">未使用</x:String>
+  <x:String x:Key="TagManagerLinkCountFormat">{0} 个链接</x:String>
+  <x:String x:Key="TagManagerSourcesFormat">来源：{0}</x:String>
+  <x:String x:Key="TagSourceManual">手动</x:String>
+  <x:String x:Key="TagSourceImported">导入</x:String>
+  <x:String x:Key="TagSourceGitHub">GitHub</x:String>
+  <x:String x:Key="TagSourceLlm">AI</x:String>
+  <x:String x:Key="TagManagerTargetLabel">新名称或已有标签</x:String>
+  <x:String x:Key="TagManagerTargetPlaceholder">例如：dotnet 或 .NET</x:String>
+  <x:String x:Key="TagManagerTargetHint">输入新名称将重命名该标签；输入已有标签的名称则把当前标签合并过去。</x:String>
+  <x:String x:Key="TagManagerRenameAction">重命名 / 合并</x:String>
+  <x:String x:Key="TagManagerDeleteAction">删除标签</x:String>
+  <x:String x:Key="TagManagerDeleteOrphans">清理孤立标签</x:String>
+  <x:String x:Key="TagManagerNameRequired">请输入新的标签名称或目标标签。</x:String>
+  <x:String x:Key="TagManagerSelectRequired">请先选择一个标签。</x:String>
+  <x:String x:Key="TagManagerRenamedFormat">已将「{0}」重命名为「{1}」。</x:String>
+  <x:String x:Key="TagManagerMergedFormat">已将「{0}」合并到「{1}」。</x:String>
+  <x:String x:Key="TagManagerDeletedFormat">已删除标签「{0}」。</x:String>
+  <x:String x:Key="TagManagerOrphansDeletedFormat">已清理 {0} 个孤立标签。</x:String>
+  <x:String x:Key="TagManagerDeleteConfirmTitle">删除标签？</x:String>
+  <x:String x:Key="TagManagerDeleteConfirmMessageFormat">将从所有链接中移除标签「{0}」（包括回收站中的链接）。是否继续？</x:String>
 </ResourceDictionary>

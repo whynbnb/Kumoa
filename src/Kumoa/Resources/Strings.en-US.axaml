@@ -465,4 +465,33 @@
   <x:String x:Key="ToastLinksMovedFormat">Moved {0} links to “{1}”.</x:String>
   <x:String x:Key="ToastTagsAddedFormat">Added tags to {0} links: {1}.</x:String>
   <x:String x:Key="ToastTagsRemovedFormat">Removed tags from {0} links: {1}.</x:String>
+
+  <!-- Tag manager -->
+  <x:String x:Key="TagManageTooltip">Manage tags: rename, merge or delete</x:String>
+  <x:String x:Key="TagManagerTitle">Tag manager</x:String>
+  <x:String x:Key="TagManagerSubtitle">Rename, merge or delete tags while keeping links and tag sources.</x:String>
+  <x:String x:Key="TagManagerTip">If the new name already exists, the selected tag is merged into it: each link keeps one association per source, so manual, imported, GitHub and AI tag sources are preserved. Deleting a tag removes it from every link, including links in the trash.</x:String>
+  <x:String x:Key="TagManagerEmpty">No tags yet.</x:String>
+  <x:String x:Key="TagManagerSelectHint">Select a tag on the left to rename, merge or delete it.</x:String>
+  <x:String x:Key="TagManagerUnused">Unused</x:String>
+  <x:String x:Key="TagManagerLinkCountFormat">{0} links</x:String>
+  <x:String x:Key="TagManagerSourcesFormat">Sources: {0}</x:String>
+  <x:String x:Key="TagSourceManual">Manual</x:String>
+  <x:String x:Key="TagSourceImported">Imported</x:String>
+  <x:String x:Key="TagSourceGitHub">GitHub</x:String>
+  <x:String x:Key="TagSourceLlm">AI</x:String>
+  <x:String x:Key="TagManagerTargetLabel">New name or existing tag</x:String>
+  <x:String x:Key="TagManagerTargetPlaceholder">e.g. dotnet or .NET</x:String>
+  <x:String x:Key="TagManagerTargetHint">Type a new name to rename this tag, or an existing tag name to merge this tag into it.</x:String>
+  <x:String x:Key="TagManagerRenameAction">Rename / merge</x:String>
+  <x:String x:Key="TagManagerDeleteAction">Delete tag</x:String>
+  <x:String x:Key="TagManagerDeleteOrphans">Clean orphan tags</x:String>
+  <x:String x:Key="TagManagerNameRequired">Enter a new tag name or a target tag.</x:String>
+  <x:String x:Key="TagManagerSelectRequired">Select a tag first.</x:String>
+  <x:String x:Key="TagManagerRenamedFormat">Renamed “{0}” to “{1}”.</x:String>
+  <x:String x:Key="TagManagerMergedFormat">Merged “{0}” into “{1}”.</x:String>
+  <x:String x:Key="TagManagerDeletedFormat">Deleted tag “{0}”.</x:String>
+  <x:String x:Key="TagManagerOrphansDeletedFormat">Removed {0} orphan tags.</x:String>
+  <x:String x:Key="TagManagerDeleteConfirmTitle">Delete tag?</x:String>
+  <x:String x:Key="TagManagerDeleteConfirmMessageFormat">The tag “{0}” will be removed from every link (including links in the trash). Continue?</x:String>
 </ResourceDictionary>

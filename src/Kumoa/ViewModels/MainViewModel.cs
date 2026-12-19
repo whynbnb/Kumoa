@@ -956,6 +956,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        if (_tagFilter is not null &&
+            !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
+        {
+            _tagFilter = null;
+        }
 
         var validIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         _checkedIds.RemoveWhere(id => !validIds.Contains(id));

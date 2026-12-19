@@ -1732,6 +1732,136 @@ public sealed class LinkRepository
     }
 
     // ---------------------------------------------------------------------
+    // Tag management: summaries, rename/merge, delete, orphan cleanup
+    // ---------------------------------------------------------------------
+
+    /// <summary>Lists every tag dictionary entry with how many active links use it and from which sources.</summary>
+    public async Task<IReadOnlyList<TagSummary>> GetTagSummariesAsync(CancellationToken ct = default)
+    {
+        var tags = await _fsql.Select<TagEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var assignments = await _fsql.Select<LinkTagEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var activeLinkIds = (await _fsql.Select<LinkEntity>().ToListAsync(l => l.Id, ct).ConfigureAwait(false))
+            .ToHashSet(StringComparer.Ordinal);
+        var tagNames = tags.ToDictionary(t => t.Id, t => t.Name);
+
+        return assignments
+            .Where(a => activeLinkIds.Contains(a.LinkId) && tagNames.ContainsKey(a.TagId))
+            .GroupBy(a => a.TagId)
+            .Select(g => new
+            {
+                Name = tagNames[g.Key],
+                Links = g.Select(a => a.LinkId).Distinct(StringComparer.Ordinal).Count(),
+                Sources = g.Select(a => a.Source).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList(),
+            })
+            .Concat(tags
+                .Where(t => assignments.All(a => a.TagId != t.Id))
+                .Select(t => new { Name = t.Name, Links = 0, Sources = new List<string>() }))
+            .OrderByDescending(x => x.Links)
+            .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(x => new TagSummary(x.Name, x.Links, x.Sources))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Renames a tag. When a tag with the new name already exists the two are merged: every link
+    /// association (keeping its source) is moved to the existing tag and the old tag row is removed.
+    /// </summary>
+    public async Task<TagMergeResult> RenameTagAsync(string oldName, string newName, CancellationToken ct = default)
+    {
+        var normalizedNew = TagNormalizer.Normalize([newName ?? string.Empty], maxTags: 1).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(normalizedNew))
+            throw new ArgumentException("A tag name is required.", nameof(newName));
+        var oldNorm = (oldName ?? string.Empty).Trim().ToLowerInvariant();
+        var newNorm = normalizedNew.ToLowerInvariant();
+
+        return await RunWriteAsync(() =>
+        {
+            TagMergeResult? result = null;
+            _fsql.Ado.Transaction(() =>
+            {
+                var tags = _fsql.Select<TagEntity>().ToList();
+                var source = tags.FirstOrDefault(t => string.Equals(t.NormalizedName, oldNorm, StringComparison.Ordinal))
+                    ?? throw new InvalidOperationException("TAG_NOT_FOUND");
+                var target = tags.FirstOrDefault(t =>
+                    t.Id != source.Id && string.Equals(t.NormalizedName, newNorm, StringComparison.Ordinal));
+
+                var sourceAssignments = _fsql.Select<LinkTagEntity>().Where(lt => lt.TagId == source.Id).ToList();
+                var affectedLinks = sourceAssignments.Select(a => a.LinkId).Distinct(StringComparer.Ordinal).Count();
+
+                if (target is null)
+                {
+                    source.Name = normalizedNew;
+                    source.NormalizedName = newNorm;
+                    _fsql.Update<TagEntity>().SetSource(source).ExecuteAffrows();
+                    result = new TagMergeResult(source.Name, normalizedNew, affectedLinks, Merged: false);
+                    return;
+                }
+
+                var existing = _fsql.Select<LinkTagEntity>()
+                    .Where(lt => lt.TagId == target.Id)
+                    .ToList()
+                    .Select(lt => (lt.LinkId, lt.Source))
+                    .ToHashSet();
+                foreach (var assignment in sourceAssignments)
+                {
+                    if (existing.Add((assignment.LinkId, assignment.Source)))
+                    {
+                        _fsql.Update<LinkTagEntity>()
+                            .Set(lt => lt.TagId, target.Id)
+                            .Where(lt => lt.LinkId == assignment.LinkId && lt.TagId == source.Id && lt.Source == assignment.Source)
+                            .ExecuteAffrows();
+                    }
+                    else
+                    {
+                        _fsql.Delete<LinkTagEntity>()
+                            .Where(lt => lt.LinkId == assignment.LinkId && lt.TagId == source.Id && lt.Source == assignment.Source)
+                            .ExecuteAffrows();
+                    }
+                }
+
+                _fsql.Delete<TagEntity>().Where(t => t.Id == source.Id).ExecuteAffrows();
+                result = new TagMergeResult(source.Name, target.Name, affectedLinks, Merged: true);
+            });
+            return result!;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes a tag and removes it from every link (including links currently in the trash).</summary>
+    public async Task<bool> DeleteTagAsync(string name, CancellationToken ct = default)
+    {
+        var normalized = (name ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized.Length == 0)
+            return false;
+
+        return await RunWriteAsync(() =>
+        {
+            var deleted = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                var tag = _fsql.Select<TagEntity>().Where(t => t.NormalizedName == normalized).First();
+                if (tag is null)
+                    return;
+                _fsql.Delete<LinkTagEntity>().Where(lt => lt.TagId == tag.Id).ExecuteAffrows();
+                _fsql.Delete<TagEntity>().Where(t => t.Id == tag.Id).ExecuteAffrows();
+                deleted = true;
+            });
+            return deleted;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Deletes tag dictionary rows that no link (active or in trash) references.</summary>
+    public async Task<int> DeleteOrphanTagsAsync(CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var used = _fsql.Select<LinkTagEntity>().ToList(lt => lt.TagId).Distinct().ToList();
+            if (used.Count == 0)
+                return _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
+            return _fsql.Delete<TagEntity>().Where(t => !used.Contains(t.Id)).ExecuteAffrows();
+        }, ct).ConfigureAwait(false);
+    }
+
+    // ---------------------------------------------------------------------
     // Tracked import sources and run history
     // ---------------------------------------------------------------------
 

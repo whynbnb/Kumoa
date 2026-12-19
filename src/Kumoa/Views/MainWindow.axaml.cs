@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private bool _settingsOpen;
     private bool _managerOpen;
+    private bool _tagsOpen;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -137,6 +138,25 @@ public partial class MainWindow : Window
     private async void OnSettingsClick(object? sender, RoutedEventArgs e) => await OpenSettingsAsync("general");
 
     private async void OnManageClick(object? sender, RoutedEventArgs e) => await OpenManagerAsync();
+
+    private async void OnManageTagsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_services is null || _tagsOpen)
+            return;
+
+        _tagsOpen = true;
+        try
+        {
+            var window = new TagManagerWindow(_services);
+            await window.ShowDialog(this);
+        }
+        finally
+        {
+            _tagsOpen = false;
+        }
+
+        await _viewModel.ReloadLinksAsync();
+    }
 
     private async Task OpenManagerAsync()
     {

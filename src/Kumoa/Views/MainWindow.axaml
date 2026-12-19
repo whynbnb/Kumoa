@@ -146,7 +146,13 @@
 
             <Border Classes="divider" Margin="8,16,8,16" />
 
-            <TextBlock Text="{DynamicResource NavTags}" Classes="sectionLabel" Margin="11,0,0,8" />
+            <Grid ColumnDefinitions="*,Auto" Margin="11,0,0,8">
+              <TextBlock Grid.Column="0" Text="{DynamicResource NavTags}" Classes="sectionLabel" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="treeToggle" Click="OnManageTagsClick"
+                      ToolTip.Tip="{DynamicResource TagManageTooltip}" Margin="0,-3,0,-3">
+                <PathIcon Data="{StaticResource IconSettings}" Width="12" Height="12" />
+              </Button>
+            </Grid>
 
             <ItemsControl ItemsSource="{Binding Tags}" IsVisible="{Binding HasTags}">
               <ItemsControl.ItemsPanel>

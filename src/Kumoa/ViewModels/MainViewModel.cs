@@ -122,12 +122,14 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsPendingSelected => _filterKind == "pending";
     public bool IsFavoritesSelected => _filterKind == "favorites";
     public bool IsGitHubSelected => _filterKind == "github";
+    public bool IsArchivedSelected => _filterKind == "archived";
 
-    public int AllCount => _allLinks.Count;
-    public int PendingCount => _allLinks.Count(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
-    public int AnalyzedCount => _allLinks.Count(l => l.AnalysisStatus == AnalysisStatus.Done);
-    public int FavoriteCount => _allLinks.Count(l => l.IsFavorite);
-    public int GitHubCount => _allLinks.Count(l => l.IsGitHub);
+    public int AllCount => _allLinks.Count(l => !l.IsArchived);
+    public int PendingCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
+    public int AnalyzedCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus == AnalysisStatus.Done);
+    public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && l.IsFavorite);
+    public int GitHubCount => _allLinks.Count(l => !l.IsArchived && l.IsGitHub);
+    public int ArchivedCount => _allLinks.Count(l => l.IsArchived);
     public int FilteredCount => Links.Count;
 
     public bool IsLibraryEmpty => _allLinks.Count == 0;
@@ -156,6 +158,7 @@ public sealed partial class MainViewModel : ObservableObject
         "pending" => _loc.Get("HeaderPendingTitle"),
         "favorites" => _loc.Get("HeaderFavoritesTitle"),
         "github" => _loc.Get("HeaderGitHubTitle"),
+        "archived" => _loc.Get("HeaderArchivedTitle"),
         _ => _loc.Get("HeaderAllTitle"),
     };
 
@@ -218,6 +221,67 @@ public sealed partial class MainViewModel : ObservableObject
             item.IsCurrent = ReferenceEquals(item, value);
         _currentLinkId = value?.Id;
         NotifySelectedChanged();
+        if (value is not null)
+            _ = LoadHistoryAsync(value);
+    }
+
+    private async Task LoadHistoryAsync(LinkItemViewModel item)
+    {
+        try
+        {
+            var analysis = await _services.Repository.GetAnalysisHistoryAsync(item.Id);
+            var pages = await _services.Repository.GetPageSnapshotsAsync(item.Id);
+            if (!ReferenceEquals(SelectedLink, item))
+                return;
+            item.SetHistory(analysis, pages, ApplyHistoryAsync);
+        }
+        catch (Exception)
+        {
+            // History is auxiliary; never let a history query break link selection.
+        }
+    }
+
+    private async Task ApplyHistoryAsync(long historyId)
+    {
+        var linkId = SelectedLink?.Id;
+        if (linkId is null)
+            return;
+        try
+        {
+            var applied = await _services.Repository.ApplyAnalysisHistoryAsync(historyId);
+            if (!applied)
+            {
+                ShowToast(_loc.Get("ToastHistoryApplyFailed"), isError: true);
+                return;
+            }
+            await ReloadLinksAsync(linkId);
+            ShowToast(_loc.Get("ToastHistoryApplied"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleArchiveSelectedAsync()
+    {
+        if (SelectedLink is null)
+            return;
+        var record = _allLinks.FirstOrDefault(l => l.Id == SelectedLink.Id);
+        if (record is null)
+            return;
+        var target = !record.IsArchived;
+        try
+        {
+            await _services.Repository.SetArchivedAsync(record.Id, target);
+            await ReloadLinksAsync(record.Id);
+            ShowToast(_loc.Get(target ? "ToastArchived" : "ToastUnarchived"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
     }
 
     partial void OnIsAnalyzingChanged(bool value)
@@ -249,6 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPendingSelected));
         OnPropertyChanged(nameof(IsFavoritesSelected));
         OnPropertyChanged(nameof(IsGitHubSelected));
+        OnPropertyChanged(nameof(IsArchivedSelected));
     }
 
     private void NotifyComputedState()
@@ -258,6 +323,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AnalyzedCount));
         OnPropertyChanged(nameof(FavoriteCount));
         OnPropertyChanged(nameof(GitHubCount));
+        OnPropertyChanged(nameof(ArchivedCount));
         OnPropertyChanged(nameof(FilteredCount));
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(HeaderSubtitle));
@@ -557,7 +623,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SetFilter(string kind)
     {
-        if (kind is not ("all" or "pending" or "favorites" or "github"))
+        if (kind is not ("all" or "pending" or "favorites" or "github" or "archived"))
             return;
         if (_filterKind == kind)
             return;
@@ -611,10 +677,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         query = _filterKind switch
         {
-            "pending" => query.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
-            "favorites" => query.Where(l => l.IsFavorite),
-            "github" => query.Where(l => l.IsGitHub),
-            _ => query,
+            "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
+            "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
+            "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
+            "archived" => query.Where(l => l.IsArchived),
+            _ => query.Where(l => !l.IsArchived),
         };
 
         if (_folderFilter is not null)
@@ -789,8 +856,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (paths.Count == 0)
             return;
 
-        var pending = new List<BookmarkEntry>();
-        var pendingFolders = new List<BookmarkFolder>();
+        var parsedFiles = new List<(string Path, BookmarkParseResult Parsed)>();
         var errors = new List<string>();
         foreach (var path in paths)
         {
@@ -800,10 +866,7 @@ public sealed partial class MainViewModel : ObservableObject
                 if (parsed.Entries.Count == 0 && parsed.Folders.Count == 0)
                     errors.Add($"{Path.GetFileName(path)}: {_loc.Get("ToastImportEmpty")}");
                 else
-                {
-                    pending.AddRange(parsed.Entries);
-                    pendingFolders.AddRange(parsed.Folders);
-                }
+                    parsedFiles.Add((path, parsed));
             }
             catch (Exception ex) when (ex is BookmarkFormatException or IOException or UnauthorizedAccessException)
             {
@@ -811,13 +874,31 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
-        if (pending.Count > 0 || pendingFolders.Count > 0)
+        if (parsedFiles.Count > 0)
             await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeImport"), "auto-import");
 
-        ImportResult importResult;
+        var added = 0;
+        var skipped = 0;
+        var foldersAdded = 0;
+        var recognized = new List<ImportResult>();
         try
         {
-            importResult = await _services.Repository.ImportAsync(pending, pendingFolders);
+            foreach (var (path, parsed) in parsedFiles)
+            {
+                var source = new ImportSourceDescriptor
+                {
+                    Browser = parsed.Browser,
+                    FileName = Path.GetFileName(path),
+                    FilePath = path,
+                    Format = parsed.Format,
+                };
+                var result = await _services.Repository.ImportFileAsync(parsed.Entries, parsed.Folders, source);
+                added += result.Added;
+                skipped += result.Skipped;
+                foldersAdded += result.FoldersAdded;
+                if (result.IsRecognizedSource)
+                    recognized.Add(result);
+            }
         }
         catch (Exception ex)
         {
@@ -826,24 +907,41 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await ReloadLinksAsync();
-        if (importResult.Added > 0 && importResult.FoldersAdded > 0)
-            ShowToast(_loc.Format("ToastImportedWithFoldersFormat", importResult.Added, importResult.FoldersAdded, importResult.Skipped));
-        else if (importResult.Added > 0)
-            ShowToast(_loc.Format("ToastImportedFormat", importResult.Added, importResult.Skipped));
-        else if (importResult.FoldersAdded > 0)
-            ShowToast(_loc.Format("ToastImportedFoldersFormat", importResult.FoldersAdded));
+        if (recognized.Count > 0)
+        {
+            var first = recognized[0];
+            var diffAdded = recognized.Sum(r => r.Diff?.Added.Count ?? 0);
+            var diffRemoved = recognized.Sum(r => r.Diff?.Removed.Count ?? 0);
+            var diffMoved = recognized.Sum(r => r.Diff?.Moved.Count ?? 0);
+            var diffRenamed = recognized.Sum(r => r.Diff?.Renamed.Count ?? 0);
+            ShowToast(_loc.Format(
+                "ToastTrackedImportFormat",
+                first.SourceName,
+                diffAdded,
+                diffRemoved,
+                diffMoved,
+                diffRenamed,
+                added,
+                skipped));
+        }
+        else if (added > 0 && foldersAdded > 0)
+            ShowToast(_loc.Format("ToastImportedWithFoldersFormat", added, foldersAdded, skipped));
+        else if (added > 0)
+            ShowToast(_loc.Format("ToastImportedFormat", added, skipped));
+        else if (foldersAdded > 0)
+            ShowToast(_loc.Format("ToastImportedFoldersFormat", foldersAdded));
         else if (errors.Count > 0)
             ShowToast(string.Join("  ", errors.Take(2)), isError: true);
-        else if (importResult.Skipped > 0)
-            ShowToast(_loc.Format("ToastImportNone", importResult.Skipped));
+        else if (skipped > 0)
+            ShowToast(_loc.Format("ToastImportNone", skipped));
         else
             ShowToast(_loc.Get("ToastImportEmpty"), isError: true);
 
-        if (importResult.Added > 0 &&
+        if (added > 0 &&
             _services.Settings.AutoAnalyzeAfterImport &&
             _services.ActiveProvider is not null)
         {
-            var newTargets = _allLinks.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
+            var newTargets = _allLinks.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
             if (newTargets.Count > 0)
                 await RunAnalysisAsync(newTargets);
         }

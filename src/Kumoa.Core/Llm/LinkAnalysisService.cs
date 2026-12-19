@@ -86,10 +86,15 @@ public sealed class LinkAnalysisService
                 try
                 {
                     page = await _pages.FetchAsync(pageUri, ct).ConfigureAwait(false);
-                    if (page is not null && string.IsNullOrWhiteSpace(link.Description) && !string.IsNullOrWhiteSpace(page.Description))
+                    if (page is not null)
                     {
-                        link.Description = page.Description;
-                        await _repository.UpdateDescriptionIfEmptyAsync(link.Id, page.Description, ct).ConfigureAwait(false);
+                        // Keep an append-only history of fetched page metadata snapshots.
+                        await _repository.AddPageSnapshotAsync(link.Id, link.Url, page, ct).ConfigureAwait(false);
+                        if (string.IsNullOrWhiteSpace(link.Description) && !string.IsNullOrWhiteSpace(page.Description))
+                        {
+                            link.Description = page.Description;
+                            await _repository.UpdateDescriptionIfEmptyAsync(link.Id, page.Description, ct).ConfigureAwait(false);
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)

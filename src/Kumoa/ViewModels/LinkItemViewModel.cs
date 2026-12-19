@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -100,6 +101,35 @@ public sealed partial class LinkItemViewModel : ObservableObject
 
     public bool IsFavorite => Model.IsFavorite;
     public bool IsNotFavorite => !Model.IsFavorite;
+
+    public bool IsArchived => Model.IsArchived;
+    public bool IsNotArchived => !Model.IsArchived;
+    public string ArchiveActionText => _loc.Get(IsArchived ? "DetailUnarchive" : "DetailArchive");
+
+    public ObservableCollection<AnalysisHistoryItemViewModel> AnalysisHistory { get; } = [];
+    public ObservableCollection<PageSnapshotItemViewModel> PageSnapshots { get; } = [];
+    public bool HasAnalysisHistory => AnalysisHistory.Count > 0;
+    public bool HasNoAnalysisHistory => AnalysisHistory.Count == 0;
+    public bool HasPageSnapshots => PageSnapshots.Count > 0;
+    public bool HasNoPageSnapshots => PageSnapshots.Count == 0;
+
+    /// <summary>Populates the history sections shown in the detail panel.</summary>
+    public void SetHistory(
+        IReadOnlyList<AnalysisHistoryRecord> analysis,
+        IReadOnlyList<PageSnapshotRecord> pages,
+        Func<long, Task> applyAnalysis)
+    {
+        AnalysisHistory.Clear();
+        foreach (var record in analysis)
+            AnalysisHistory.Add(new AnalysisHistoryItemViewModel(record, _loc, applyAnalysis));
+        PageSnapshots.Clear();
+        foreach (var record in pages)
+            PageSnapshots.Add(new PageSnapshotItemViewModel(record, _loc));
+        OnPropertyChanged(nameof(HasAnalysisHistory));
+        OnPropertyChanged(nameof(HasNoAnalysisHistory));
+        OnPropertyChanged(nameof(HasPageSnapshots));
+        OnPropertyChanged(nameof(HasNoPageSnapshots));
+    }
 
     public bool IsNew => Model.AnalysisStatus == AnalysisStatus.New;
     public bool IsAnalyzing => Model.AnalysisStatus == AnalysisStatus.Analyzing;

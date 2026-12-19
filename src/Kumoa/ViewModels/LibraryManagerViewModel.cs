@@ -39,6 +39,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     public ObservableCollection<SnapshotItemViewModel> Snapshots { get; } = [];
     public ObservableCollection<CleanupGroupViewModel> CleanupGroups { get; } = [];
+    public ObservableCollection<TrashLinkItemViewModel> DeletedLinks { get; } = [];
+    public ObservableCollection<TrashFolderItemViewModel> DeletedFolders { get; } = [];
+    public ObservableCollection<ImportRunItemViewModel> ImportRuns { get; } = [];
     public IReadOnlyList<CleanupModeOption> CleanupModes { get; }
 
     [ObservableProperty]
@@ -61,14 +64,41 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool HasNoSnapshots => Snapshots.Count == 0;
     public bool HasCleanupGroups => CleanupGroups.Count > 0;
     public bool HasNoCleanupGroups => CleanupGroups.Count == 0;
+    public bool HasDeletedLinks => DeletedLinks.Count > 0;
+    public bool HasDeletedFolders => DeletedFolders.Count > 0;
+    public bool HasNoTrashItems => DeletedLinks.Count == 0 && DeletedFolders.Count == 0;
+    public bool HasImportRuns => ImportRuns.Count > 0;
+    public bool HasNoImportRuns => ImportRuns.Count == 0;
     public string CleanupGroupCountText => _loc.Format("CleanupGroupCountFormat", CleanupGroups.Count);
 
     public bool IsBackupTab => _selectedTab == "backup";
     public bool IsCleanupTab => _selectedTab == "cleanup";
+    public bool IsTrashTab => _selectedTab == "trash";
+    public bool IsImportsTab => _selectedTab == "imports";
 
-    public string PageTitle => _loc.Get(_selectedTab == "backup" ? "ManagerTitleBackup" : "ManagerTitleCleanup");
-    public string PageSubtitle => _loc.Get(_selectedTab == "backup" ? "ManagerSubtitleBackup" : "ManagerSubtitleCleanup");
-    public string PageTip => _loc.Get(_selectedTab == "backup" ? "ManagerTipBackup" : "ManagerTipCleanup");
+    public string PageTitle => _loc.Get(_selectedTab switch
+    {
+        "cleanup" => "ManagerTitleCleanup",
+        "trash" => "ManagerTitleTrash",
+        "imports" => "ManagerTitleImports",
+        _ => "ManagerTitleBackup",
+    });
+
+    public string PageSubtitle => _loc.Get(_selectedTab switch
+    {
+        "cleanup" => "ManagerSubtitleCleanup",
+        "trash" => "ManagerSubtitleTrash",
+        "imports" => "ManagerSubtitleImports",
+        _ => "ManagerSubtitleBackup",
+    });
+
+    public string PageTip => _loc.Get(_selectedTab switch
+    {
+        "cleanup" => "ManagerTipCleanup",
+        "trash" => "ManagerTipTrash",
+        "imports" => "ManagerTipImports",
+        _ => "ManagerTipBackup",
+    });
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
 
@@ -88,24 +118,39 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         {
             await LoadSnapshotsAsync();
             await LoadCleanupGroupsAsync();
+            await LoadTrashAsync();
+            await LoadImportsAsync();
         });
     }
 
     [RelayCommand]
     private async Task SelectTabAsync(string tab)
     {
-        if (tab is not ("backup" or "cleanup") || _selectedTab == tab)
+        if (tab is not ("backup" or "cleanup" or "trash" or "imports") || _selectedTab == tab)
             return;
         _selectedTab = tab;
         OnPropertyChanged(nameof(IsBackupTab));
         OnPropertyChanged(nameof(IsCleanupTab));
+        OnPropertyChanged(nameof(IsTrashTab));
+        OnPropertyChanged(nameof(IsImportsTab));
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageSubtitle));
         OnPropertyChanged(nameof(PageTip));
-        if (_selectedTab == "backup")
-            await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSnapshotsAsync);
-        else
-            await RunBusyAsync(_loc.Get("ManagerLoading"), LoadCleanupGroupsAsync);
+        switch (_selectedTab)
+        {
+            case "backup":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSnapshotsAsync);
+                break;
+            case "cleanup":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadCleanupGroupsAsync);
+                break;
+            case "trash":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadTrashAsync);
+                break;
+            case "imports":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadImportsAsync);
+                break;
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -474,6 +519,175 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     }
 
     // ---------------------------------------------------------------------
+    // Trash (soft delete)
+    // ---------------------------------------------------------------------
+
+    private async Task LoadTrashAsync()
+    {
+        var deletedLinks = await _services.Repository.GetDeletedLinksAsync();
+        var deletedFolders = await _services.Repository.GetDeletedFoldersAsync();
+        var deletedFolderIds = deletedFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+
+        // Only show folder roots (a deleted child whose parent is deleted is restored with it) and
+        // links whose folder is not itself in the trash.
+        var folderRoots = deletedFolders
+            .Where(f => string.IsNullOrEmpty(f.ParentId) || !deletedFolderIds.Contains(f.ParentId))
+            .OrderByDescending(f => f.DeletedAtUtc)
+            .ThenBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        var visibleLinks = deletedLinks
+            .Where(l => string.IsNullOrEmpty(l.FolderId) || !deletedFolderIds.Contains(l.FolderId))
+            .ToList();
+
+        DeletedFolders.Clear();
+        foreach (var folder in folderRoots)
+        {
+            DeletedFolders.Add(new TrashFolderItemViewModel(
+                folder,
+                _loc,
+                RestoreDeletedFolderAsync,
+                PurgeDeletedFolderAsync));
+        }
+
+        DeletedLinks.Clear();
+        foreach (var link in visibleLinks)
+        {
+            DeletedLinks.Add(new TrashLinkItemViewModel(
+                link,
+                _loc,
+                RestoreDeletedLinkAsync,
+                PurgeDeletedLinkAsync));
+        }
+
+        OnPropertyChanged(nameof(HasDeletedLinks));
+        OnPropertyChanged(nameof(HasDeletedFolders));
+        OnPropertyChanged(nameof(HasNoTrashItems));
+    }
+
+    private async Task RestoreDeletedLinkAsync(string id)
+    {
+        if (IsBusy)
+            return;
+        await RunBusyAsync(_loc.Get("ManagerRestoring"), async () =>
+        {
+            var result = await _services.Repository.RestoreLinksAsync([id]);
+            await LoadTrashAsync();
+            if (result.Restored > 0)
+            {
+                SetStatus(_loc.Get("TrashRestoreLinkSuccess"));
+                LibraryChanged?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                SetStatus(_loc.Get("TrashRestoreLinkSkipped"), isError: true);
+            }
+        });
+    }
+
+    private async Task PurgeDeletedLinkAsync(string id)
+    {
+        if (IsBusy)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(_loc.Get("TrashPurgeConfirmTitle"), _loc.Get("TrashPurgeLinkConfirmMessage")))
+        {
+            return;
+        }
+
+        await RunBusyAsync(_loc.Get("ManagerDeleting"), async () =>
+        {
+            await _services.Repository.PurgeLinkAsync(id);
+            await LoadTrashAsync();
+            SetStatus(_loc.Get("TrashPurgedMessage"));
+        });
+    }
+
+    private async Task RestoreDeletedFolderAsync(string id)
+    {
+        if (IsBusy)
+            return;
+        await RunBusyAsync(_loc.Get("ManagerRestoring"), async () =>
+        {
+            try
+            {
+                var result = await _services.Repository.RestoreFolderAsync(id);
+                await LoadTrashAsync();
+                await LoadCleanupGroupsAsync();
+                SetStatus(result.LinksSkipped > 0
+                    ? _loc.Format("TrashRestoreFolderSkippedFormat", result.FoldersRestored, result.LinksRestored, result.LinksSkipped)
+                    : _loc.Format("TrashRestoreFolderSuccessFormat", result.FoldersRestored, result.LinksRestored));
+                if (result.FoldersRestored > 0 || result.LinksRestored > 0)
+                    LibraryChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch (InvalidOperationException ex) when (ex.Message == "DUPLICATE_FOLDER")
+            {
+                SetStatus(_loc.Get("FolderDuplicateError"), isError: true);
+            }
+        });
+    }
+
+    private async Task PurgeDeletedFolderAsync(string id)
+    {
+        if (IsBusy)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(_loc.Get("TrashPurgeConfirmTitle"), _loc.Get("TrashPurgeFolderConfirmMessage")))
+        {
+            return;
+        }
+
+        await RunBusyAsync(_loc.Get("ManagerDeleting"), async () =>
+        {
+            await _services.Repository.PurgeFolderAsync(id);
+            await LoadTrashAsync();
+            SetStatus(_loc.Get("TrashPurgedMessage"));
+        });
+    }
+
+    [RelayCommand]
+    private async Task CompactAsync()
+    {
+        if (IsBusy)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(_loc.Get("TrashCompactConfirmTitle"), _loc.Get("TrashCompactConfirmMessage")))
+        {
+            return;
+        }
+
+        await RunBusyAsync(_loc.Get("ManagerCompacting"), async () =>
+        {
+            var result = await _services.Repository.CompactAsync();
+            await LoadTrashAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            SetStatus(_loc.Format(
+                "TrashCompactSuccessFormat",
+                result.LinksPurged,
+                result.FoldersPurged,
+                result.TagsPurged,
+                FormatSize(result.SizeBeforeBytes),
+                FormatSize(result.SizeAfterBytes)));
+            if (result.LinksPurged > 0 || result.FoldersPurged > 0)
+                LibraryChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Import tracking history
+    // ---------------------------------------------------------------------
+
+    private async Task LoadImportsAsync()
+    {
+        var runs = await _services.Repository.GetImportRunsAsync(limit: 100);
+        ImportRuns.Clear();
+        foreach (var run in runs)
+            ImportRuns.Add(new ImportRunItemViewModel(run, _loc));
+        OnPropertyChanged(nameof(HasImportRuns));
+        OnPropertyChanged(nameof(HasNoImportRuns));
+    }
+
+    // ---------------------------------------------------------------------
     // Shared helpers
     // ---------------------------------------------------------------------
 
@@ -506,4 +720,13 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     private static string FormatTime(DateTimeOffset value)
         => value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes >= 1024 * 1024)
+            return (bytes / 1024d / 1024d).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+        if (bytes >= 1024)
+            return (bytes / 1024d).ToString("0.0", CultureInfo.InvariantCulture) + " KB";
+        return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+    }
 }

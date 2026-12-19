@@ -22,13 +22,16 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
   - **Firefox JSON**：Firefox 的 `bookmarks-*.json` 备份。
 - **无限层级文件夹**：导入时按原始目录树保存每个文件夹，保留同级顺序与书签原始顺序，空文件夹也会导入；重复导入会按路径合并复用已有文件夹，不会重复创建。
 - 支持按钮选择文件或直接把文件拖到窗口中，可一次导入多个文件；重复 URL 自动跳过并汇报数量。
+- **导入追踪**：每次导入的收藏夹（导出文件）都会被记录为可识别的来源；再次导入同一收藏夹（同浏览器且文件名一致或内容重合度高）时，会识别为同一个并记录与上次导入相比的 **新增 / 移除 / 移动 / 重命名** 链接与文件夹差异。重复导入只处理新增的链接与文件夹，已有链接的标题、位置等不会被旧导出内容覆盖，本地已删除的链接也不会被旧导出重新加回。
 - 手动添加、编辑、删除链接；编辑标题、网址、收藏夹、描述/笔记和标签。收藏夹路径用 `/` 分隔任意层级（如 `开发 / 工具 / 命令行`），保存时自动创建缺失目录。
+- **软删除（回收站）**：删除链接或文件夹只是软删除，会进入数据管理的“回收站”并保留标签与分析信息，可单个或整组恢复；只有主动“彻底删除”或“清空回收站并压缩数据库”才会真正移出数据库。
+- **归档**：可归档链接（不等同于删除），归档链接从常规视图隐藏，可在侧边栏“归档”中查看并随时取消归档。
 - 关键字即时搜索（标题、URL、摘要、描述、标签、文件夹、GitHub 信息）。
-- 侧边栏按“全部 / 待分析 / 收藏 / GitHub 仓库”筛选，并以可折叠树展示收藏夹（点击父文件夹会包含其所有子文件夹中的链接），也可按标签进一步钻取。
-- 收藏夹支持右键菜单与新建：新建子文件夹、重命名、移动到其他文件夹或根目录、删除整个文件夹（含子文件夹及其中的链接，删除前自动保存快照）；收藏夹标题旁的 `+` 可创建顶层文件夹。
+- 侧边栏按“全部 / 待分析 / 收藏 / GitHub 仓库 / 归档”筛选，并以可折叠树展示收藏夹（点击父文件夹会包含其所有子文件夹中的链接），也可按标签进一步钻取。
+- 收藏夹支持右键菜单与新建：新建子文件夹、重命名、移动到其他文件夹或根目录、删除整个文件夹（移入回收站，含子文件夹及其中的链接，删除前自动保存快照）；收藏夹标题旁的 `+` 可创建顶层文件夹。
 - 按最近导入、原始导入顺序、标题 A–Z、GitHub 星标排序。
 - 收藏（星标）、多选复选框、批量删除；选中复选框后可批量分析或重新分析。
-- 右侧详情面板展示 AI 摘要、分类、标签、描述、GitHub 仓库卡片（Star、Fork、语言、许可证、Topics、同步时间）和来源信息。
+- 右侧详情面板展示 AI 摘要、分类、标签、描述、GitHub 仓库卡片（Star、Fork、语言、许可证、Topics、同步时间）、来源信息，以及 **分析历史** 与 **网页快照历史**。
 
 ### 备份、导出、时间切片快照与批量清理
 
@@ -44,8 +47,13 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
   - 快照保存在数据目录的 `snapshots/` 中（与完整备份相同的 JSON 格式，权限 `0600`），自动快照最多保留最近 30 个，手动快照不会被自动清理。
   - 支持对任意快照 **恢复 / 导出 / 删除**；导出的快照文件可当作普通完整备份导入恢复。
 - **批量清理**：
-  - 可按 **分类 / 收藏夹（含子文件夹）/ 标签 / 域名** 分组查看链接数量，并一键删除整组链接。
-  - 删除前先要求确认并自动保存快照；删除链接后空文件夹仍会保留，孤立标签会自动清理。
+  - 可按 **分类 / 收藏夹（含子文件夹）/ 标签 / 域名** 分组查看链接数量，并一键把整组链接移到回收站。
+  - 删除前先要求确认并自动保存快照；删除链接后空文件夹仍会保留，孤立标签只在主动“清空回收站并压缩数据库”时清理。
+- **回收站与压缩**：
+  - 列出软删除的文件夹（按删除批次整体恢复）和链接，可 **恢复** 或 **彻底删除**。
+  - **清空回收站并压缩数据库**：在确认后永久清除回收站中的链接与文件夹、清理孤立标签与关联，并执行 SQLite `VACUUM` 回收磁盘空间。
+- **导入记录**：
+  - 查看每个被追踪收藏夹的每次导入（时间、浏览器、文件、导入/跳过数量）及与上次导入相比的差异明细。
 
 ### AI 链接分析（Microsoft Agent Framework）
 
@@ -56,7 +64,10 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
   3. **普通链接**：可选抓取网页标题、Meta 描述与正文摘录（8 秒超时、最多 256 KB），提升摘要准确度；站点无法访问时自动降级为仅用书签信息。
   4. 调用 MAF `AIAgent.RunAsync` 生成结构化结果；若首次输出不是合法 JSON，会自动追问修复一次；仍失败则记录失败原因。
   5. 以 FreeSql 事务写回 SQLite 并实时刷新界面；取消或失败会正确恢复/标记状态。
-- 标签按来源分层保存（`manual` / `imported` / `github` / `llm`）：重新分析只替换 LLM 生成的标签，不会覆盖手动标签、书签自带标签或 GitHub 标签，并自动清理孤立标签。
+- 标签按来源分层保存（`manual` / `imported` / `github` / `llm`）：重新分析只替换 LLM 生成的标签，不会覆盖手动标签、书签自带标签或 GitHub 标签；孤立标签不会自动真删除，而是在主动压缩数据库时清理。
+- **历史记录**：
+  - 每次 LLM 分析（成功或失败）都会追加一条分析历史（摘要、分类、标签、提供商、模型、时间、错误信息）；在详情面板可查看历史并点击“应用”恢复之前某次成功的摘要、分类与 LLM 标签。
+  - 分析普通链接时抓取的网页标题、描述、站点名与正文摘录会保存为网页快照历史，可在详情面板按时间查看。
 - 摘要、标签与分类语言跟随当前界面语言（中文或英文）；每次分析的提供商名称与模型记录在链接上。
 - 自动/手动分析：主按钮默认分析全部待处理（未分析或上次失败）的链接；勾选链接后按钮变为分析所选（包含重新分析）；详情面板可对单个链接重新分析。
 - 导入后自动分析可在设置中开启；支持分析进度与取消。
@@ -106,6 +117,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 - 所有书签、标签、分析结果与配置只保存在本机 SQLite 与 JSON 文件中。
 - 默认数据目录：`~/Library/Application Support/Kumoa`（macOS）、`%LOCALAPPDATA%\Kumoa`（Windows）、`~/.local/share/Kumoa`（Linux）；可用环境变量 `KUMOA_DATA_DIR` 覆盖，也可在“设置 → 关于”查看并打开。
 - 文件：`kumoa.db`（SQLite，WAL 模式）、`settings.json`、`providers.json`；快照位于 `snapshots/` 目录（完整备份 JSON，权限 `0600`）。
+- 数据策略：所有业务删除均通过 FreeSql AOP 转为软删除（`IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`），常规查询由全局过滤器自动排除回收站数据；只有回收站中的“彻底删除”或“清空回收站并压缩数据库”会在显式 bypass 作用域内执行物理删除。
 - 配置文件保存为仅当前用户可读写（Unix 权限 `0600`）；API Key、GitHub Token、可能包含认证信息的代理地址以明文存储在这两个本地文件中（未加密）。请不要将这些文件提交到版本库或共享给他人。
 - API Key 只发送到你配置的模型端点；GitHub Token 只发送给 `api.github.com`；页面元数据抓取只访问书签 URL 本身。
 
@@ -146,7 +158,7 @@ scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x
 open dist/Kumoa.app
 ```
 
-脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.3.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.4.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
 
 ### 其他平台
 
@@ -163,7 +175,7 @@ Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--mana
 
 - `--settings`：启动后直接打开设置窗口，可指定标签页（默认 `providers`）。
 - `--add-link`：启动后直接打开“添加链接”对话框。
-- `--manage`：启动后直接打开“数据管理”（备份、快照与批量清理）窗口。
+- `--manage`：启动后直接打开“数据管理”（备份、快照、批量清理、回收站与导入记录）窗口。
 
 ### 测试
 
@@ -171,7 +183,7 @@ Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--mana
 dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
 ```
 
-单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、FreeSql 仓库（CodeFirst 建表与索引同步、并发写入、标签来源语义、文件夹增删改名与移动）、完整备份/恢复与快照生命周期、HTML 导出回读、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
+单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、FreeSql 仓库（CodeFirst 建表与索引同步、并发写入、标签来源语义、文件夹增删改名与移动）、FreeSql AOP 软删除与回收站恢复/彻底删除/压缩、归档、分析历史与网页快照历史、收藏夹导入追踪与差异识别、完整备份/恢复与快照生命周期、HTML 导出回读、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
 
 可选的在线集成测试（默认在缺少环境变量时自动跳过）：
 
@@ -247,7 +259,7 @@ src/
   Kumoa.Core/                  # 与 UI 无关的核心库（net10.0）
     Models/                    # LinkRecord、BookmarkEntry、配置模型等
     Parsing/                   # Netscape HTML、Chromium JSON、Firefox JSON 解析
-    Storage/                   # FreeSql ORM：实体（LinkEntity/TagEntity/LinkTagEntity）、CodeFirst 同步与索引、仓库操作
+    Storage/                   # FreeSql ORM：实体、CodeFirst 同步与索引、AOP 软删除（SoftDeleteAop）、导入追踪与差异（ImportTracking）、仓库操作
     Llm/                       # MAF AIAgent 调用、Prompt、JSON 解析/修复、分析编排
     Services/                  # GitHub REST 客户端、网页元数据抓取
     Networking/                # HTTP/SOCKS5 代理校验、绕过逻辑、HttpClient 工厂
@@ -290,23 +302,27 @@ Kumoa.Core
 - 后台分析在克隆的 `LinkRecord` 上执行，UI 线程只读取自身记录；每完成一个链接即通过 FreeSql 重新读取并刷新界面，避免跨线程数据竞争。
 - 批量分析使用 `SemaphoreSlim(3, 3)` 限制并发，共用 `CancellationTokenSource` 取消。
 - 标签按来源写入 `LinkTags(LinkId, TagId, Source)`，查询时去重合并，因此同一标签可同时来自 GitHub 与 LLM，而重新分析只清理 `llm` 来源。
+- 软删除由 FreeSql `Aop.CommandBefore` 拦截：任何针对 `kumoa_link` / `kumoa_folder` 的 `DELETE` 都会被改写为带批次与时间戳的 `UPDATE`；`GlobalFilter` 使常规查询自动排除已删除行。归档（`IsArchived`）与删除是两套独立状态。
 
 ## 数据库与 FreeSql ORM
 
 数据库访问全部通过 **FreeSql**（`IFreeSql`）完成，不再直接拼接 SQL 或使用 ADO.NET 进行业务读写：
 
-- 实体位于 `src/Kumoa.Core/Storage/Entities.cs`：
-  - `LinkEntity` → `kumoa_link`（书签字段、所属文件夹 `FolderId`、原始顺序 `SortOrder`、分析状态、GitHub 元数据）
-  - `FolderEntity` → `kumoa_folder`（`ParentId` 表示父子关系，`PathKey` 为大小写不敏感的唯一路径键，`SortOrder` 保留同级顺序，支持任意深度与空文件夹）
+- 实体位于 `src/Kumoa.Core/Storage/Entities.cs`，完整表结构与数据策略见 [`docs/DATABASE.md`](docs/DATABASE.md)：
+  - `LinkEntity` → `kumoa_link`（书签字段、所属文件夹 `FolderId`、原始顺序 `SortOrder`、分析状态、GitHub 元数据、归档 `IsArchived`、软删除 `IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、活跃唯一键 `ActiveUrlKey`）
+  - `FolderEntity` → `kumoa_folder`（`ParentId` 父子关系、`PathKey` 路径键、`ActivePathKey` 活跃唯一键、`SortOrder`、软删除字段）
   - `TagEntity` → `kumoa_tag`（标签字典，`NormalizedName` 唯一）
   - `LinkTagEntity` → `kumoa_link_tag`（链接-标签多对多及来源：`manual` / `imported` / `github` / `llm`）
-- 表结构与索引由 FreeSql 特性声明，并在 `LinkRepository.InitializeAsync()` 中通过 `Orm.CodeFirst.SyncStructure(...)` 自动同步/迁移，无需手写 SQL 脚本：
-  - 常规索引：`idx_kumoa_link_imported_at`、`idx_kumoa_link_created_at`、`idx_kumoa_link_folder`、`idx_kumoa_link_folder_id`、`idx_kumoa_link_sort_order`、`idx_kumoa_link_status`、`idx_kumoa_link_tag_tag`、`idx_kumoa_folder_parent`、`idx_kumoa_folder_sort_order`
-  - 唯一索引：`idx_kumoa_link_normalized_url`（URL 去重）、`uk_kumoa_tag_normalized_name`（标签不区分大小写唯一）、`uk_kumoa_folder_path_key`（文件夹路径唯一）
-- 旧版本数据库升级时会自动补建 `kumoa_folder` 表与链接的 `FolderId` / `SortOrder` 列，并根据已有 `FolderPath` 文本重建文件夹树，无需删除旧库。
-- 增删改查、批量导入、分析结果写回与孤立标签清理均通过 FreeSql 的 `Select` / `Insert` / `Update` / `Delete` API 完成；多步写入使用 `Orm.Ado.Transaction(...)` 事务。
+  - `AnalysisHistoryEntity` → `kumoa_analysis_history`（LLM 分析历史：摘要、分类、标签 JSON、提供商、模型、成功/失败与错误）
+  - `PageSnapshotEntity` → `kumoa_page_snapshot`（网页元数据快照历史）
+  - `ImportSourceEntity` → `kumoa_import_source`（被追踪的收藏夹来源与上次导入清单）
+  - `ImportRunEntity` → `kumoa_import_run`（每次导入的结果与差异 JSON）
+- 表结构与索引由 FreeSql 特性声明，并在 `LinkRepository.InitializeAsync()` 中通过 `Orm.CodeFirst.SyncStructure(...)` 自动同步，无需手写 SQL 脚本。
+- **唯一约束只在活跃数据上生效**：URL 与文件夹路径的唯一索引位于可空的 `ActiveUrlKey` / `ActivePathKey` 上；软删除时由 AOP 将其置空，因此回收站中的旧数据不会阻止重新创建相同 URL 或文件夹。
+- **软删除 AOP**：`SoftDeleteAop` 订阅 `Orm.Aop.CommandBefore`，把 `DELETE FROM kumoa_link` / `DELETE FROM kumoa_folder` 改写为设置 `IsDeleted`、`DeletedAtUtc`、`DeletedBatchId` 的 `UPDATE`；仓库的每次写操作共享一个批次 ID，以便按批次整体恢复文件夹及其内容。`Orm.GlobalFilter` 注册 `soft_delete` 过滤器，常规查询/更新/删除自动排除回收站数据；回收站查询、恢复、彻底删除与压缩通过 `DisableGlobalFilter` 或显式 bypass 作用域操作。
+- 归档、分析历史、网页快照、导入来源与导入记录均由 FreeSql 实体与 CodeFirst 管理；所有业务读写都通过 FreeSql 的 `Select` / `Insert` / `Update` / `Delete` API 完成，多步写入使用 `Orm.Ado.Transaction(...)` 事务。
 - 写操作通过仓库内的 `SemaphoreSlim` 串行化，避免多个并发分析任务同时写入 SQLite 时出现 `database is locked`。
-- 当前仍处于开发阶段，不保证与早期手写 SQLite 表结构的兼容性；数据库由 FreeSql CodeFirst 直接创建和演进，`kumoa.db` 可随时删除重建。
+- 当前仍处于开发阶段，不保证与早期手写 SQLite 表结构的兼容性；数据库由 FreeSql CodeFirst 直接创建和演进，暂不提供额外迁移步骤，开发环境可随时删除 `kumoa.db` 重建。
 - `LinkRepository.Orm` 暴露底层 `IFreeSql` 实例，后续新增实体或索引时可以直接复用其 CodeFirst 同步、事务与查询能力。
 
 ## 已知限制

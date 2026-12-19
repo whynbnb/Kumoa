@@ -179,6 +179,10 @@ public class LinkRepositoryTests
         Assert.Contains("kumoa_tag", tables);
         Assert.Contains("kumoa_link_tag", tables);
         Assert.Contains("kumoa_folder", tables);
+        Assert.Contains("kumoa_analysis_history", tables);
+        Assert.Contains("kumoa_page_snapshot", tables);
+        Assert.Contains("kumoa_import_source", tables);
+        Assert.Contains("kumoa_import_run", tables);
 
         var indexes = repo.Orm.Ado.Query<string>(
             "select name from sqlite_master where type = 'index' and name not like 'sqlite_%';");
@@ -191,19 +195,35 @@ public class LinkRepositoryTests
                      "idx_kumoa_link_folder_id",
                      "idx_kumoa_link_sort_order",
                      "idx_kumoa_link_status",
+                     "uk_kumoa_link_active_url",
+                     "idx_kumoa_link_deleted",
+                     "idx_kumoa_link_archived",
                      "uk_kumoa_tag_normalized_name",
                      "idx_kumoa_link_tag_tag",
-                     "uk_kumoa_folder_path_key",
+                     "idx_kumoa_folder_path_key",
+                     "uk_kumoa_folder_active_path",
+                     "idx_kumoa_folder_deleted",
                      "idx_kumoa_folder_parent",
                      "idx_kumoa_folder_sort_order",
+                     "idx_kumoa_analysis_history_link",
+                     "idx_kumoa_page_snapshot_link",
+                     "idx_kumoa_import_source_browser",
+                     "idx_kumoa_import_run_source",
                  })
         {
             Assert.Contains(expected, indexes);
         }
 
-        var uniqueIndexSql = repo.Orm.Ado.Query<string>(
+        // Uniqueness now lives on nullable active keys so trashed rows never block re-adding a URL/path.
+        var normalizedIndexSql = repo.Orm.Ado.Query<string>(
             "select sql from sqlite_master where type = 'index' and name = 'idx_kumoa_link_normalized_url';").Single();
-        Assert.Contains("UNIQUE", uniqueIndexSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UNIQUE", normalizedIndexSql, StringComparison.OrdinalIgnoreCase);
+        var activeUrlIndexSql = repo.Orm.Ado.Query<string>(
+            "select sql from sqlite_master where type = 'index' and name = 'uk_kumoa_link_active_url';").Single();
+        Assert.Contains("UNIQUE", activeUrlIndexSql, StringComparison.OrdinalIgnoreCase);
+        var activePathIndexSql = repo.Orm.Ado.Query<string>(
+            "select sql from sqlite_master where type = 'index' and name = 'uk_kumoa_folder_active_path';").Single();
+        Assert.Contains("UNIQUE", activePathIndexSql, StringComparison.OrdinalIgnoreCase);
 
         // Schema sync is idempotent and keeps existing data.
         await repo.AddLinkAsync(LinkFactory.CreateManual("https://example.com/keep", "Keep", "", "", []), []);
@@ -517,6 +537,12 @@ public class LinkRepositoryTests
         var remaining = await repo.GetLinksAsync();
         var onlyReading = Assert.Single(remaining);
         Assert.Equal("https://example.com/reading", onlyReading.Url);
+        // Deleted data stays in the trash with its tags until an explicit compact.
+        var trashed = Assert.Single(await repo.GetDeletedLinksAsync());
+        Assert.Equal("https://example.com/sub", trashed.Url);
+        Assert.Contains("only-sub", trashed.Tags);
+        Assert.Contains(repo.Orm.Select<TagEntity>().ToList(), tag => tag.Name == "only-sub");
+        await repo.CompactAsync();
         Assert.DoesNotContain(repo.Orm.Select<TagEntity>().ToList(), tag => tag.Name == "only-sub");
         await Assert.ThrowsAsync<InvalidOperationException>(() => repo.DeleteFolderAsync("missing"));
     }

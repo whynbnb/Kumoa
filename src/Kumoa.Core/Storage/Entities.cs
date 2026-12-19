@@ -2,19 +2,30 @@ using FreeSql.DataAnnotations;
 
 namespace Kumoa.Core.Storage;
 
+/// <summary>Marker implemented by entities whose rows are hidden instead of physically deleted.</summary>
+public interface ISoftDelete
+{
+    bool IsDeleted { get; set; }
+    DateTime? DeletedAtUtc { get; set; }
+    string? DeletedBatchId { get; set; }
+}
+
 /// <summary>
 /// FreeSql entity mapped to the <c>kumoa_link</c> table. Schema, indexes and migrations are
 /// managed by FreeSql CodeFirst (<see cref="LinkRepository.InitializeAsync"/>).
 /// </summary>
 [Table(Name = "kumoa_link")]
-[Index("idx_kumoa_link_normalized_url", "NormalizedUrl", true)]
+[Index("idx_kumoa_link_normalized_url", "NormalizedUrl")]
 [Index("idx_kumoa_link_imported_at", "ImportedAtUtc DESC")]
 [Index("idx_kumoa_link_created_at", "CreatedAtUtc DESC")]
 [Index("idx_kumoa_link_folder", "FolderPath")]
 [Index("idx_kumoa_link_folder_id", "FolderId")]
 [Index("idx_kumoa_link_sort_order", "SortOrder")]
 [Index("idx_kumoa_link_status", "AnalysisStatus")]
-public sealed class LinkEntity
+[Index("uk_kumoa_link_active_url", "ActiveUrlKey", true)]
+[Index("idx_kumoa_link_deleted", "IsDeleted")]
+[Index("idx_kumoa_link_archived", "IsArchived")]
+public sealed class LinkEntity : ISoftDelete
 {
     [Column(IsPrimary = true, StringLength = 32)]
     public string Id { get; set; } = string.Empty;
@@ -24,6 +35,14 @@ public sealed class LinkEntity
 
     [Column(StringLength = 4096, IsNullable = false)]
     public string NormalizedUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Equal to <see cref="NormalizedUrl"/> while the row is active and <c>NULL</c> after a soft
+    /// delete. The unique index on this nullable column enforces one active link per URL while
+    /// allowing any number of deleted rows with the same URL.
+    /// </summary>
+    [Column(StringLength = 4096, IsNullable = true)]
+    public string? ActiveUrlKey { get; set; }
 
     [Column(StringLength = 1024, IsNullable = false)]
     public string Title { get; set; } = string.Empty;
@@ -57,6 +76,15 @@ public sealed class LinkEntity
     public string Domain { get; set; } = string.Empty;
 
     public bool IsFavorite { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTime? ArchivedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? DeletedBatchId { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ImportedAtUtc { get; set; }
 
@@ -112,13 +140,15 @@ public sealed class LinkEntity
 
 /// <summary>
 /// Hierarchical bookmark folder. <see cref="ParentId"/> is empty for top-level folders, and
-/// <see cref="PathKey"/> gives a case-insensitive unique key for merging imports.
+/// <see cref="PathKey"/> gives a case-insensitive lookup key for merging imports.
 /// </summary>
 [Table(Name = "kumoa_folder")]
-[Index("uk_kumoa_folder_path_key", "PathKey", true)]
+[Index("idx_kumoa_folder_path_key", "PathKey")]
 [Index("idx_kumoa_folder_parent", "ParentId")]
 [Index("idx_kumoa_folder_sort_order", "SortOrder")]
-public sealed class FolderEntity
+[Index("uk_kumoa_folder_active_path", "ActivePathKey", true)]
+[Index("idx_kumoa_folder_deleted", "IsDeleted")]
+public sealed class FolderEntity : ISoftDelete
 {
     [Column(IsPrimary = true, StringLength = 32)]
     public string Id { get; set; } = string.Empty;
@@ -137,10 +167,20 @@ public sealed class FolderEntity
     [Column(StringLength = 4096, IsNullable = false)]
     public string PathKey { get; set; } = string.Empty;
 
+    /// <summary>Equal to <see cref="PathKey"/> while active and <c>NULL</c> after a soft delete.</summary>
+    [Column(StringLength = 4096, IsNullable = true)]
+    public string? ActivePathKey { get; set; }
+
     public int Depth { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ImportedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? DeletedBatchId { get; set; }
 }
 
 /// <summary>Tag dictionary row. <see cref="NormalizedName"/> gives case-insensitive uniqueness.</summary>
@@ -171,4 +211,124 @@ public sealed class LinkTagEntity
 
     [Column(IsPrimary = true, StringLength = 16)]
     public string Source { get; set; } = string.Empty;
+}
+
+/// <summary>Append-only history of LLM analysis runs for a link (successful and failed).</summary>
+[Table(Name = "kumoa_analysis_history")]
+[Index("idx_kumoa_analysis_history_link", "LinkId")]
+public sealed class AnalysisHistoryEntity
+{
+    [Column(IsPrimary = true, IsIdentity = true)]
+    public long Id { get; set; }
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string LinkId { get; set; } = string.Empty;
+
+    public DateTime CreatedAtUtc { get; set; }
+    public bool Succeeded { get; set; }
+
+    [Column(StringLength = 128, IsNullable = false)]
+    public string ProviderName { get; set; } = string.Empty;
+
+    [Column(StringLength = 128, IsNullable = false)]
+    public string Model { get; set; } = string.Empty;
+
+    [Column(IsNullable = false)]
+    public string Summary { get; set; } = string.Empty;
+
+    [Column(StringLength = 96, IsNullable = false)]
+    public string Category { get; set; } = string.Empty;
+
+    [Column(IsNullable = false)]
+    public string TagsJson { get; set; } = "[]";
+
+    [Column(IsNullable = false)]
+    public string Error { get; set; } = string.Empty;
+}
+
+/// <summary>Append-only history of fetched page metadata snapshots for a link.</summary>
+[Table(Name = "kumoa_page_snapshot")]
+[Index("idx_kumoa_page_snapshot_link", "LinkId")]
+public sealed class PageSnapshotEntity
+{
+    [Column(IsPrimary = true, IsIdentity = true)]
+    public long Id { get; set; }
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string LinkId { get; set; } = string.Empty;
+
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string Url { get; set; } = string.Empty;
+
+    [Column(StringLength = 1024, IsNullable = false)]
+    public string Title { get; set; } = string.Empty;
+
+    [Column(IsNullable = false)]
+    public string Description { get; set; } = string.Empty;
+
+    [Column(StringLength = 256, IsNullable = false)]
+    public string SiteName { get; set; } = string.Empty;
+
+    [Column(IsNullable = false)]
+    public string Excerpt { get; set; } = string.Empty;
+
+    public DateTime FetchedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A bookmark collection (browser export) tracked across repeated imports. The latest parsed
+/// manifest is stored so the next import can be recognised as the same collection and diffed.
+/// </summary>
+[Table(Name = "kumoa_import_source")]
+[Index("idx_kumoa_import_source_browser", "Browser")]
+public sealed class ImportSourceEntity
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 512, IsNullable = false)]
+    public string Name { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string Browser { get; set; } = string.Empty;
+
+    [Column(StringLength = 512, IsNullable = false)]
+    public string SourceFile { get; set; } = string.Empty;
+
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime LastImportedAtUtc { get; set; }
+    public int ImportCount { get; set; }
+    public int BookmarkCount { get; set; }
+    public int FolderCount { get; set; }
+
+    [Column(IsNullable = false)]
+    public string LastManifestJson { get; set; } = "{}";
+}
+
+/// <summary>One recorded import run of a tracked collection together with its diff summary.</summary>
+[Table(Name = "kumoa_import_run")]
+[Index("idx_kumoa_import_run_source", "SourceId")]
+public sealed class ImportRunEntity
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string SourceId { get; set; } = string.Empty;
+
+    [Column(StringLength = 512, IsNullable = false)]
+    public string SourceFile { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string Browser { get; set; } = string.Empty;
+
+    public DateTime ImportedAtUtc { get; set; }
+    public int Total { get; set; }
+    public int Added { get; set; }
+    public int Skipped { get; set; }
+    public int FoldersAdded { get; set; }
+    public bool IsRecognizedSource { get; set; }
+
+    [Column(IsNullable = false)]
+    public string DiffJson { get; set; } = "{}";
 }

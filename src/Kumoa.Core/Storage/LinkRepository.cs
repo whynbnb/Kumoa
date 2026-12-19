@@ -20,6 +20,11 @@ public sealed class LinkRepository
     // short and avoids "database is locked" errors when several analyses finish together.
     private readonly SemaphoreSlim _writeGate = new(1, 1);
 
+    // FreeSql AOP interceptor turning DELETE statements into soft-delete UPDATEs.
+    private readonly SoftDeleteAop _softDelete = new();
+
+    private const string SoftDeleteFilter = "soft_delete";
+
     public LinkRepository(string databasePath)
     {
         _databasePath = databasePath;
@@ -34,6 +39,12 @@ public sealed class LinkRepository
             .UseConnectionString(DataType.Sqlite, connectionString)
             .UseAutoSyncStructure(false)
             .Build();
+
+        _softDelete.Attach(_fsql);
+
+        // Soft-deleted rows are invisible to every normal query/update/delete.
+        _fsql.GlobalFilter.Apply<LinkEntity>(SoftDeleteFilter, l => !l.IsDeleted);
+        _fsql.GlobalFilter.Apply<FolderEntity>(SoftDeleteFilter, f => !f.IsDeleted);
     }
 
     public string DatabasePath => _databasePath;
@@ -57,7 +68,11 @@ public sealed class LinkRepository
                 typeof(LinkEntity),
                 typeof(TagEntity),
                 typeof(LinkTagEntity),
-                typeof(FolderEntity));
+                typeof(FolderEntity),
+                typeof(AnalysisHistoryEntity),
+                typeof(PageSnapshotEntity),
+                typeof(ImportSourceEntity),
+                typeof(ImportRunEntity));
 
             // WAL is a persistent database setting, so one PRAGMA call is enough for all pooled connections.
             _fsql.Ado.ExecuteNonQuery("PRAGMA journal_mode = WAL;");
@@ -87,11 +102,38 @@ public sealed class LinkRepository
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
+        var tagsByLink = await LoadTagsByLinkAsync(ct).ConfigureAwait(false);
+
+        return entities
+            .Select(entity => ToRecord(entity, tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : []))
+            .ToList();
+    }
+
+    /// <summary>Lists soft-deleted links in the trash (newest deletion first), including their preserved tags.</summary>
+    public async Task<IReadOnlyList<LinkRecord>> GetDeletedLinksAsync(CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<LinkEntity>()
+            .DisableGlobalFilter(SoftDeleteFilter)
+            .Where(l => l.IsDeleted)
+            .OrderByDescending(l => l.DeletedAtUtc)
+            .OrderByDescending(l => l.ImportedAtUtc)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var tagsByLink = await LoadTagsByLinkAsync(ct).ConfigureAwait(false);
+
+        return entities
+            .Select(entity => ToRecord(entity, tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : []))
+            .ToList();
+    }
+
+    private async Task<Dictionary<string, List<string>>> LoadTagsByLinkAsync(CancellationToken ct)
+    {
         var linkTags = await _fsql.Select<LinkTagEntity>().ToListAsync(ct).ConfigureAwait(false);
         var tags = await _fsql.Select<TagEntity>().ToListAsync(ct).ConfigureAwait(false);
         var tagNames = tags.ToDictionary(t => t.Id, t => t.Name);
 
-        var tagsByLink = linkTags
+        return linkTags
             .GroupBy(lt => lt.LinkId, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
@@ -103,10 +145,6 @@ public sealed class LinkRepository
                     .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                     .ToList(),
                 StringComparer.Ordinal);
-
-        return entities
-            .Select(entity => ToRecord(entity, tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : []))
-            .ToList();
     }
 
     public async Task<LinkRecord?> GetLinkAsync(string id, CancellationToken ct = default)
@@ -152,18 +190,21 @@ public sealed class LinkRepository
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return entities
-            .Select(entity => new FolderRecord
-            {
-                Id = entity.Id,
-                ParentId = entity.ParentId,
-                Name = entity.Name,
-                Path = entity.Path,
-                Depth = entity.Depth,
-                SortOrder = entity.SortOrder,
-                ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
-            })
-            .ToList();
+        return entities.Select(ToFolderRecord).ToList();
+    }
+
+    /// <summary>Lists soft-deleted folders in the trash (newest deletion first).</summary>
+    public async Task<IReadOnlyList<FolderRecord>> GetDeletedFoldersAsync(CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<FolderEntity>()
+            .DisableGlobalFilter(SoftDeleteFilter)
+            .Where(f => f.IsDeleted)
+            .OrderByDescending(f => f.DeletedAtUtc)
+            .OrderBy(f => f.Path)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return entities.Select(ToFolderRecord).ToList();
     }
 
     /// <summary>Creates a complete in-memory backup of the library, including empty folders and tag sources.</summary>
@@ -254,14 +295,17 @@ public sealed class LinkRepository
 
         await RunWriteAsync(() =>
         {
+            // Restoring a backup replaces the active library: old rows (including trash) are
+            // physically removed inside this explicit bypass scope.
+            using var bypass = _softDelete.BeginBypass();
             _fsql.Ado.Transaction(() =>
             {
                 ct.ThrowIfCancellationRequested();
 
                 _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId != string.Empty).ExecuteAffrows();
-                _fsql.Delete<LinkEntity>().Where(l => l.Id != string.Empty).ExecuteAffrows();
+                _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => l.Id != string.Empty).ExecuteAffrows();
                 _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
-                _fsql.Delete<FolderEntity>().Where(f => f.Id != string.Empty).ExecuteAffrows();
+                _fsql.Delete<FolderEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(f => f.Id != string.Empty).ExecuteAffrows();
 
                 var now = DateTime.UtcNow;
                 var incoming = new Dictionary<string, BackupFolder>(StringComparer.Ordinal);
@@ -303,6 +347,7 @@ public sealed class LinkRepository
                         Name = source.Name.Trim(),
                         Path = path,
                         PathKey = key,
+                        ActivePathKey = key,
                         Depth = segments.Count - 1,
                         SortOrder = source.SortOrder,
                         CreatedAtUtc = importedAt,
@@ -467,6 +512,7 @@ public sealed class LinkRepository
                     Name = trimmed,
                     Path = FolderPaths.ToDisplay(segments),
                     PathKey = key,
+                    ActivePathKey = key,
                     Depth = segments.Count - 1,
                     SortOrder = order,
                     CreatedAtUtc = now,
@@ -563,12 +609,10 @@ public sealed class LinkRepository
                     .Distinct(StringComparer.Ordinal)
                     .ToList();
 
+                // FreeSql AOP rewrites both DELETE statements into soft-delete UPDATEs sharing the
+                // current write batch. Link/tag associations are kept so restored links keep tags.
                 if (linkIds.Count > 0)
-                {
-                    _fsql.Delete<LinkTagEntity>().Where(lt => linkIds.Contains(lt.LinkId)).ExecuteAffrows();
                     _fsql.Delete<LinkEntity>().Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
-                    CleanupOrphanTags();
-                }
                 _fsql.Delete<FolderEntity>().Where(f => folderIds.Contains(f.Id)).ExecuteAffrows();
                 foldersDeleted = folderIds.Count;
                 linksDeleted = linkIds.Count;
@@ -586,6 +630,9 @@ public sealed class LinkRepository
         Depth = entity.Depth,
         SortOrder = entity.SortOrder,
         ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+        IsDeleted = entity.IsDeleted,
+        DeletedAtUtc = entity.DeletedAtUtc is null ? null : FromDbDate(entity.DeletedAtUtc.Value),
+        DeletedBatchId = entity.DeletedBatchId ?? string.Empty,
     };
 
     private static List<string> BuildFolderSegments(FolderEntity folder, IReadOnlyDictionary<string, FolderEntity> byId)
@@ -687,6 +734,7 @@ public sealed class LinkRepository
             if (!changed)
                 continue;
 
+            folder.ActivePathKey = folder.PathKey;
             _fsql.Update<FolderEntity>().SetSource(folder).ExecuteAffrows();
             if (!string.Equals(before.Path, folder.Path, StringComparison.Ordinal))
             {
@@ -743,6 +791,28 @@ public sealed class LinkRepository
         IReadOnlyList<BookmarkEntry> bookmarks,
         IReadOnlyList<BookmarkFolder> folders,
         CancellationToken ct = default)
+        => await ImportCoreAsync(bookmarks, folders, source: null, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Imports one bookmark collection file. The file is tracked as a source so importing the same
+    /// collection again recognises it, records a diff (added/removed/moved/renamed) and processes
+    /// only newly added bookmarks and folders.
+    /// </summary>
+    public async Task<ImportResult> ImportFileAsync(
+        IReadOnlyList<BookmarkEntry> bookmarks,
+        IReadOnlyList<BookmarkFolder> folders,
+        ImportSourceDescriptor source,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return await ImportCoreAsync(bookmarks, folders, source, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ImportResult> ImportCoreAsync(
+        IReadOnlyList<BookmarkEntry> bookmarks,
+        IReadOnlyList<BookmarkFolder> folders,
+        ImportSourceDescriptor? source,
+        CancellationToken ct)
     {
         if (bookmarks.Count == 0 && folders.Count == 0)
             return new ImportResult(0, 0, 0);
@@ -752,15 +822,44 @@ public sealed class LinkRepository
             var added = 0;
             var skipped = 0;
             var foldersAdded = 0;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
             var now = DateTimeOffset.UtcNow;
             var nowDb = ToDbDate(now);
+            var result = new ImportResult(bookmarks.Count, 0, 0, 0);
 
             _fsql.Ado.Transaction(() =>
             {
                 var folderState = new FolderWriteState(_fsql);
-                folderState.MergeTree(folders, nowDb, ref foldersAdded);
+                var previousManifest = new ImportManifest();
+                ImportSourceEntity? matchedSource = null;
+                ImportManifest? manifest = null;
+                if (source is not null)
+                {
+                    manifest = ImportTracking.BuildManifest(bookmarks, folders);
+                    var existingSources = _fsql.Select<ImportSourceEntity>().ToList();
+                    matchedSource = ImportTracking.FindMatchingSource(existingSources, source, manifest);
+                    if (matchedSource is not null)
+                        previousManifest = ImportTracking.DeserializeManifest(matchedSource.LastManifestJson);
+                }
+
+                var diff = source is null ? null : ImportTracking.BuildDiff(previousManifest, manifest!);
+                HashSet<string>? addedUrls = null;
+                if (diff is not null)
+                {
+                    addedUrls = diff.Added.Select(a => a.Url).ToHashSet(StringComparer.Ordinal);
+                    var previousFolderKeys = previousManifest.Folders
+                        .Select(f => f.Key)
+                        .Where(k => !string.IsNullOrEmpty(k))
+                        .ToHashSet(StringComparer.Ordinal);
+                    var prunedTree = ImportTracking.PruneFolders(folders, previousFolderKeys);
+                    folderState.MergeTree(prunedTree, nowDb, ref foldersAdded);
+                }
+                else
+                {
+                    folderState.MergeTree(folders, nowDb, ref foldersAdded);
+                }
+
                 var nextSortOrder = NextLinkSortOrder();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (var bookmark in bookmarks)
                 {
@@ -771,16 +870,29 @@ public sealed class LinkRepository
                         continue;
                     }
 
-                    if (!seen.Add(normalized) || ExistsByNormalizedUrl(normalized, excludingId: null))
+                    if (!seen.Add(normalized))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    // A recognised collection only processes bookmarks that are new compared with
+                    // its previous manifest; removed/moved/renamed entries are recorded in the diff
+                    // but never modify existing library data.
+                    if (addedUrls is not null && !addedUrls.Contains(normalized))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (ExistsByNormalizedUrl(normalized, excludingId: null))
                     {
                         skipped++;
                         continue;
                     }
 
                     var link = LinkFactory.FromBookmark(bookmark);
-                    var segments = bookmark.FolderSegments.Count > 0
-                        ? FolderPaths.NormalizeSegments(bookmark.FolderSegments)
-                        : FolderPaths.FromLegacyPath(bookmark.FolderPath);
+                    var segments = ImportTracking.ResolveEntrySegments(bookmark);
                     var folder = folderState.EnsureChain(segments, nowDb);
                     link.FolderId = folder?.Id ?? string.Empty;
                     link.FolderPath = folder?.Path ?? string.Empty;
@@ -793,9 +905,66 @@ public sealed class LinkRepository
                         ReplaceTagsCore(link.Id, TagSources.Imported, tags);
                     added++;
                 }
+
+                if (source is not null)
+                {
+                    var isNewSource = matchedSource is null;
+                    var entity = matchedSource ?? new ImportSourceEntity
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        CreatedAtUtc = nowDb,
+                    };
+                    var fileName = string.IsNullOrWhiteSpace(source.FileName)
+                        ? Path.GetFileName(source.FilePath)
+                        : source.FileName;
+                    if (string.IsNullOrWhiteSpace(fileName))
+                        fileName = "bookmarks";
+                    if (isNewSource)
+                        entity.Name = fileName.Trim();
+                    entity.Browser = (source.Browser ?? string.Empty).Trim();
+                    entity.SourceFile = string.IsNullOrWhiteSpace(source.FilePath) ? fileName : source.FilePath.Trim();
+                    entity.LastImportedAtUtc = nowDb;
+                    entity.ImportCount++;
+                    entity.BookmarkCount = manifest!.Bookmarks.Count;
+                    entity.FolderCount = manifest.Folders.Count;
+                    entity.LastManifestJson = ImportTracking.SerializeManifest(manifest);
+                    if (isNewSource)
+                        _fsql.Insert(entity).ExecuteAffrows();
+                    else
+                        _fsql.Update<ImportSourceEntity>().SetSource(entity).ExecuteAffrows();
+
+                    var run = new ImportRunEntity
+                    {
+                        Id = Guid.NewGuid().ToString("N"),
+                        SourceId = entity.Id,
+                        SourceFile = entity.SourceFile,
+                        Browser = entity.Browser,
+                        ImportedAtUtc = nowDb,
+                        Total = bookmarks.Count,
+                        Added = added,
+                        Skipped = skipped,
+                        FoldersAdded = foldersAdded,
+                        IsRecognizedSource = !isNewSource,
+                        DiffJson = ImportTracking.SerializeDiff(diff!),
+                    };
+                    _fsql.Insert(run).ExecuteAffrows();
+
+                    result = new ImportResult(bookmarks.Count, added, skipped, foldersAdded)
+                    {
+                        SourceId = entity.Id,
+                        RunId = run.Id,
+                        SourceName = entity.Name,
+                        IsRecognizedSource = !isNewSource,
+                        Diff = diff,
+                    };
+                }
+                else
+                {
+                    result = new ImportResult(bookmarks.Count, added, skipped, foldersAdded);
+                }
             });
 
-            return new ImportResult(bookmarks.Count, added, skipped, foldersAdded);
+            return result;
         }, ct).ConfigureAwait(false);
     }
 
@@ -835,6 +1004,7 @@ public sealed class LinkRepository
 
                 entity.Url = uri.ToString();
                 entity.NormalizedUrl = normalized;
+                entity.ActiveUrlKey = normalized;
                 entity.Title = title.Trim();
                 entity.FolderId = folder?.Id;
                 entity.FolderPath = folder?.Path ?? string.Empty;
@@ -850,7 +1020,6 @@ public sealed class LinkRepository
                 _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId == id).ExecuteAffrows();
                 if (tags.Count > 0)
                     ReplaceTagsCore(id, TagSources.Manual, tags);
-                CleanupOrphanTags();
             });
         }, ct).ConfigureAwait(false);
     }
@@ -866,6 +1035,23 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Archives or unarchives a link. Archived links stay in the library (unlike deleted links)
+    /// and are only hidden from the regular library views.
+    /// </summary>
+    public async Task SetArchivedAsync(string id, bool isArchived, CancellationToken ct = default)
+    {
+        await RunWriteAsync(() =>
+        {
+            DateTime? archivedAt = isArchived ? DateTime.UtcNow : null;
+            _fsql.Update<LinkEntity>()
+                .Set(l => l.IsArchived, isArchived)
+                .Set(l => l.ArchivedAtUtc, archivedAt)
+                .Where(l => l.Id == id)
+                .ExecuteAffrows();
+        }, ct).ConfigureAwait(false);
+    }
+
     public async Task DeleteLinksAsync(IEnumerable<string> ids, CancellationToken ct = default)
     {
         var idList = ids.Distinct(StringComparer.Ordinal).ToList();
@@ -876,9 +1062,10 @@ public sealed class LinkRepository
         {
             _fsql.Ado.Transaction(() =>
             {
-                _fsql.Delete<LinkTagEntity>().Where(lt => idList.Contains(lt.LinkId)).ExecuteAffrows();
+                // Soft delete via FreeSql AOP: rows and their tag assignments stay in the database
+                // (moved to trash) and can be restored later. Orphan tags are cleaned only by an
+                // explicit CompactAsync call.
                 _fsql.Delete<LinkEntity>().Where(l => idList.Contains(l.Id)).ExecuteAffrows();
-                CleanupOrphanTags();
             });
         }, ct).ConfigureAwait(false);
     }
@@ -887,11 +1074,25 @@ public sealed class LinkRepository
     {
         await RunWriteAsync(() =>
         {
-            _fsql.Update<LinkEntity>()
-                .Set(l => l.AnalysisStatus, (int)status)
-                .Set(l => l.AnalysisError, error)
-                .Where(l => l.Id == id)
-                .ExecuteAffrows();
+            _fsql.Ado.Transaction(() =>
+            {
+                _fsql.Update<LinkEntity>()
+                    .Set(l => l.AnalysisStatus, (int)status)
+                    .Set(l => l.AnalysisError, error)
+                    .Where(l => l.Id == id)
+                    .ExecuteAffrows();
+
+                if (status == AnalysisStatus.Failed)
+                {
+                    _fsql.Insert(new AnalysisHistoryEntity
+                    {
+                        LinkId = id,
+                        CreatedAtUtc = DateTime.UtcNow,
+                        Succeeded = false,
+                        Error = error,
+                    }).ExecuteAffrows();
+                }
+            });
         }, ct).ConfigureAwait(false);
     }
 
@@ -923,7 +1124,18 @@ public sealed class LinkRepository
                     .ExecuteAffrows();
 
                 ReplaceTagsCore(linkId, TagSources.Llm, tags);
-                CleanupOrphanTags();
+
+                _fsql.Insert(new AnalysisHistoryEntity
+                {
+                    LinkId = linkId,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    Succeeded = true,
+                    ProviderName = providerName,
+                    Model = model,
+                    Summary = summary.Trim(),
+                    Category = category.Trim(),
+                    TagsJson = JsonSerializer.Serialize(tags),
+                }).ExecuteAffrows();
             });
         }, ct).ConfigureAwait(false);
     }
@@ -968,7 +1180,6 @@ public sealed class LinkRepository
                 _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
 
                 ReplaceTagsCore(linkId, TagSources.GitHub, normalizedTags);
-                CleanupOrphanTags();
             });
         }, ct).ConfigureAwait(false);
     }
@@ -985,6 +1196,474 @@ public sealed class LinkRepository
                 .Where(l => l.Id == linkId && l.Description == string.Empty)
                 .ExecuteAffrows();
         }, ct).ConfigureAwait(false);
+    }
+
+    // ---------------------------------------------------------------------
+    // Trash: restore, permanent purge and compaction
+    // ---------------------------------------------------------------------
+
+    /// <summary>Restores soft-deleted links from the trash. Links with a duplicate active URL or a deleted folder are skipped.</summary>
+    public async Task<RestoreLinksResult> RestoreLinksAsync(IEnumerable<string> ids, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct(StringComparer.Ordinal).ToList();
+        if (idList.Count == 0)
+            return new RestoreLinksResult(0, 0);
+
+        return await RunWriteAsync(() =>
+        {
+            var restored = 0;
+            var skipped = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<LinkEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(l => idList.Contains(l.Id) && l.IsDeleted)
+                    .ToList();
+                var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+                var deletedFolderIds = _fsql.Select<FolderEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(f => f.IsDeleted)
+                    .ToList(f => f.Id)
+                    .ToHashSet(StringComparer.Ordinal);
+
+                foreach (var id in idList)
+                {
+                    if (!byId.TryGetValue(id, out var entity))
+                    {
+                        skipped++;
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(entity.FolderId) && deletedFolderIds.Contains(entity.FolderId))
+                    {
+                        // Restore the containing folder instead; its restore brings back its links.
+                        skipped++;
+                        continue;
+                    }
+                    if (ExistsByNormalizedUrl(entity.NormalizedUrl, excludingId: null))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    entity.IsDeleted = false;
+                    entity.DeletedAtUtc = null;
+                    entity.DeletedBatchId = null;
+                    entity.ActiveUrlKey = entity.NormalizedUrl;
+                    _fsql.Update<LinkEntity>()
+                        .DisableGlobalFilter(SoftDeleteFilter)
+                        .SetSource(entity)
+                        .Where(l => l.Id == entity.Id)
+                        .ExecuteAffrows();
+                    restored++;
+                }
+            });
+            return new RestoreLinksResult(restored, skipped);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Restores a deleted folder, the folders deleted with it in the same batch and the links that
+    /// were inside them. Fails with DUPLICATE_FOLDER when an active folder already uses the path.
+    /// </summary>
+    public async Task<RestoreFolderResult> RestoreFolderAsync(string folderId, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var foldersRestored = 0;
+            var linksRestored = 0;
+            var linksSkipped = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var allFolders = _fsql.Select<FolderEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .ToList();
+                var target = allFolders.FirstOrDefault(f =>
+                                string.Equals(f.Id, folderId, StringComparison.Ordinal) && f.IsDeleted)
+                            ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
+
+                var subtree = new HashSet<string>(StringComparer.Ordinal);
+                var pending = new Stack<string>();
+                pending.Push(target.Id);
+                while (pending.Count > 0)
+                {
+                    var current = pending.Pop();
+                    if (!subtree.Add(current))
+                        continue;
+                    foreach (var child in allFolders.Where(f => string.Equals(f.ParentId, current, StringComparison.Ordinal)))
+                        pending.Push(child.Id);
+                }
+
+                var batchId = target.DeletedBatchId ?? string.Empty;
+                var toRestore = allFolders
+                    .Where(f => subtree.Contains(f.Id) && f.IsDeleted &&
+                                string.Equals(f.DeletedBatchId ?? string.Empty, batchId, StringComparison.Ordinal))
+                    .ToList();
+                if (toRestore.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+                    toRestore.Add(target);
+
+                var activePathKeys = allFolders
+                    .Where(f => !f.IsDeleted)
+                    .Select(f => f.PathKey)
+                    .ToHashSet(StringComparer.Ordinal);
+                var restoreKeys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var folder in toRestore)
+                {
+                    if (activePathKeys.Contains(folder.PathKey) || !restoreKeys.Add(folder.PathKey))
+                        throw new InvalidOperationException("DUPLICATE_FOLDER");
+                }
+
+                var restoredFolderIds = toRestore.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (var folder in toRestore.OrderBy(f => f.Depth))
+                {
+                    folder.IsDeleted = false;
+                    folder.DeletedAtUtc = null;
+                    folder.DeletedBatchId = null;
+                    folder.ActivePathKey = folder.PathKey;
+                    _fsql.Update<FolderEntity>()
+                        .DisableGlobalFilter(SoftDeleteFilter)
+                        .SetSource(folder)
+                        .Where(f => f.Id == folder.Id)
+                        .ExecuteAffrows();
+                    foldersRestored++;
+                }
+
+                var links = _fsql.Select<LinkEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(l => l.IsDeleted)
+                    .ToList()
+                    .Where(l => l.FolderId is not null &&
+                                restoredFolderIds.Contains(l.FolderId) &&
+                                string.Equals(l.DeletedBatchId ?? string.Empty, batchId, StringComparison.Ordinal))
+                    .ToList();
+
+                foreach (var link in links)
+                {
+                    if (ExistsByNormalizedUrl(link.NormalizedUrl, excludingId: null))
+                    {
+                        linksSkipped++;
+                        continue;
+                    }
+                    link.IsDeleted = false;
+                    link.DeletedAtUtc = null;
+                    link.DeletedBatchId = null;
+                    link.ActiveUrlKey = link.NormalizedUrl;
+                    _fsql.Update<LinkEntity>()
+                        .DisableGlobalFilter(SoftDeleteFilter)
+                        .SetSource(link)
+                        .Where(l => l.Id == link.Id)
+                        .ExecuteAffrows();
+                    linksRestored++;
+                }
+            });
+            return new RestoreFolderResult(foldersRestored, linksRestored, linksSkipped);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Permanently removes one deleted link (explicit purge; bypasses the soft-delete AOP).</summary>
+    public async Task<bool> PurgeLinkAsync(string id, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            using var bypass = _softDelete.BeginBypass();
+            var purged = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                var entity = _fsql.Select<LinkEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(l => l.Id == id && l.IsDeleted)
+                    .First();
+                if (entity is null)
+                    return;
+                _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId == id).ExecuteAffrows();
+                _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => l.Id == id).ExecuteAffrows();
+                purged = true;
+            });
+            return purged;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Permanently removes one deleted folder subtree and the deleted links inside it.</summary>
+    public async Task<bool> PurgeFolderAsync(string folderId, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            using var bypass = _softDelete.BeginBypass();
+            var purged = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                var allFolders = _fsql.Select<FolderEntity>().DisableGlobalFilter(SoftDeleteFilter).ToList();
+                var target = allFolders.FirstOrDefault(f =>
+                    string.Equals(f.Id, folderId, StringComparison.Ordinal) && f.IsDeleted);
+                if (target is null)
+                    return;
+
+                var folderIds = GetDescendantIds(allFolders, folderId);
+                folderIds.Add(folderId);
+                var linkIds = _fsql.Select<LinkEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(l => l.IsDeleted)
+                    .ToList(l => new { l.Id, l.FolderId })
+                    .Where(l => l.FolderId is not null && folderIds.Contains(l.FolderId))
+                    .Select(l => l.Id)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (linkIds.Count > 0)
+                {
+                    _fsql.Delete<LinkTagEntity>().Where(lt => linkIds.Contains(lt.LinkId)).ExecuteAffrows();
+                    _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
+                }
+
+                var deletedFolderIds = allFolders
+                    .Where(f => folderIds.Contains(f.Id) && f.IsDeleted)
+                    .Select(f => f.Id)
+                    .ToList();
+                if (deletedFolderIds.Count > 0)
+                {
+                    _fsql.Delete<FolderEntity>()
+                        .DisableGlobalFilter(SoftDeleteFilter)
+                        .Where(f => deletedFolderIds.Contains(f.Id))
+                        .ExecuteAffrows();
+                }
+                purged = true;
+            });
+            return purged;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Explicit database compaction: permanently removes everything in the trash, drops orphan
+    /// tags/associations and VACUUMs the SQLite database to reclaim disk space.
+    /// </summary>
+    public async Task<CompactResult> CompactAsync(CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            using var bypass = _softDelete.BeginBypass();
+            var sizeBefore = GetDatabaseSizeBytes();
+            var linksPurged = 0;
+            var foldersPurged = 0;
+            var tagsPurged = 0;
+
+            _fsql.Ado.Transaction(() =>
+            {
+                var deletedLinkIds = _fsql.Select<LinkEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(l => l.IsDeleted)
+                    .ToList(l => l.Id);
+                if (deletedLinkIds.Count > 0)
+                {
+                    _fsql.Delete<LinkTagEntity>().Where(lt => deletedLinkIds.Contains(lt.LinkId)).ExecuteAffrows();
+                    linksPurged = _fsql.Delete<LinkEntity>()
+                        .DisableGlobalFilter(SoftDeleteFilter)
+                        .Where(l => l.IsDeleted)
+                        .ExecuteAffrows();
+                }
+
+                foldersPurged = _fsql.Delete<FolderEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(f => f.IsDeleted)
+                    .ExecuteAffrows();
+
+                // Remove tag associations that point at no remaining link.
+                var activeLinkIds = _fsql.Select<LinkEntity>().ToList(l => l.Id).ToHashSet(StringComparer.Ordinal);
+                var orphanAssignments = _fsql.Select<LinkTagEntity>()
+                    .ToList()
+                    .Where(lt => !activeLinkIds.Contains(lt.LinkId))
+                    .ToList();
+                foreach (var orphan in orphanAssignments)
+                {
+                    _fsql.Delete<LinkTagEntity>()
+                        .Where(lt => lt.LinkId == orphan.LinkId && lt.TagId == orphan.TagId && lt.Source == orphan.Source)
+                        .ExecuteAffrows();
+                }
+
+                var usedTagIds = _fsql.Select<LinkTagEntity>().ToList(lt => lt.TagId).Distinct().ToList();
+                if (usedTagIds.Count == 0)
+                    tagsPurged = _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
+                else
+                    tagsPurged = _fsql.Delete<TagEntity>().Where(t => !usedTagIds.Contains(t.Id)).ExecuteAffrows();
+            });
+
+            _fsql.Ado.ExecuteNonQuery("PRAGMA wal_checkpoint(TRUNCATE);");
+            _fsql.Ado.ExecuteNonQuery("VACUUM;");
+            var sizeAfter = GetDatabaseSizeBytes();
+            return new CompactResult(linksPurged, foldersPurged, tagsPurged, sizeBefore, sizeAfter);
+        }, ct).ConfigureAwait(false);
+    }
+
+    private long GetDatabaseSizeBytes()
+    {
+        long total = 0;
+        foreach (var path in new[] { _databasePath, _databasePath + "-wal", _databasePath + "-shm" })
+        {
+            var info = new FileInfo(path);
+            if (info.Exists)
+                total += info.Length;
+        }
+        return total;
+    }
+
+    // ---------------------------------------------------------------------
+    // History: LLM analyses and page metadata snapshots
+    // ---------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<AnalysisHistoryRecord>> GetAnalysisHistoryAsync(string linkId, CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<AnalysisHistoryEntity>()
+            .Where(h => h.LinkId == linkId)
+            .OrderByDescending(h => h.CreatedAtUtc)
+            .OrderByDescending(h => h.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return entities.Select(e => new AnalysisHistoryRecord
+        {
+            Id = e.Id,
+            LinkId = e.LinkId,
+            CreatedAtUtc = FromDbDate(e.CreatedAtUtc),
+            Succeeded = e.Succeeded,
+            ProviderName = e.ProviderName,
+            Model = e.Model,
+            Summary = e.Summary,
+            Category = e.Category,
+            Tags = DeserializeTopics(e.TagsJson),
+            Error = e.Error,
+        }).ToList();
+    }
+
+    /// <summary>Re-applies a previous successful LLM result to its link (without adding a new history row).</summary>
+    public async Task<bool> ApplyAnalysisHistoryAsync(long historyId, CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var applied = false;
+            _fsql.Ado.Transaction(() =>
+            {
+                var history = _fsql.Select<AnalysisHistoryEntity>().Where(h => h.Id == historyId).First();
+                if (history is null || !history.Succeeded)
+                    return;
+                var linkExists = _fsql.Select<LinkEntity>().Where(l => l.Id == history.LinkId).Count() > 0;
+                if (!linkExists)
+                    return;
+
+                var tags = TagNormalizer.Normalize(DeserializeTopics(history.TagsJson));
+                _fsql.Update<LinkEntity>()
+                    .Set(l => l.Summary, history.Summary)
+                    .Set(l => l.Category, history.Category)
+                    .Set(l => l.AnalysisStatus, (int)AnalysisStatus.Done)
+                    .Set(l => l.AnalysisError, string.Empty)
+                    .Set(l => l.AnalyzedAtUtc, history.CreatedAtUtc)
+                    .Set(l => l.AnalysisProviderName, history.ProviderName)
+                    .Set(l => l.AnalysisModel, history.Model)
+                    .Where(l => l.Id == history.LinkId)
+                    .ExecuteAffrows();
+                ReplaceTagsCore(history.LinkId, TagSources.Llm, tags);
+                applied = true;
+            });
+            return applied;
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<long> AddPageSnapshotAsync(string linkId, string url, PageMetadata page, CancellationToken ct = default)
+    {
+        var entity = new PageSnapshotEntity
+        {
+            LinkId = linkId,
+            Url = url,
+            Title = page.Title,
+            Description = page.Description,
+            SiteName = page.SiteName,
+            Excerpt = page.Excerpt,
+            FetchedAtUtc = DateTime.UtcNow,
+        };
+
+        return await RunWriteAsync(() =>
+        {
+            entity.Id = _fsql.Insert(entity).ExecuteIdentity();
+            return entity.Id;
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<PageSnapshotRecord>> GetPageSnapshotsAsync(string linkId, CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<PageSnapshotEntity>()
+            .Where(p => p.LinkId == linkId)
+            .OrderByDescending(p => p.FetchedAtUtc)
+            .OrderByDescending(p => p.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return entities.Select(e => new PageSnapshotRecord
+        {
+            Id = e.Id,
+            LinkId = e.LinkId,
+            Url = e.Url,
+            Title = e.Title,
+            Description = e.Description,
+            SiteName = e.SiteName,
+            Excerpt = e.Excerpt,
+            FetchedAtUtc = FromDbDate(e.FetchedAtUtc),
+        }).ToList();
+    }
+
+    // ---------------------------------------------------------------------
+    // Tracked import sources and run history
+    // ---------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<ImportSourceRecord>> GetImportSourcesAsync(CancellationToken ct = default)
+    {
+        var entities = await _fsql.Select<ImportSourceEntity>()
+            .OrderByDescending(s => s.LastImportedAtUtc)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return entities.Select(e => new ImportSourceRecord
+        {
+            Id = e.Id,
+            Name = e.Name,
+            Browser = e.Browser,
+            SourceFile = e.SourceFile,
+            CreatedAtUtc = FromDbDate(e.CreatedAtUtc),
+            LastImportedAtUtc = FromDbDate(e.LastImportedAtUtc),
+            ImportCount = e.ImportCount,
+            BookmarkCount = e.BookmarkCount,
+            FolderCount = e.FolderCount,
+        }).ToList();
+    }
+
+    public async Task<IReadOnlyList<ImportRunRecord>> GetImportRunsAsync(
+        string? sourceId = null,
+        int limit = 100,
+        CancellationToken ct = default)
+    {
+        var query = _fsql.Select<ImportRunEntity>();
+        if (!string.IsNullOrEmpty(sourceId))
+            query = query.Where(r => r.SourceId == sourceId);
+        var runs = await query
+            .OrderByDescending(r => r.ImportedAtUtc)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var sources = await _fsql.Select<ImportSourceEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var names = sources.ToDictionary(s => s.Id, s => s.Name, StringComparer.Ordinal);
+
+        return runs
+            .Take(Math.Max(1, limit))
+            .Select(r => new ImportRunRecord
+            {
+                Id = r.Id,
+                SourceId = r.SourceId,
+                SourceName = names.TryGetValue(r.SourceId, out var name) ? name : string.Empty,
+                SourceFile = r.SourceFile,
+                Browser = r.Browser,
+                ImportedAtUtc = FromDbDate(r.ImportedAtUtc),
+                Total = r.Total,
+                Added = r.Added,
+                Skipped = r.Skipped,
+                FoldersAdded = r.FoldersAdded,
+                IsRecognizedSource = r.IsRecognizedSource,
+                Diff = ImportTracking.DeserializeDiff(r.DiffJson),
+            })
+            .ToList();
     }
 
     // ---------------------------------------------------------------------
@@ -1023,19 +1702,6 @@ public sealed class LinkRepository
 
         return _fsql.Insert(new TagEntity { Name = name.Trim(), NormalizedName = normalizedName })
             .ExecuteIdentity();
-    }
-
-    private void CleanupOrphanTags()
-    {
-        var usedTagIds = _fsql.Select<LinkTagEntity>()
-            .ToList(lt => lt.TagId)
-            .Distinct()
-            .ToList();
-
-        if (usedTagIds.Count == 0)
-            _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
-        else
-            _fsql.Delete<TagEntity>().Where(t => !usedTagIds.Contains(t.Id)).ExecuteAffrows();
     }
 
     private int NextLinkSortOrder()
@@ -1124,6 +1790,7 @@ public sealed class LinkRepository
                         Name = name,
                         Path = FolderPaths.ToDisplay(segments),
                         PathKey = key,
+                        ActivePathKey = key,
                         Depth = segments.Count - 1,
                         SortOrder = order,
                         CreatedAtUtc = nowUtc,
@@ -1168,6 +1835,7 @@ public sealed class LinkRepository
                         Name = name,
                         Path = FolderPaths.ToDisplay(prefix),
                         PathKey = key,
+                        ActivePathKey = key,
                         Depth = prefix.Count - 1,
                         SortOrder = order,
                         CreatedAtUtc = nowUtc,
@@ -1196,6 +1864,9 @@ public sealed class LinkRepository
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // Each logical write operation is one soft-delete batch: all rows deleted by it share
+            // a batch id/timestamp so a folder restore can bring back exactly that batch.
+            using var batch = _softDelete.BeginBatch();
             await Task.Run(action, ct).ConfigureAwait(false);
         }
         finally
@@ -1209,6 +1880,7 @@ public sealed class LinkRepository
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            using var batch = _softDelete.BeginBatch();
             return await Task.Run(action, ct).ConfigureAwait(false);
         }
         finally
@@ -1217,46 +1889,56 @@ public sealed class LinkRepository
         }
     }
 
-    private static LinkEntity ToEntity(LinkRecord link) => new()
+    private static LinkEntity ToEntity(LinkRecord link)
     {
-        Id = link.Id,
-        Url = link.Url,
-        NormalizedUrl = string.IsNullOrWhiteSpace(link.NormalizedUrl)
-            ? UrlNormalizer.TryNormalize(link.Url, out var normalized, out _) ? normalized : link.Url
-            : link.NormalizedUrl,
-        Title = link.Title,
-        Description = link.Description,
-        Summary = link.Summary,
-        Category = link.Category,
-        FolderId = string.IsNullOrEmpty(link.FolderId) ? null : link.FolderId,
-        FolderPath = link.FolderPath,
-        SortOrder = link.SortOrder,
-        SourceBrowser = link.SourceBrowser,
-        SourceFile = link.SourceFile,
-        Domain = string.IsNullOrWhiteSpace(link.Domain) ? UrlNormalizer.GetDomain(link.Url) : link.Domain,
-        IsFavorite = link.IsFavorite,
-        CreatedAtUtc = ToDbDate(link.CreatedAtUtc),
-        ImportedAtUtc = ToDbDate(link.ImportedAtUtc),
-        AnalysisStatus = (int)link.AnalysisStatus,
-        AnalysisError = link.AnalysisError,
-        AnalyzedAtUtc = link.AnalyzedAtUtc is null ? null : ToDbDate(link.AnalyzedAtUtc.Value),
-        AnalysisProviderName = link.AnalysisProviderName,
-        AnalysisModel = link.AnalysisModel,
-        IsGitHub = link.IsGitHub,
-        GitHubOwner = link.GitHubOwner,
-        GitHubRepo = link.GitHubRepo,
-        GitHubDescription = link.GitHubDescription,
-        GitHubStars = link.GitHubStars,
-        GitHubForks = link.GitHubForks,
-        GitHubLanguage = link.GitHubLanguage,
-        GitHubTopicsJson = JsonSerializer.Serialize(link.GitHubTopics),
-        GitHubLicense = link.GitHubLicense,
-        GitHubHomepage = link.GitHubHomepage,
-        GitHubDefaultBranch = link.GitHubDefaultBranch,
-        GitHubHtmlUrl = link.GitHubHtmlUrl,
-        GitHubArchived = link.GitHubArchived,
-        GitHubSyncedAtUtc = link.GitHubSyncedAtUtc is null ? null : ToDbDate(link.GitHubSyncedAtUtc.Value),
-    };
+        var normalized = string.IsNullOrWhiteSpace(link.NormalizedUrl)
+            ? UrlNormalizer.TryNormalize(link.Url, out var parsed, out _) ? parsed : link.Url
+            : link.NormalizedUrl;
+        return new LinkEntity
+        {
+            Id = link.Id,
+            Url = link.Url,
+            NormalizedUrl = normalized,
+            ActiveUrlKey = link.IsDeleted ? null : normalized,
+            Title = link.Title,
+            Description = link.Description,
+            Summary = link.Summary,
+            Category = link.Category,
+            FolderId = string.IsNullOrEmpty(link.FolderId) ? null : link.FolderId,
+            FolderPath = link.FolderPath,
+            SortOrder = link.SortOrder,
+            SourceBrowser = link.SourceBrowser,
+            SourceFile = link.SourceFile,
+            Domain = string.IsNullOrWhiteSpace(link.Domain) ? UrlNormalizer.GetDomain(link.Url) : link.Domain,
+            IsFavorite = link.IsFavorite,
+            IsArchived = link.IsArchived,
+            ArchivedAtUtc = link.ArchivedAtUtc is null ? null : ToDbDate(link.ArchivedAtUtc.Value),
+            IsDeleted = link.IsDeleted,
+            DeletedAtUtc = link.DeletedAtUtc is null ? null : ToDbDate(link.DeletedAtUtc.Value),
+            DeletedBatchId = string.IsNullOrEmpty(link.DeletedBatchId) ? null : link.DeletedBatchId,
+            CreatedAtUtc = ToDbDate(link.CreatedAtUtc),
+            ImportedAtUtc = ToDbDate(link.ImportedAtUtc),
+            AnalysisStatus = (int)link.AnalysisStatus,
+            AnalysisError = link.AnalysisError,
+            AnalyzedAtUtc = link.AnalyzedAtUtc is null ? null : ToDbDate(link.AnalyzedAtUtc.Value),
+            AnalysisProviderName = link.AnalysisProviderName,
+            AnalysisModel = link.AnalysisModel,
+            IsGitHub = link.IsGitHub,
+            GitHubOwner = link.GitHubOwner,
+            GitHubRepo = link.GitHubRepo,
+            GitHubDescription = link.GitHubDescription,
+            GitHubStars = link.GitHubStars,
+            GitHubForks = link.GitHubForks,
+            GitHubLanguage = link.GitHubLanguage,
+            GitHubTopicsJson = JsonSerializer.Serialize(link.GitHubTopics),
+            GitHubLicense = link.GitHubLicense,
+            GitHubHomepage = link.GitHubHomepage,
+            GitHubDefaultBranch = link.GitHubDefaultBranch,
+            GitHubHtmlUrl = link.GitHubHtmlUrl,
+            GitHubArchived = link.GitHubArchived,
+            GitHubSyncedAtUtc = link.GitHubSyncedAtUtc is null ? null : ToDbDate(link.GitHubSyncedAtUtc.Value),
+        };
+    }
 
     private static LinkRecord ToRecord(LinkEntity entity, List<string> tags) => new()
     {
@@ -1274,6 +1956,11 @@ public sealed class LinkRepository
         SourceFile = entity.SourceFile,
         Domain = entity.Domain,
         IsFavorite = entity.IsFavorite,
+        IsArchived = entity.IsArchived,
+        ArchivedAtUtc = entity.ArchivedAtUtc is null ? null : FromDbDate(entity.ArchivedAtUtc.Value),
+        IsDeleted = entity.IsDeleted,
+        DeletedAtUtc = entity.DeletedAtUtc is null ? null : FromDbDate(entity.DeletedAtUtc.Value),
+        DeletedBatchId = entity.DeletedBatchId ?? string.Empty,
         CreatedAtUtc = FromDbDate(entity.CreatedAtUtc),
         ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
         AnalysisStatus = (AnalysisStatus)entity.AnalysisStatus,

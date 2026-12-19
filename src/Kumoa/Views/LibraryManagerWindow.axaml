@@ -40,6 +40,20 @@
               <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavCleanup}" FontSize="13" VerticalAlignment="Center" />
             </Grid>
           </RadioButton>
+          <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="trash"
+                       IsChecked="{Binding IsTrashTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconRestore}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavTrash}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+          <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="imports"
+                       IsChecked="{Binding IsImportsTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconHistory}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavImports}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
         </StackPanel>
 
         <TextBlock Grid.Row="2" Classes="caption" Margin="10,0,0,0" TextWrapping="Wrap"
@@ -154,6 +168,156 @@
                 </ItemsControl>
                 <TextBlock Classes="muted" Text="{DynamicResource ManagerNoSnapshots}" TextWrapping="Wrap"
                            IsVisible="{Binding HasNoSnapshots}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== Trash ============================== -->
+          <StackPanel IsVisible="{Binding IsTrashTab}" Spacing="14">
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="h3" Text="{DynamicResource ManagerTrashSection}" />
+                  <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipTrash}" />
+                </StackPanel>
+                <TextBlock Classes="caption" Text="{DynamicResource ManagerTrashHint}" TextWrapping="Wrap" />
+                <Button Classes="danger" Command="{Binding CompactCommand}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconArchive}" Width="14" Height="14" />
+                    <TextBlock Text="{DynamicResource ManagerCompact}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard" IsVisible="{Binding HasDeletedFolders}">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h3" Text="{DynamicResource TrashFoldersSection}" />
+                <ItemsControl ItemsSource="{Binding DeletedFolders}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TrashFolderItemViewModel">
+                      <Border Classes="softCard" Margin="0,0,0,8" Padding="12,9">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                              <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"
+                                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding Path}" FontSize="13" FontWeight="Medium"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBlock Classes="caption" Text="{Binding DeletedAtText}" Margin="21,0,0,0" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Classes="ghost small" Command="{Binding RestoreCommand}" Content="{DynamicResource TrashRestoreAction}" />
+                            <Button Classes="danger small" Command="{Binding PurgeCommand}" Content="{DynamicResource TrashPurgeAction}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard" IsVisible="{Binding HasDeletedLinks}">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h3" Text="{DynamicResource TrashLinksSection}" />
+                <ItemsControl ItemsSource="{Binding DeletedLinks}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TrashLinkItemViewModel">
+                      <Border Classes="softCard" Margin="0,0,0,8" Padding="12,9">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                            <TextBlock Classes="caption" Text="{Binding Url}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                              <TextBlock Classes="caption" Text="{Binding FolderText}" />
+                              <TextBlock Classes="caption" Text="{Binding DeletedAtText}" />
+                            </StackPanel>
+                            <TextBlock Classes="caption" Text="{Binding TagsText}" IsVisible="{Binding HasTags}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Classes="ghost small" Command="{Binding RestoreCommand}" Content="{DynamicResource TrashRestoreAction}" />
+                            <Button Classes="danger small" Command="{Binding PurgeCommand}" Content="{DynamicResource TrashPurgeAction}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Classes="muted" Text="{DynamicResource ManagerTrashEmpty}" TextWrapping="Wrap"
+                       IsVisible="{Binding HasNoTrashItems}" />
+          </StackPanel>
+
+          <!-- ============================== Import tracking ============================== -->
+          <StackPanel IsVisible="{Binding IsImportsTab}" Spacing="14">
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="h3" Text="{DynamicResource ManagerImportsSection}" />
+                  <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipImports}" />
+                </StackPanel>
+                <TextBlock Classes="caption" Text="{DynamicResource ManagerImportsHint}" TextWrapping="Wrap" />
+
+                <ItemsControl ItemsSource="{Binding ImportRuns}" IsVisible="{Binding HasImportRuns}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ImportRunItemViewModel">
+                      <Border Classes="softCard" Margin="0,0,0,8" Padding="12,10">
+                        <StackPanel Spacing="6">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                              <TextBlock Text="{Binding SourceName}" FontSize="13" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                              <TextBlock Classes="caption" Text="{Binding TimeText}" TextWrapping="Wrap" />
+                              <TextBlock Classes="caption" Text="{Binding SummaryText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Classes="badge" VerticalAlignment="Top" Margin="8,0,0,0">
+                              <TextBlock Text="{Binding SourceKindText}" FontSize="11" />
+                            </Border>
+                          </Grid>
+                          <ItemsControl ItemsSource="{Binding ChangeLines}" IsVisible="{Binding HasChanges}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <StackPanel />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ImportChangeLine">
+                                <Grid ColumnDefinitions="96,*" Margin="0,2,0,0">
+                                  <TextBlock Grid.Column="0" Text="{Binding KindText}" Classes="caption" VerticalAlignment="Top" />
+                                  <TextBlock Grid.Column="1" Text="{Binding DetailText}" Classes="muted" TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Classes="caption" Text="{DynamicResource ImportRunNoChanges}"
+                                     IsVisible="{Binding HasNoChanges}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted" Text="{DynamicResource ManagerNoImports}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasNoImportRuns}" />
               </StackPanel>
             </Border>
           </StackPanel>

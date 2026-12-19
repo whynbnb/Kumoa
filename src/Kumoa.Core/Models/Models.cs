@@ -63,11 +63,30 @@ public sealed class FolderRecord
     public int Depth { get; set; }
     public int SortOrder { get; set; }
     public DateTimeOffset ImportedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
+    public string DeletedBatchId { get; set; } = string.Empty;
 }
 
 public sealed record ImportResult(int Total, int Added, int Skipped, int FoldersAdded = 0)
 {
     public int Duplicates => Skipped;
+
+    /// <summary>Id of the tracked import source, when the import was attributed to one.</summary>
+    public string SourceId { get; init; } = string.Empty;
+
+    /// <summary>Id of the recorded import run, when the import was attributed to a source.</summary>
+    public string RunId { get; init; } = string.Empty;
+
+    /// <summary>Display name of the tracked collection (its first imported file name).</summary>
+    public string SourceName { get; init; } = string.Empty;
+
+    /// <summary>True when a previous import of the same bookmark collection was recognised.</summary>
+    public bool IsRecognizedSource { get; init; }
+
+    /// <summary>Changes compared with the previous import of the same collection.</summary>
+    public ImportDiff? Diff { get; init; }
 }
 
 public sealed record FolderDeleteResult(int FoldersDeleted, int LinksDeleted);
@@ -96,6 +115,14 @@ public sealed class LinkRecord
     public string SourceFile { get; set; } = string.Empty;
     public string Domain { get; set; } = string.Empty;
     public bool IsFavorite { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTimeOffset? ArchivedAtUtc { get; set; }
+
+    /// <summary>True when the link is in the trash (soft deleted); only set on trash records.</summary>
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
+    public string DeletedBatchId { get; set; } = string.Empty;
+
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ImportedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
@@ -143,6 +170,11 @@ public sealed class LinkRecord
         SourceFile = SourceFile,
         Domain = Domain,
         IsFavorite = IsFavorite,
+        IsArchived = IsArchived,
+        ArchivedAtUtc = ArchivedAtUtc,
+        IsDeleted = IsDeleted,
+        DeletedAtUtc = DeletedAtUtc,
+        DeletedBatchId = DeletedBatchId,
         CreatedAtUtc = CreatedAtUtc,
         ImportedAtUtc = ImportedAtUtc,
         AnalysisStatus = AnalysisStatus,

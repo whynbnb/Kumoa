@@ -244,6 +244,20 @@ public class LinkAnalysisServiceTests
         Assert.Equal("A practical guide to widgets.", saved!.Description);
         Assert.Equal("A short bookmark title", saved.Title); // the user's saved title is preserved
         Assert.Equal(AnalysisStatus.Done, saved.AnalysisStatus);
+
+        // The fetched page metadata is kept as a page snapshot history entry.
+        var snapshot = Assert.Single(await repo.GetPageSnapshotsAsync(link.Id));
+        Assert.Equal("Widgets Explained", snapshot.Title);
+        Assert.Equal("A practical guide to widgets.", snapshot.Description);
+        Assert.Equal("Widget Blog", snapshot.SiteName);
+        Assert.Contains("useful widgets", snapshot.Excerpt);
+
+        // The successful LLM run is recorded in the analysis history.
+        var analysisHistory = Assert.Single(await repo.GetAnalysisHistoryAsync(link.Id));
+        Assert.True(analysisHistory.Succeeded);
+        Assert.Equal("A hands-on guide to building widgets.", analysisHistory.Summary);
+        Assert.Equal("Learning", analysisHistory.Category);
+        Assert.Equal("Fake", analysisHistory.ProviderName);
     }
 
     [Fact]

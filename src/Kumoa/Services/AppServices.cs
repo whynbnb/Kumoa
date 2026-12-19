@@ -27,7 +27,7 @@ public sealed class AppServices
         Backup = new BackupService(
             Repository,
             Paths.SnapshotsDirectory,
-            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.3.0");
+            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.4.0");
         Analyzer = new MafLinkAnalyzer();
         _customHttpClient = httpClient;
         RebuildNetworkServices();

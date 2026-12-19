@@ -80,6 +80,18 @@
               </Grid>
             </RadioButton>
 
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="archived"
+                         IsChecked="{Binding IsArchivedSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconArchive}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavArchived}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding ArchivedCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
             <Border Classes="divider" Margin="8,16,8,16" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="11,0,0,8">
@@ -465,6 +477,9 @@
                           <TextBlock Text="{Binding GitHubStarsCompact}" FontSize="11.5" />
                         </StackPanel>
                       </Border>
+                      <Border Classes="badge accent" IsVisible="{Binding IsArchived}" Padding="8,3">
+                        <TextBlock Text="{DynamicResource DetailArchivedBadge}" FontSize="11.5" FontWeight="SemiBold" />
+                      </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
                       <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
@@ -475,6 +490,9 @@
                           <PathIcon Data="{StaticResource IconStarOutline}" Width="16" Height="16"
                                     Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotFavorite}" />
                         </Grid>
+                      </Button>
+                      <Button Classes="icon small" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleArchiveSelectedCommand}" ToolTip.Tip="{Binding ArchiveActionText}">
+                        <PathIcon Data="{StaticResource IconArchive}" Width="14" Height="14" />
                       </Button>
                       <Button Classes="icon small" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CopySelectedUrlCommand}" ToolTip.Tip="{DynamicResource DetailCopy}">
                         <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" />
@@ -674,6 +692,85 @@
                       </StackPanel>
                     </StackPanel>
                   </Border>
+
+                  <!-- Analysis history -->
+                  <Border Classes="divider" />
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconHistory}" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                      <TextBlock Text="{DynamicResource DetailAnalysisHistory}" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipAnalysisHistory}" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding AnalysisHistory}" IsVisible="{Binding HasAnalysisHistory}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AnalysisHistoryItemViewModel">
+                          <Border Classes="softCard" Margin="0,0,0,6" Padding="11,9">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                  <TextBlock Text="{Binding ModelText}" FontSize="12" FontWeight="SemiBold"
+                                             Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                  <TextBlock Classes="caption" Text="{Binding TimeText}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="ghost small" Command="{Binding ApplyCommand}"
+                                        IsVisible="{Binding CanApply}" Content="{DynamicResource HistoryApplyAction}"
+                                        VerticalAlignment="Center" Margin="6,0,0,0" />
+                              </Grid>
+                              <TextBlock Text="{Binding SummaryText}" Classes="muted" TextWrapping="Wrap"
+                                         MaxLines="4" TextTrimming="CharacterEllipsis" />
+                              <Border Classes="tag" HorizontalAlignment="Left" IsVisible="{Binding HasCategory}">
+                                <TextBlock Text="{Binding CategoryText}" />
+                              </Border>
+                              <TextBlock Classes="caption" Text="{Binding TagsText}" IsVisible="{Binding HasTags}" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" Text="{DynamicResource DetailNoAnalysisHistory}" TextWrapping="Wrap"
+                               IsVisible="{Binding HasNoAnalysisHistory}" />
+                  </StackPanel>
+
+                  <!-- Page snapshot history -->
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconEarth}" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" />
+                      <TextBlock Text="{DynamicResource DetailPageHistory}" Classes="sectionLabel" VerticalAlignment="Center" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource TipPageHistory}" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding PageSnapshots}" IsVisible="{Binding HasPageSnapshots}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PageSnapshotItemViewModel">
+                          <Border Classes="softCard" Margin="0,0,0,6" Padding="11,9">
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="{Binding TitleText}" FontSize="12.5" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="caption" Text="{Binding TimeText}" />
+                                <TextBlock Classes="caption" Text="{Binding SiteNameText}" IsVisible="{Binding HasSiteName}" />
+                              </StackPanel>
+                              <TextBlock Text="{Binding DescriptionText}" Classes="muted" TextWrapping="Wrap"
+                                         MaxLines="3" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDescription}" />
+                              <TextBlock Text="{Binding ExcerptText}" Classes="caption" TextWrapping="Wrap"
+                                         MaxLines="3" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasExcerpt}" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" Text="{DynamicResource DetailNoPageHistory}" TextWrapping="Wrap"
+                               IsVisible="{Binding HasNoPageSnapshots}" />
+                  </StackPanel>
 
                   <!-- Metadata -->
                   <StackPanel Spacing="9">

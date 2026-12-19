@@ -469,7 +469,8 @@
                   <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0"
                               HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
-                            ToolTip.Tip="{DynamicResource FavoriteTooltip}" HorizontalAlignment="Right">
+                            ToolTip.Tip="{DynamicResource FavoriteTooltip}"
+                            HorizontalAlignment="Right" VerticalAlignment="Center">
                       <Grid Width="16" Height="16">
                         <PathIcon Data="{StaticResource IconStar}" Width="16" Height="16"
                                   Foreground="{DynamicResource GoldBrush}" IsVisible="{Binding IsFavorite}" />
@@ -477,21 +478,25 @@
                                   Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotFavorite}" />
                       </Grid>
                     </Button>
-                    <Border Classes="statusPill failed" IsVisible="{Binding IsDmca}" ToolTip.Tip="{DynamicResource TipDmca}">
+                    <Border Classes="statusPill failed" IsVisible="{Binding IsDmca}" ToolTip.Tip="{DynamicResource TipDmca}"
+                            VerticalAlignment="Center">
                       <TextBlock Text="DMCA" />
                     </Border>
                     <Border Classes="statusPill" Classes.done="{Binding IsDone}" Classes.analyzing="{Binding IsAnalyzing}"
-                            Classes.failed="{Binding IsFailed}" IsVisible="{Binding ShowStatusPill}">
+                            Classes.failed="{Binding IsFailed}" IsVisible="{Binding ShowStatusPill}"
+                            VerticalAlignment="Center">
                       <TextBlock Text="{Binding StatusText}" />
                     </Border>
-                    <Border Classes="statusPill failed" IsVisible="{Binding IsBroken}">
+                    <Border Classes="statusPill failed" IsVisible="{Binding IsBroken}" VerticalAlignment="Center">
                       <TextBlock Text="{DynamicResource LinkHealthBrokenBadge}" />
                     </Border>
-                    <Border Classes="badge gold" IsVisible="{Binding HasGitHubStars}" Padding="8,3">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <PathIcon Data="{StaticResource IconStar}" Width="10" Height="10" Foreground="{DynamicResource GoldBrush}" />
+                    <Border Classes="badge gold" IsVisible="{Binding HasGitHubStars}" Padding="8,3"
+                            VerticalAlignment="Center" Height="22">
+                      <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconStar}" Width="10" Height="10"
+                                  Foreground="{DynamicResource GoldBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding GitHubStarsCompact}" FontSize="11" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource GoldBrush}" />
+                                   Foreground="{DynamicResource GoldBrush}" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
                   </StackPanel>

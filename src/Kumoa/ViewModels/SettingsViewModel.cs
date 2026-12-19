@@ -907,7 +907,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var version = Assembly.GetExecutingAssembly()
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
-                ?? "1.1.0";
+                ?? "1.2.0";
             var plus = version.IndexOf('+');
             return plus >= 0 ? version[..plus] : version;
         }

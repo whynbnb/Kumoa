@@ -36,7 +36,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
   2. **GitHub 链接**：调用 GitHub REST API 获取仓库描述、Star、Fork、语言、Topics、许可证、默认分支，并抓取 README 摘要；即使仓库不存在或无权限，也会继续使用书签信息完成 LLM 摘要并给出提示。
   3. **普通链接**：可选抓取网页标题、Meta 描述与正文摘录（8 秒超时、最多 256 KB），提升摘要准确度；站点无法访问时自动降级为仅用书签信息。
   4. 调用 MAF `AIAgent.RunAsync` 生成结构化结果；若首次输出不是合法 JSON，会自动追问修复一次；仍失败则记录失败原因。
-  5. 以事务方式写回 SQLite 并实时刷新界面；取消或失败会正确恢复/标记状态。
+  5. 以 FreeSql 事务写回 SQLite 并实时刷新界面；取消或失败会正确恢复/标记状态。
 - 标签按来源分层保存（`manual` / `imported` / `github` / `llm`）：重新分析只替换 LLM 生成的标签，不会覆盖手动标签、书签自带标签或 GitHub 标签，并自动清理孤立标签。
 - 摘要、标签与分类语言跟随当前界面语言（中文或英文）；每次分析的提供商名称与模型记录在链接上。
 - 自动/手动分析：主按钮默认分析全部待处理（未分析或上次失败）的链接；勾选链接后按钮变为分析所选（包含重新分析）；详情面板可对单个链接重新分析。
@@ -98,7 +98,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 | UI 框架 | Avalonia 12.2.2（Fluent2 主题、Inter 字体） |
 | MVVM | CommunityToolkit.Mvvm 8.4.2（partial properties / source generators） |
 | LLM 编排 | Microsoft Agent Framework：`Microsoft.Agents.AI.OpenAI` 1.29.0（`AIAgent.RunAsync`） |
-| 存储 | Microsoft.Data.Sqlite 10.0.16 |
+| 存储 / ORM | FreeSql 3.5.312（CodeFirst 建表、结构同步与索引管理；SQLite 驱动：FreeSql.Provider.SqliteCore + Microsoft.Data.Sqlite.Core 10.0.16） |
 | 测试 | xUnit 2.9.3、Microsoft.NET.Test.Sdk |
 
 包 / 应用标识：`me.whynbnb.Kumoa`（csproj 的 `PackageId` 与 `ApplicationId`，macOS 应用包 `CFBundleIdentifier` 为 `me.whynbnb.Kumoa`）。
@@ -127,7 +127,7 @@ scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x
 open dist/Kumoa.app
 ```
 
-脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.1.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.2.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
 
 ### 其他平台
 
@@ -151,7 +151,7 @@ Kumoa [--settings [general|providers|network|github|about]] [--add-link]
 dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
 ```
 
-单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、SQLite 仓库与标签来源语义、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
+单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、FreeSql 仓库（CodeFirst 建表与索引同步、并发写入、标签来源语义）、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
 
 可选的在线集成测试（默认在缺少环境变量时自动跳过）：
 
@@ -227,7 +227,7 @@ src/
   Kumoa.Core/                  # 与 UI 无关的核心库（net10.0）
     Models/                    # LinkRecord、BookmarkEntry、配置模型等
     Parsing/                   # Netscape HTML、Chromium JSON、Firefox JSON 解析
-    Storage/                   # SQLite 仓库（Schema、去重、标签来源、事务）
+    Storage/                   # FreeSql ORM：实体（LinkEntity/TagEntity/LinkTagEntity）、CodeFirst 同步与索引、仓库操作
     Llm/                       # MAF AIAgent 调用、Prompt、JSON 解析/修复、分析编排
     Services/                  # GitHub REST 客户端、网页元数据抓取
     Networking/                # HTTP/SOCKS5 代理校验、绕过逻辑、HttpClient 工厂
@@ -257,7 +257,7 @@ ViewModels (CommunityToolkit.Mvvm)
 AppServices (组合根：配置、仓库、代理感知网络服务、本地化)
         │
 Kumoa.Core
-  ├─ BookmarkParser ──► LinkRepository (SQLite, WAL)
+  ├─ BookmarkParser ──► LinkRepository（FreeSql ORM, SQLite WAL）
   ├─ LinkAnalysisService
   │     ├─ GitHubService (api.github.com, PAT)
   │     ├─ PageMetadataService (书签网页元数据)
@@ -267,9 +267,25 @@ Kumoa.Core
   └─ ProxyHttpClientFactory（http/https/socks5，本地/局域网绕过）
 ```
 
-- 后台分析在克隆的 `LinkRecord` 上执行，UI 线程只读取自身记录；每完成一个链接即从 SQLite 重新读取并刷新界面，避免跨线程数据竞争。
+- 后台分析在克隆的 `LinkRecord` 上执行，UI 线程只读取自身记录；每完成一个链接即通过 FreeSql 重新读取并刷新界面，避免跨线程数据竞争。
 - 批量分析使用 `SemaphoreSlim(3, 3)` 限制并发，共用 `CancellationTokenSource` 取消。
 - 标签按来源写入 `LinkTags(LinkId, TagId, Source)`，查询时去重合并，因此同一标签可同时来自 GitHub 与 LLM，而重新分析只清理 `llm` 来源。
+
+## 数据库与 FreeSql ORM
+
+数据库访问全部通过 **FreeSql**（`IFreeSql`）完成，不再直接拼接 SQL 或使用 ADO.NET 进行业务读写：
+
+- 实体位于 `src/Kumoa.Core/Storage/Entities.cs`：
+  - `LinkEntity` → `kumoa_link`（书签字段、分析状态、GitHub 元数据）
+  - `TagEntity` → `kumoa_tag`（标签字典，`NormalizedName` 唯一）
+  - `LinkTagEntity` → `kumoa_link_tag`（链接-标签多对多及来源：`manual` / `imported` / `github` / `llm`）
+- 表结构与索引由 FreeSql 特性声明，并在 `LinkRepository.InitializeAsync()` 中通过 `Orm.CodeFirst.SyncStructure(...)` 自动同步/迁移，无需手写 SQL 脚本：
+  - 常规索引：`idx_kumoa_link_imported_at`、`idx_kumoa_link_created_at`、`idx_kumoa_link_folder`、`idx_kumoa_link_status`、`idx_kumoa_link_tag_tag`
+  - 唯一索引：`idx_kumoa_link_normalized_url`（URL 去重）、`uk_kumoa_tag_normalized_name`（标签不区分大小写唯一）
+- 增删改查、批量导入、分析结果写回与孤立标签清理均通过 FreeSql 的 `Select` / `Insert` / `Update` / `Delete` API 完成；多步写入使用 `Orm.Ado.Transaction(...)` 事务。
+- 写操作通过仓库内的 `SemaphoreSlim` 串行化，避免多个并发分析任务同时写入 SQLite 时出现 `database is locked`。
+- 当前仍处于开发阶段，不保证与早期手写 SQLite 表结构的兼容性；数据库由 FreeSql CodeFirst 直接创建和演进，`kumoa.db` 可随时删除重建。
+- `LinkRepository.Orm` 暴露底层 `IFreeSql` 实例，后续新增实体或索引时可以直接复用其 CodeFirst 同步、事务与查询能力。
 
 ## 已知限制
 

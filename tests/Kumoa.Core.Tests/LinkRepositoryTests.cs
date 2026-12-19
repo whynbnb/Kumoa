@@ -165,4 +165,73 @@ public class LinkRepositoryTests
         Assert.Equal(0, result.Total);
         Assert.Empty(await repo.GetLinksAsync());
     }
+
+    [Fact]
+    public async Task Initialize_UsesFreeSqlCodeFirstToCreateTablesAndIndexes()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var tables = repo.Orm.Ado.Query<string>(
+            "select name from sqlite_master where type = 'table' and name like 'kumoa_%' order by name;");
+        Assert.Contains("kumoa_link", tables);
+        Assert.Contains("kumoa_tag", tables);
+        Assert.Contains("kumoa_link_tag", tables);
+
+        var indexes = repo.Orm.Ado.Query<string>(
+            "select name from sqlite_master where type = 'index' and name not like 'sqlite_%';");
+        foreach (var expected in new[]
+                 {
+                     "idx_kumoa_link_normalized_url",
+                     "idx_kumoa_link_imported_at",
+                     "idx_kumoa_link_created_at",
+                     "idx_kumoa_link_folder",
+                     "idx_kumoa_link_status",
+                     "uk_kumoa_tag_normalized_name",
+                     "idx_kumoa_link_tag_tag",
+                 })
+        {
+            Assert.Contains(expected, indexes);
+        }
+
+        var uniqueIndexSql = repo.Orm.Ado.Query<string>(
+            "select sql from sqlite_master where type = 'index' and name = 'idx_kumoa_link_normalized_url';").Single();
+        Assert.Contains("UNIQUE", uniqueIndexSql, StringComparison.OrdinalIgnoreCase);
+
+        // Schema sync is idempotent and keeps existing data.
+        await repo.AddLinkAsync(LinkFactory.CreateManual("https://example.com/keep", "Keep", "", "", []), []);
+        await repo.InitializeAsync();
+        Assert.Single(await repo.GetLinksAsync());
+    }
+
+    [Fact]
+    public async Task ConcurrentWrites_AreSerialisedAndAllSucceed()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var tasks = Enumerable.Range(0, 16).Select(async i =>
+        {
+            var link = LinkFactory.CreateManual($"https://example.com/concurrent/{i}", $"Concurrent {i}", "Stress", "", ["shared", $"tag-{i}"]);
+            var added = await repo.AddLinkAsync(link, link.Tags);
+            await repo.SetFavoriteAsync(link.Id, i % 2 == 0);
+            await repo.UpdateAnalysisSuccessAsync(link.Id, $"Summary {i}", "Test", ["llm", $"llm-{i}"], "Fake", "model");
+            return added;
+        });
+
+        var results = await Task.WhenAll(tasks);
+
+        Assert.All(results, Assert.True);
+        var links = await repo.GetLinksAsync();
+        Assert.Equal(16, links.Count);
+        Assert.All(links, link =>
+        {
+            Assert.Equal(AnalysisStatus.Done, link.AnalysisStatus);
+            Assert.Contains("shared", link.Tags);
+            Assert.Contains("llm", link.Tags);
+            Assert.Equal(4, link.Tags.Count);
+        });
+    }
 }

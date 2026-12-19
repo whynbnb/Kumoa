@@ -33,6 +33,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R "$PUBLISH"/. "$APP/Contents/MacOS/"
 cp "$ROOT/src/Kumoa/Assets/icon.icns" "$APP/Contents/Resources/icon.icns"
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

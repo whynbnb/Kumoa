@@ -9,6 +9,7 @@
     <AssemblyName>Kumoa.Core</AssemblyName>
     <RootNamespace>Kumoa.Core</RootNamespace>
     <Description>Core bookmark parsing, storage and AI analysis services for Kumoa.</Description>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

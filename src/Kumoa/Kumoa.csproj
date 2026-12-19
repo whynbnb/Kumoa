@@ -17,6 +17,7 @@
     <Version>1.4.0</Version>
     <InformationalVersion>1.4.0</InformationalVersion>
     <Description>Kumoa — AI-assisted bookmark manager for Chromium and Firefox exports.</Description>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

@@ -689,4 +689,9 @@ Design Inspiration</x:String>
   <x:String x:Key="DetailDmcaNotice">This GitHub repository is unavailable due to a DMCA takedown. AI analysis was skipped and a DMCA tag was added; other tags are kept. After the repository is restored, use Sync metadata to re-check it.</x:String>
   <x:String x:Key="ToastAnalysisDmcaSkipped">This repository is unavailable due to a DMCA takedown; AI analysis was skipped and a DMCA tag was added.</x:String>
   <x:String x:Key="ToastAnalysisSkippedFormat">Skipped {0} DMCA-blocked repository(ies).</x:String>
+
+  <!-- License -->
+  <x:String x:Key="AboutLicense">License</x:String>
+  <x:String x:Key="AboutLicenseValue">GPL-3.0-only (GNU General Public License v3.0)</x:String>
+  <x:String x:Key="AboutLicenseDesc">Kumoa is licensed under the GNU General Public License v3.0; redistributing modified versions or derivative works requires keeping GPL v3 and providing the corresponding source code, with no warranty.</x:String>
 </ResourceDictionary>

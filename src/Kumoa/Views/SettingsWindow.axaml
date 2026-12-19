@@ -473,6 +473,13 @@
                   <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutCredits}" />
                 </Grid>
                 <Border Classes="divider" />
+                <Grid ColumnDefinitions="100,*,Auto">
+                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutLicense}" Classes="caption" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{DynamicResource AboutLicenseValue}" FontSize="13"
+                             Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutLicenseDesc}" />
+                </Grid>
+                <Border Classes="divider" />
                 <StackPanel Spacing="9">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Text="{DynamicResource AboutData}" Classes="caption" VerticalAlignment="Center" />

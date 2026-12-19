@@ -444,4 +444,25 @@
   <x:String x:Key="ImportChangeKindFolderRenamed">重命名文件夹</x:String>
   <x:String x:Key="ImportChangeKindFolderMoved">移动文件夹</x:String>
   <x:String x:Key="ManagerRestoring">正在恢复…</x:String>
+
+  <!-- Batch selection & tag editing -->
+  <x:String x:Key="SelectAll">全选</x:String>
+  <x:String x:Key="InvertSelection">反选</x:String>
+  <x:String x:Key="SelectAllTip">全选当前列表中的链接；快捷键 Ctrl/⌘+A 全选，Ctrl/⌘+Shift+A 反选。</x:String>
+  <x:String x:Key="BatchMoveAction">移动到…</x:String>
+  <x:String x:Key="BatchAddTagsAction">添加标签</x:String>
+  <x:String x:Key="BatchRemoveTagsAction">移除标签</x:String>
+  <x:String x:Key="BatchApplyAction">应用</x:String>
+  <x:String x:Key="BatchMoveTitle">移动所选链接</x:String>
+  <x:String x:Key="BatchMoveSubtitleFormat">为选中的 {0} 个链接选择目标收藏夹。</x:String>
+  <x:String x:Key="BatchMoveRoot">未归入收藏夹</x:String>
+  <x:String x:Key="BatchAddTagsTitle">批量添加标签</x:String>
+  <x:String x:Key="BatchAddTagsSubtitleFormat">为选中的 {0} 个链接添加手动标签，多个标签用逗号分隔。</x:String>
+  <x:String x:Key="BatchRemoveTagsTitle">批量移除标签</x:String>
+  <x:String x:Key="BatchRemoveTagsSubtitleFormat">从选中的 {0} 个链接中移除指定标签（所有来源），多个标签用逗号分隔。</x:String>
+  <x:String x:Key="BatchRemoveTagsPlaceholder">输入要移除的标签，例如：稍后阅读, 旧项目</x:String>
+  <x:String x:Key="TextPromptRequired">请输入内容。</x:String>
+  <x:String x:Key="ToastLinksMovedFormat">已将 {0} 个链接移动到「{1}」。</x:String>
+  <x:String x:Key="ToastTagsAddedFormat">已为 {0} 个链接添加标签：{1}。</x:String>
+  <x:String x:Key="ToastTagsRemovedFormat">已从 {0} 个链接移除标签：{1}。</x:String>
 </ResourceDictionary>

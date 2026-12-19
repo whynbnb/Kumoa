@@ -35,6 +35,8 @@ public partial class MainWindow : Window
         viewModel.RequestFolderName = PickFolderNameAsync;
         viewModel.RequestFolderMoveTarget = PickFolderMoveTargetAsync;
         viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
+        viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
+        viewModel.RequestTextInput = PickTextInputAsync;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -198,6 +200,30 @@ public partial class MainWindow : Window
         var folders = await _services.Repository.GetFoldersAsync();
         var dialog = new FolderMoveWindow(_services, folderId, folderPath, folders);
         return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private async Task<string?> PickLinkMoveTargetAsync(int count)
+    {
+        if (_services is null)
+            return null;
+        var loc = _services.Localization;
+        var folders = await _services.Repository.GetFoldersAsync();
+        var dialog = new FolderPickerWindow(
+            _services,
+            loc.Get("BatchMoveTitle"),
+            loc.Format("BatchMoveSubtitleFormat", count),
+            loc.Get("BatchMoveAction"),
+            loc.Get("BatchMoveRoot"),
+            folders);
+        return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private async Task<string?> PickTextInputAsync(string title, string subtitle, string placeholder, string confirmText)
+    {
+        if (_services is null)
+            return null;
+        var dialog = new TextPromptWindow(_services.Localization, title, subtitle, placeholder, confirmText);
+        return await dialog.ShowDialog<bool>(this) ? dialog.Value : null;
     }
 
     private async Task<bool> ConfirmDeleteFolderAsync(string title, string message)

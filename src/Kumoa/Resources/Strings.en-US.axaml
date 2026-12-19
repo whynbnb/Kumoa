@@ -444,4 +444,25 @@
   <x:String x:Key="ImportChangeKindFolderRenamed">Renamed folder</x:String>
   <x:String x:Key="ImportChangeKindFolderMoved">Moved folder</x:String>
   <x:String x:Key="ManagerRestoring">Restoring…</x:String>
+
+  <!-- Batch selection & tag editing -->
+  <x:String x:Key="SelectAll">Select all</x:String>
+  <x:String x:Key="InvertSelection">Invert</x:String>
+  <x:String x:Key="SelectAllTip">Select every link in the current list. Shortcuts: Ctrl/⌘+A selects all, Ctrl/⌘+Shift+A inverts.</x:String>
+  <x:String x:Key="BatchMoveAction">Move to…</x:String>
+  <x:String x:Key="BatchAddTagsAction">Add tags</x:String>
+  <x:String x:Key="BatchRemoveTagsAction">Remove tags</x:String>
+  <x:String x:Key="BatchApplyAction">Apply</x:String>
+  <x:String x:Key="BatchMoveTitle">Move selected links</x:String>
+  <x:String x:Key="BatchMoveSubtitleFormat">Choose a destination folder for the {0} selected links.</x:String>
+  <x:String x:Key="BatchMoveRoot">Unfiled</x:String>
+  <x:String x:Key="BatchAddTagsTitle">Add tags to selection</x:String>
+  <x:String x:Key="BatchAddTagsSubtitleFormat">Add manual tags to the {0} selected links. Separate multiple tags with commas.</x:String>
+  <x:String x:Key="BatchRemoveTagsTitle">Remove tags from selection</x:String>
+  <x:String x:Key="BatchRemoveTagsSubtitleFormat">Remove the given tags from the {0} selected links (all sources). Separate multiple tags with commas.</x:String>
+  <x:String x:Key="BatchRemoveTagsPlaceholder">Tags to remove, e.g. read-later, old-project</x:String>
+  <x:String x:Key="TextPromptRequired">Enter a value.</x:String>
+  <x:String x:Key="ToastLinksMovedFormat">Moved {0} links to “{1}”.</x:String>
+  <x:String x:Key="ToastTagsAddedFormat">Added tags to {0} links: {1}.</x:String>
+  <x:String x:Key="ToastTagsRemovedFormat">Removed tags from {0} links: {1}.</x:String>
 </ResourceDictionary>

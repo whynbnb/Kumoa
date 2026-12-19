@@ -72,6 +72,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows a confirmation dialog for deleting a folder subtree.</summary>
     public Func<string, string, Task<bool>>? ConfirmFolderDeleteAsync { get; set; }
 
+    /// <summary>Asks for a destination folder id (empty string = unfiled) for the checked links; null when cancelled.</summary>
+    public Func<int, Task<string?>>? RequestLinkMoveTarget { get; set; }
+
+    /// <summary>Asks for a single line of text (title, subtitle, placeholder, confirm text); null when cancelled.</summary>
+    public Func<string, string, string, string, Task<string?>>? RequestTextInput { get; set; }
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
@@ -782,6 +788,132 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedCountText));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
+    }
+
+    [RelayCommand]
+    private void SelectAllVisible()
+    {
+        if (Links.Count == 0)
+            return;
+        SetVisibleChecked(_ => true);
+    }
+
+    [RelayCommand]
+    private void InvertSelection()
+    {
+        if (Links.Count == 0)
+            return;
+        SetVisibleChecked(item => !item.IsChecked);
+    }
+
+    private void SetVisibleChecked(Func<LinkItemViewModel, bool> shouldCheck)
+    {
+        _suppressViewRefresh = true;
+        foreach (var item in Links)
+        {
+            var target = shouldCheck(item);
+            item.IsChecked = target;
+            if (target)
+                _checkedIds.Add(item.Id);
+            else
+                _checkedIds.Remove(item.Id);
+        }
+        _suppressViewRefresh = false;
+
+        SelectedCount = _checkedIds.Count;
+        OnPropertyChanged(nameof(HasChecked));
+        OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        OnPropertyChanged(nameof(PrimaryButtonEnabled));
+    }
+
+    private static List<string> ParseTagInput(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+        return TagNormalizer.Normalize(
+            raw.Split([',', '，', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            maxTags: 24);
+    }
+
+    [RelayCommand]
+    private async Task MoveCheckedAsync()
+    {
+        var ids = _checkedIds.ToList();
+        if (ids.Count == 0 || RequestLinkMoveTarget is null)
+            return;
+        var targetId = await RequestLinkMoveTarget(ids.Count);
+        if (targetId is null)
+            return;
+
+        try
+        {
+            var moved = await _services.Repository.MoveLinksAsync(ids, targetId);
+            await ReloadLinksAsync();
+            var targetName = string.IsNullOrEmpty(targetId)
+                ? _loc.Get("CleanupUnfiled")
+                : _allFolders.FirstOrDefault(f => string.Equals(f.Id, targetId, StringComparison.Ordinal))?.Path
+                  ?? _loc.Get("CleanupUnfiled");
+            ShowToast(_loc.Format("ToastLinksMovedFormat", moved, targetName));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddTagsCheckedAsync()
+    {
+        var ids = _checkedIds.ToList();
+        if (ids.Count == 0 || RequestTextInput is null)
+            return;
+        var input = await RequestTextInput(
+            _loc.Get("BatchAddTagsTitle"),
+            _loc.Format("BatchAddTagsSubtitleFormat", ids.Count),
+            _loc.Get("FieldTagsPlaceholder"),
+            _loc.Get("BatchApplyAction"));
+        var tags = ParseTagInput(input);
+        if (tags.Count == 0)
+            return;
+
+        try
+        {
+            var affected = await _services.Repository.AddTagsToLinksAsync(ids, tags);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastTagsAddedFormat", affected, string.Join("  ", tags)));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveTagsCheckedAsync()
+    {
+        var ids = _checkedIds.ToList();
+        if (ids.Count == 0 || RequestTextInput is null)
+            return;
+        var input = await RequestTextInput(
+            _loc.Get("BatchRemoveTagsTitle"),
+            _loc.Format("BatchRemoveTagsSubtitleFormat", ids.Count),
+            _loc.Get("BatchRemoveTagsPlaceholder"),
+            _loc.Get("BatchApplyAction"));
+        var tags = ParseTagInput(input);
+        if (tags.Count == 0)
+            return;
+
+        try
+        {
+            var affected = await _services.Repository.RemoveTagsFromLinksAsync(ids, tags);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastTagsRemovedFormat", affected, string.Join("  ", tags)));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
     }
 
     [RelayCommand]

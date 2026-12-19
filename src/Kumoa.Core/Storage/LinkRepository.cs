@@ -1070,6 +1070,131 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
+    // ---------------------------------------------------------------------
+    // Batch operations for selected links
+    // ---------------------------------------------------------------------
+
+    /// <summary>Moves the given active links into a folder (null or empty means unfiled).</summary>
+    public async Task<int> MoveLinksAsync(IEnumerable<string> ids, string? folderId, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct(StringComparer.Ordinal).ToList();
+        if (idList.Count == 0)
+            return 0;
+
+        return await RunWriteAsync(() =>
+        {
+            var moved = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                FolderEntity? folder = null;
+                if (!string.IsNullOrEmpty(folderId))
+                {
+                    folder = _fsql.Select<FolderEntity>().Where(f => f.Id == folderId).First()
+                        ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
+                }
+
+                if (folder is null)
+                {
+                    moved = _fsql.Update<LinkEntity>()
+                        .Set(l => l.FolderId, (string?)null)
+                        .Set(l => l.FolderPath, string.Empty)
+                        .Where(l => idList.Contains(l.Id))
+                        .ExecuteAffrows();
+                }
+                else
+                {
+                    moved = _fsql.Update<LinkEntity>()
+                        .Set(l => l.FolderId, folder.Id)
+                        .Set(l => l.FolderPath, folder.Path)
+                        .Where(l => idList.Contains(l.Id))
+                        .ExecuteAffrows();
+                }
+            });
+            return moved;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Adds tags as manual tags to every active link in the selection.</summary>
+    public async Task<int> AddTagsToLinksAsync(IEnumerable<string> ids, IEnumerable<string> tags, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct(StringComparer.Ordinal).ToList();
+        var tagList = TagNormalizer.Normalize(tags, maxTags: 24);
+        if (idList.Count == 0 || tagList.Count == 0)
+            return 0;
+
+        return await RunWriteAsync(() =>
+        {
+            var affected = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var activeIds = _fsql.Select<LinkEntity>()
+                    .Where(l => idList.Contains(l.Id))
+                    .ToList(l => l.Id);
+                if (activeIds.Count == 0)
+                    return;
+
+                var tagIds = tagList.Select(EnsureTagId).ToList();
+                var existingManual = _fsql.Select<LinkTagEntity>()
+                    .Where(lt => activeIds.Contains(lt.LinkId) && tagIds.Contains(lt.TagId) && lt.Source == TagSources.Manual)
+                    .ToList()
+                    .Select(lt => (lt.LinkId, lt.TagId))
+                    .ToHashSet();
+                foreach (var linkId in activeIds)
+                {
+                    foreach (var tagId in tagIds)
+                    {
+                        if (!existingManual.Add((linkId, tagId)))
+                            continue;
+                        _fsql.Insert(new LinkTagEntity { LinkId = linkId, TagId = tagId, Source = TagSources.Manual })
+                            .ExecuteAffrows();
+                    }
+                }
+                affected = activeIds.Count;
+            });
+            return affected;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the named tags from every active link in the selection, regardless of tag source.</summary>
+    public async Task<int> RemoveTagsFromLinksAsync(IEnumerable<string> ids, IEnumerable<string> tags, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct(StringComparer.Ordinal).ToList();
+        var normalizedNames = TagNormalizer.Normalize(tags, maxTags: 24)
+            .Select(t => t.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (idList.Count == 0 || normalizedNames.Count == 0)
+            return 0;
+
+        return await RunWriteAsync(() =>
+        {
+            var affected = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var tagIds = _fsql.Select<TagEntity>()
+                    .Where(t => normalizedNames.Contains(t.NormalizedName))
+                    .ToList(t => t.Id);
+                if (tagIds.Count == 0)
+                    return;
+
+                var linkIds = _fsql.Select<LinkTagEntity>()
+                    .Where(lt => idList.Contains(lt.LinkId) && tagIds.Contains(lt.TagId))
+                    .ToList(lt => lt.LinkId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (linkIds.Count == 0)
+                    return;
+
+                // Orphan tag rows are intentionally kept; CompactAsync cleans them up.
+                _fsql.Delete<LinkTagEntity>()
+                    .Where(lt => idList.Contains(lt.LinkId) && tagIds.Contains(lt.TagId))
+                    .ExecuteAffrows();
+                affected = linkIds.Count;
+            });
+            return affected;
+        }, ct).ConfigureAwait(false);
+    }
+
     public async Task SetAnalysisStateAsync(string id, AnalysisStatus status, string error = "", CancellationToken ct = default)
     {
         await RunWriteAsync(() =>

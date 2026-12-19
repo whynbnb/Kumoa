@@ -1979,10 +1979,11 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
+            var confirmMessage = change.HasTitleChange
+                ? _loc.Format("LinkCleanupSingleConfirmMessageWithTitleFormat", change.OldUrl, change.NewUrl, change.Title, change.NewTitle)
+                : _loc.Format("LinkCleanupSingleConfirmMessageFormat", change.OldUrl, change.NewUrl);
             if (ConfirmLinkCleanupAsync is not null &&
-                !await ConfirmLinkCleanupAsync(
-                    _loc.Get("LinkCleanupQuickConfirmTitle"),
-                    _loc.Format("LinkCleanupSingleConfirmMessageFormat", change.OldUrl, change.NewUrl)))
+                !await ConfirmLinkCleanupAsync(_loc.Get("LinkCleanupQuickConfirmTitle"), confirmMessage))
             {
                 return;
             }
@@ -2001,7 +2002,7 @@ public sealed partial class MainViewModel : ObservableObject
                 actionText: _loc.Get("ToastUndo"),
                 action: async () =>
                 {
-                    if (!await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl))
+                    if (!await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl, change.Title))
                         return;
                     await ReloadLinksAsync(linkId);
                     ShowToast(_loc.Get("ToastLinkCleanupUndone"));

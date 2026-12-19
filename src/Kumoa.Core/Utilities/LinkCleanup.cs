@@ -19,6 +19,8 @@ public enum LinkCleanupRules
     UpgradeToHttps = 1 << 4,
     /// <summary>Removes a leading www. from the host.</summary>
     StripWwwPrefix = 1 << 5,
+    /// <summary>Unifies non-customized GitHub repository titles to owner/repo.</summary>
+    NormalizeGitHubTitle = 1 << 6,
 }
 
 /// <summary>Named rule combinations shown as styles in the cleanup UI.</summary>
@@ -27,11 +29,13 @@ public static class LinkCleanupPresets
     /// <summary>One-click quick cleanup: strip tracking parameters and collapse GitHub repository subpages.</summary>
     public const LinkCleanupRules Quick =
         LinkCleanupRules.RemoveTrackingParameters |
-        LinkCleanupRules.NormalizeGitHubRepositoryUrl;
+        LinkCleanupRules.NormalizeGitHubRepositoryUrl |
+        LinkCleanupRules.NormalizeGitHubTitle;
 
     public const LinkCleanupRules Light =
         LinkCleanupRules.RemoveTrackingParameters |
-        LinkCleanupRules.NormalizeGitHubRepositoryUrl;
+        LinkCleanupRules.NormalizeGitHubRepositoryUrl |
+        LinkCleanupRules.NormalizeGitHubTitle;
 
     public const LinkCleanupRules Standard =
         Light |
@@ -150,6 +154,18 @@ public static class LinkCleaner
 
         cleaned = builder.ToString();
         return true;
+    }
+
+    /// <summary>Returns the canonical owner/repo title for a GitHub repository link.</summary>
+    public static bool TryGetCanonicalGitHubTitle(string? url, out string title)
+    {
+        if (GitHubUrl.TryParseRepo(url, out var owner, out var repo))
+        {
+            title = $"{owner}/{repo}";
+            return true;
+        }
+        title = string.Empty;
+        return false;
     }
 
     public static bool IsTrackingParameter(string key, bool aggressive)

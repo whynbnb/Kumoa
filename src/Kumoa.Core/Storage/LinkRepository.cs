@@ -183,6 +183,8 @@ public sealed class LinkRepository
                     entity.NormalizedUrl = normalized;
                     entity.ActiveUrlKey = normalized;
                     entity.Domain = UrlNormalizer.GetDomain(change.NewUrl);
+                    if (!string.IsNullOrWhiteSpace(change.NewTitle))
+                        entity.Title = change.NewTitle;
                     if (GitHubUrl.TryParseRepo(change.NewUrl, out var owner, out var repo))
                     {
                         entity.IsGitHub = true;
@@ -200,8 +202,8 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Directly updates a link URL (used to undo a single-link cleanup).</summary>
-    public async Task<bool> SetLinkUrlAsync(string linkId, string url, CancellationToken ct = default)
+    /// <summary>Directly updates a link URL and optional title (used to undo a single-link cleanup).</summary>
+    public async Task<bool> SetLinkUrlAsync(string linkId, string url, string? title = null, CancellationToken ct = default)
     {
         if (!UrlNormalizer.TryNormalize(url, out var normalized, out var uri) || uri is null)
             throw new ArgumentException("A valid HTTP(S) URL is required.", nameof(url));
@@ -227,6 +229,8 @@ public sealed class LinkRepository
                 entity.NormalizedUrl = normalized;
                 entity.ActiveUrlKey = normalized;
                 entity.Domain = domain;
+                if (!string.IsNullOrWhiteSpace(title))
+                    entity.Title = title.Trim();
                 entity.IsGitHub = isGitHubHost;
                 entity.GitHubOwner = hasRepo ? owner : string.Empty;
                 entity.GitHubRepo = hasRepo ? repo : string.Empty;
@@ -257,16 +261,33 @@ public sealed class LinkRepository
         {
             if (!LinkCleaner.TryCleanUrl(entity.Url, rules, out var newUrl))
                 continue;
-            if (string.Equals(newUrl, entity.Url, StringComparison.Ordinal))
+
+            var newTitle = entity.Title;
+            if (rules.HasFlag(LinkCleanupRules.NormalizeGitHubTitle) &&
+                entity.TitleCustomized != true &&
+                LinkCleaner.TryGetCanonicalGitHubTitle(newUrl, out var canonicalTitle) &&
+                !string.Equals(entity.Title, canonicalTitle, StringComparison.Ordinal))
+            {
+                newTitle = canonicalTitle;
+            }
+
+            var urlChanged = !string.Equals(newUrl, entity.Url, StringComparison.Ordinal);
+            var titleChanged = !string.Equals(newTitle, entity.Title, StringComparison.Ordinal);
+            if (!urlChanged && !titleChanged)
                 continue;
 
-            var normalized = UrlNormalizer.TryNormalize(newUrl, out var parsedNew, out _) ? parsedNew : newUrl;
-            var conflict = (occupied.TryGetValue(normalized, out var existingId) &&
+            var conflict = false;
+            if (urlChanged)
+            {
+                var normalized = UrlNormalizer.TryNormalize(newUrl, out var parsedNew, out _) ? parsedNew : newUrl;
+                conflict = (occupied.TryGetValue(normalized, out var existingId) &&
                             !string.Equals(existingId, entity.Id, StringComparison.Ordinal)) ||
                            claimed.Contains(normalized);
-            if (!conflict)
-                claimed.Add(normalized);
-            changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict));
+                if (!conflict)
+                    claimed.Add(normalized);
+            }
+
+            changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict, newTitle));
         }
 
         return changes;
@@ -1173,7 +1194,10 @@ public sealed class LinkRepository
                 entity.Url = uri.ToString();
                 entity.NormalizedUrl = normalized;
                 entity.ActiveUrlKey = normalized;
-                entity.Title = title.Trim();
+                var trimmedTitle = title.Trim();
+                if (!string.Equals(entity.Title, trimmedTitle, StringComparison.Ordinal))
+                    entity.TitleCustomized = true;
+                entity.Title = trimmedTitle;
                 entity.FolderId = folder?.Id;
                 entity.FolderPath = folder?.Path ?? string.Empty;
                 entity.Description = description.Trim();
@@ -2619,6 +2643,7 @@ public sealed class LinkRepository
             NormalizedUrl = normalized,
             ActiveUrlKey = link.IsDeleted ? null : normalized,
             Title = link.Title,
+            TitleCustomized = link.TitleCustomized,
             Description = link.Description,
             Summary = link.Summary,
             Category = link.Category,
@@ -2677,6 +2702,7 @@ public sealed class LinkRepository
         Url = entity.Url,
         NormalizedUrl = entity.NormalizedUrl,
         Title = entity.Title,
+        TitleCustomized = entity.TitleCustomized ?? false,
         Description = entity.Description,
         Summary = entity.Summary,
         Category = entity.Category,

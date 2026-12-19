@@ -705,7 +705,7 @@ Design Inspiration</x:String>
   <x:String x:Key="ManagerTipLinkCleanup">Link cleanup only runs after you click Quick cleanup or Deep cleanup and confirm; a snapshot is created first. Tags, summaries and folder locations are preserved.</x:String>
   <x:String x:Key="LinkCleanupSection">Clean up link URLs</x:String>
   <x:String x:Key="LinkCleanupHint">Quick cleanup removes common tracking parameters and collapses GitHub repository subpages to the repository root. Deep cleanup opens a separate panel with selectable styles and rules, a preview of every change and manual confirmation.</x:String>
-  <x:String x:Key="LinkCleanupQuickRulesSummary">Quick cleanup rules: remove tracking parameters (utm_*, spm_id_from, fbclid, …) and collapse GitHub repository subpages to the repository root</x:String>
+  <x:String x:Key="LinkCleanupQuickRulesSummary">Quick cleanup rules: remove tracking parameters (utm_*, spm_id_from, fbclid, …), collapse GitHub repository subpages to the repository root and unify non-customized GitHub titles to owner/repo</x:String>
   <x:String x:Key="LinkCleanupQuickButton">Quick cleanup</x:String>
   <x:String x:Key="LinkCleanupDeepButton">Deep cleanup…</x:String>
   <x:String x:Key="LinkCleanupManualNotice">Link cleanup never runs automatically. A snapshot is saved before changes, and cleaned links keep their tags, AI summaries, folders and GitHub metadata.</x:String>
@@ -716,7 +716,7 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupQuickSummaryWithConflictsFormat">Quick cleanup can update {0} link(s); {1} more conflict with existing URLs and will be skipped.</x:String>
   <x:String x:Key="LinkCleanupAllConflictsFormat">{0} link(s) could be cleaned, but all cleaned URLs conflict with existing links and were skipped.</x:String>
   <x:String x:Key="LinkCleanupQuickConfirmTitle">Quick clean links?</x:String>
-  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">This will update {0} link URL(s) (remove tracking parameters and collapse GitHub subpages to the repository root) and skip {1} conflicting link(s). A snapshot is saved first; tags, summaries and folders are unchanged. Continue?</x:String>
+  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">This will update {0} link(s) (remove tracking parameters, collapse GitHub subpages to the repository root and unify non-customized GitHub titles to owner/repo) and skip {1} conflicting link(s). A snapshot is saved first; tags, summaries and folders are unchanged. Continue?</x:String>
   <x:String x:Key="LinkCleanupAppliedFormat">Updated {0} link URL(s) and skipped {1} conflicting link(s).</x:String>
   <x:String x:Key="LinkCleanupDeepApplied">Deep cleanup finished.</x:String>
   <x:String x:Key="LinkCleanupWindowTitle">Deep clean links</x:String>
@@ -725,7 +725,7 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupStyleLabel">Style</x:String>
   <x:String x:Key="LinkCleanupStyleDesc">Picking a preset switches the rules below; you can also toggle each rule individually.</x:String>
   <x:String x:Key="LinkCleanupStyleLight">Light</x:String>
-  <x:String x:Key="LinkCleanupStyleLightDesc">Remove tracking parameters and collapse GitHub repository subpages to the repository root.</x:String>
+  <x:String x:Key="LinkCleanupStyleLightDesc">Remove tracking parameters, collapse GitHub repository subpages to the repository root and unify non-customized GitHub titles to owner/repo.</x:String>
   <x:String x:Key="LinkCleanupStyleStandard">Standard</x:String>
   <x:String x:Key="LinkCleanupStyleStandardDesc">Light plus removing URL fragments (#section).</x:String>
   <x:String x:Key="LinkCleanupStyleAggressive">Aggressive</x:String>
@@ -766,6 +766,10 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">This will clean the link URL from {0} to {1}. A snapshot is saved first. Continue?</x:String>
   <x:String x:Key="ToastLinkCleanupNoChange">This link has nothing to clean.</x:String>
   <x:String x:Key="ToastLinkCleanupConflict">The cleaned URL conflicts with an existing link and was skipped.</x:String>
-  <x:String x:Key="ToastLinkCleaned">Link URL cleaned.</x:String>
+  <x:String x:Key="ToastLinkCleaned">Link cleaned.</x:String>
   <x:String x:Key="ToastLinkCleanupUndone">Restored the URL from before cleanup.</x:String>
+  <x:String x:Key="LinkCleanupRuleGitHubTitle">Unify GitHub repository titles to owner/repo</x:String>
+  <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">Non-customized GitHub repository titles are unified to owner/repo; titles you manually edit in the edit window are treated as custom and preserved.</x:String>
+  <x:String x:Key="LinkCleanupTitleChangeLabel">Unified title:</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">This will clean the link URL from {0} to {1} and unify its title from “{2}” to “{3}”. A snapshot is saved first. Continue?</x:String>
 </ResourceDictionary>

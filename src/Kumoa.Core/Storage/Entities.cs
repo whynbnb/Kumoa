@@ -47,6 +47,10 @@ public sealed class LinkEntity : ISoftDelete
     [Column(StringLength = 1024, IsNullable = false)]
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>True when the user explicitly edited the title; automatic GitHub title cleanup must preserve it.</summary>
+    [Column(IsNullable = true)]
+    public bool? TitleCustomized { get; set; }
+
     [Column(IsNullable = false)]
     public string Description { get; set; } = string.Empty;
 

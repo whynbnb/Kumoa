@@ -705,7 +705,7 @@
   <x:String x:Key="ManagerTipLinkCleanup">链接清理只会在你点击“快速清理”或“深度清理”并确认后执行，修改前会自动创建快照。被清理的链接会保留标签、摘要与文件夹位置。</x:String>
   <x:String x:Key="LinkCleanupSection">清理链接网址</x:String>
   <x:String x:Key="LinkCleanupHint">快速清理会移除常见追踪参数并把 GitHub 仓库子页面归并到仓库主目录；深度清理会打开独立面板，可选择不同风格与规则并预览每一项修改后再应用。</x:String>
-  <x:String x:Key="LinkCleanupQuickRulesSummary">快速清理规则：移除追踪参数（如 utm_*、spm_id_from、fbclid）+ GitHub 仓库子页面归并到主目录</x:String>
+  <x:String x:Key="LinkCleanupQuickRulesSummary">快速清理规则：移除追踪参数（如 utm_*、spm_id_from、fbclid）+ GitHub 仓库子页面归并到主目录并统一标题为 owner/repo</x:String>
   <x:String x:Key="LinkCleanupQuickButton">快速清理</x:String>
   <x:String x:Key="LinkCleanupDeepButton">深度清理…</x:String>
   <x:String x:Key="LinkCleanupManualNotice">链接清理不会自动运行。修改前会自动保存快照，清理后的链接仍保留标签、AI 摘要、文件夹与 GitHub 信息。</x:String>
@@ -716,7 +716,7 @@
   <x:String x:Key="LinkCleanupQuickSummaryWithConflictsFormat">快速清理可更新 {0} 个链接，另有 {1} 个链接与现有网址冲突将跳过。</x:String>
   <x:String x:Key="LinkCleanupAllConflictsFormat">有 {0} 个链接可以清理，但清理后的网址与现有链接冲突，已全部跳过。</x:String>
   <x:String x:Key="LinkCleanupQuickConfirmTitle">快速清理链接？</x:String>
-  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">将更新 {0} 个链接的网址（移除追踪参数并把 GitHub 子页面归并到主目录），另有 {1} 个链接因与现有网址冲突而跳过。操作前会自动保存快照，标签、摘要与文件夹不会改变。是否继续？</x:String>
+  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">将更新 {0} 个链接（移除追踪参数、把 GitHub 子页面归并到主目录并统一非自定义的 GitHub 标题为 owner/repo），另有 {1} 个链接因与现有网址冲突而跳过。操作前会自动保存快照，标签、摘要与文件夹不会改变。是否继续？</x:String>
   <x:String x:Key="LinkCleanupAppliedFormat">已更新 {0} 个链接的网址，跳过 {1} 个冲突链接。</x:String>
   <x:String x:Key="LinkCleanupDeepApplied">深度清理已完成。</x:String>
   <x:String x:Key="LinkCleanupWindowTitle">深度清理链接</x:String>
@@ -725,7 +725,7 @@
   <x:String x:Key="LinkCleanupStyleLabel">清理风格</x:String>
   <x:String x:Key="LinkCleanupStyleDesc">选择预设风格会切换下方规则，也可以单独勾选或取消每条规则。</x:String>
   <x:String x:Key="LinkCleanupStyleLight">轻度</x:String>
-  <x:String x:Key="LinkCleanupStyleLightDesc">移除追踪参数，并把 GitHub 仓库子页面归并到主目录。</x:String>
+  <x:String x:Key="LinkCleanupStyleLightDesc">移除追踪参数，把 GitHub 仓库子页面归并到主目录，并统一非自定义的 GitHub 标题为 owner/repo。</x:String>
   <x:String x:Key="LinkCleanupStyleStandard">标准</x:String>
   <x:String x:Key="LinkCleanupStyleStandardDesc">在轻度基础上同时移除 URL 锚点（#section）。</x:String>
   <x:String x:Key="LinkCleanupStyleAggressive">深度</x:String>
@@ -766,6 +766,10 @@
   <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">将把该链接的网址从 {0} 清理为 {1}。操作前会自动保存快照，是否继续？</x:String>
   <x:String x:Key="ToastLinkCleanupNoChange">该链接无需清理。</x:String>
   <x:String x:Key="ToastLinkCleanupConflict">清理后的网址与现有链接冲突，已跳过。</x:String>
-  <x:String x:Key="ToastLinkCleaned">已清理链接网址。</x:String>
+  <x:String x:Key="ToastLinkCleaned">已清理链接。</x:String>
   <x:String x:Key="ToastLinkCleanupUndone">已恢复清理前的网址。</x:String>
+  <x:String x:Key="LinkCleanupRuleGitHubTitle">统一 GitHub 仓库标题为 owner/repo</x:String>
+  <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">非自定义的 GitHub 仓库链接标题会统一为 owner/repo；如果你在编辑窗口中手动改过标题，则会保留自定义标题。</x:String>
+  <x:String x:Key="LinkCleanupTitleChangeLabel">统一标题为：</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">将把该链接的网址从 {0} 清理为 {1}，并把标题从「{2}」统一为「{3}」。操作前会自动保存快照，是否继续？</x:String>
 </ResourceDictionary>

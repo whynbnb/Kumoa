@@ -19,6 +19,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 
 ### 关键字段
 
+- `kumoa_link.TitleCustomized`（可空布尔列）：用户在编辑窗口中手动改过标题时置为真；链接清理的 GitHub 标题统一规则只处理非自定义标题。旧库由 `SyncStructure` 自动补列，`NULL` 视为未自定义。
 - `kumoa_link.IsArchived` / `ArchivedAtUtc`：归档状态。归档不等于删除，链接仍在库中，只是从常规视图隐藏，可随时取消归档。
 - `kumoa_link.ManualOrder`：手动排序位置；为空时回退到 `SortOrder`（原始导入顺序）。`ReorderLinksAsync` 只重排选中的可见子集在全局顺序中的槽位，不会修改 `SortOrder`。
 - `kumoa_link.LinkHealthStatus` / `LinkHealthHttpStatus` / `LinkHealthError` / `LinkHealthCheckedAtUtc`：最近一次失效链接检测结果（`Unknown` / `Ok` / `Broken` / `Restricted`，后者对应 401/403/429）。

@@ -19,6 +19,7 @@ All persistence in Kumoa accesses SQLite through **FreeSql** (`IFreeSql`): entit
 
 ### Key fields
 
+- `kumoa_link.TitleCustomized` (nullable boolean column): set to true when the user manually edits the title in the edit window; the GitHub title unification cleanup rule only touches non-customized titles. Old databases get the column automatically via `SyncStructure`, and `NULL` is treated as not customized.
 - `kumoa_link.IsArchived` / `ArchivedAtUtc`: archive state. Archiving is not deletion; the link stays in the database, hidden from regular views, and can be unarchived at any time.
 - `kumoa_link.ManualOrder`: manual sort position; when null, falls back to `SortOrder` (original import order). `ReorderLinksAsync` only rearranges the slots occupied by the selected visible subset within the global order and does not modify `SortOrder`.
 - `kumoa_link.LinkHealthStatus` / `LinkHealthHttpStatus` / `LinkHealthError` / `LinkHealthCheckedAtUtc`: latest broken link check result (`Unknown` / `Ok` / `Broken` / `Restricted`, the last for 401/403/429).

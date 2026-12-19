@@ -10,11 +10,15 @@ namespace Kumoa.ViewModels;
 /// <summary>One preview row in the deep link-cleanup panel.</summary>
 public sealed record LinkCleanupChangeViewModel(
     string Title,
+    string NewTitle,
     string OldUrl,
     string NewUrl,
     bool Conflict,
     bool CanApply,
-    string StatusText);
+    string StatusText)
+{
+    public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
+}
 
 /// <summary>Deep link-cleanup panel: selectable styles/rules with a live preview before applying.</summary>
 public sealed partial class LinkCleanupViewModel : ObservableObject
@@ -52,6 +56,9 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool NormalizeGitHubRepositoryUrl { get; set; }
+
+    [ObservableProperty]
+    public partial bool NormalizeGitHubTitle { get; set; }
 
     [ObservableProperty]
     public partial bool RemoveFragment { get; set; }
@@ -105,6 +112,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     partial void OnRemoveTrackingParametersChanged(bool value) => OnRulesChanged();
     partial void OnRemoveAggressiveTrackingParametersChanged(bool value) => OnRulesChanged();
     partial void OnNormalizeGitHubRepositoryUrlChanged(bool value) => OnRulesChanged();
+    partial void OnNormalizeGitHubTitleChanged(bool value) => OnRulesChanged();
     partial void OnRemoveFragmentChanged(bool value) => OnRulesChanged();
     partial void OnUpgradeToHttpsChanged(bool value) => OnRulesChanged();
     partial void OnStripWwwPrefixChanged(bool value) => OnRulesChanged();
@@ -125,6 +133,8 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
             rules |= LinkCleanupRules.RemoveAggressiveTrackingParameters;
         if (NormalizeGitHubRepositoryUrl)
             rules |= LinkCleanupRules.NormalizeGitHubRepositoryUrl;
+        if (NormalizeGitHubTitle)
+            rules |= LinkCleanupRules.NormalizeGitHubTitle;
         if (RemoveFragment)
             rules |= LinkCleanupRules.RemoveFragment;
         if (UpgradeToHttps)
@@ -140,6 +150,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         RemoveTrackingParameters = rules.HasFlag(LinkCleanupRules.RemoveTrackingParameters);
         RemoveAggressiveTrackingParameters = rules.HasFlag(LinkCleanupRules.RemoveAggressiveTrackingParameters);
         NormalizeGitHubRepositoryUrl = rules.HasFlag(LinkCleanupRules.NormalizeGitHubRepositoryUrl);
+        NormalizeGitHubTitle = rules.HasFlag(LinkCleanupRules.NormalizeGitHubTitle);
         RemoveFragment = rules.HasFlag(LinkCleanupRules.RemoveFragment);
         UpgradeToHttps = rules.HasFlag(LinkCleanupRules.UpgradeToHttps);
         StripWwwPrefix = rules.HasFlag(LinkCleanupRules.StripWwwPrefix);
@@ -200,6 +211,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         {
             Changes.Add(new LinkCleanupChangeViewModel(
                 change.Title,
+                change.NewTitle,
                 change.OldUrl,
                 change.NewUrl,
                 change.Conflict,

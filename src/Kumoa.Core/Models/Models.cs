@@ -109,6 +109,10 @@ public sealed class LinkRecord
     public string Url { get; set; } = string.Empty;
     public string NormalizedUrl { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>True when the user explicitly customized the title; automatic title cleanup leaves it alone.</summary>
+    public bool TitleCustomized { get; set; }
+
     public string Description { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
@@ -193,6 +197,7 @@ public sealed class LinkRecord
         Url = Url,
         NormalizedUrl = NormalizedUrl,
         Title = Title,
+        TitleCustomized = TitleCustomized,
         Description = Description,
         Summary = Summary,
         Category = Category,

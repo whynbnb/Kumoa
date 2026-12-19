@@ -1,12 +1,16 @@
 namespace Kumoa.Core.Models;
 
-/// <summary>A single link whose URL would change under a cleanup rule set.</summary>
+/// <summary>A single link whose URL and/or title would change under a cleanup rule set.</summary>
 public sealed record LinkCleanupChange(
     string LinkId,
     string Title,
     string OldUrl,
     string NewUrl,
-    bool Conflict);
+    bool Conflict,
+    string NewTitle)
+{
+    public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
+}
 
 /// <summary>Preview of all URL changes for the selected cleanup rules.</summary>
 public sealed record LinkCleanupPreview(IReadOnlyList<LinkCleanupChange> Changes)

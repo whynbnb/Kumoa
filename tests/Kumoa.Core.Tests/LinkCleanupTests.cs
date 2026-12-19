@@ -98,6 +98,7 @@ public class LinkCleanupTests
         Assert.True(cleanedGithub.IsGitHub);
         Assert.Equal("wtdcode", cleanedGithub.GitHubOwner);
         Assert.Equal("CelesteExtractor", cleanedGithub.GitHubRepo);
+        Assert.Equal("wtdcode/CelesteExtractor", cleanedGithub.Title);
 
         // Running it again finds nothing to change.
         var second = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
@@ -190,6 +191,87 @@ public class LinkCleanupTests
         Assert.Equal(0, result.Updated);
         Assert.Equal(1, result.SkippedConflicts);
         Assert.Equal("https://example.com/page?utm_source=x", (await repo.GetLinkAsync(tracked.Id))!.Url);
+    }
+
+    [Fact]
+    public async Task GitHubTitles_AreUnifiedUnlessUserCustomized()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var prefixed = LinkFactory.CreateManual(
+            "https://github.com/wtdcode/CelesteExtractor/tree/master/CelesteExtractor",
+            "GitHub – wtdcode/CelesteExtractor: A decompiled Celeste project", "", "", []);
+        var bare = LinkFactory.CreateManual(
+            "https://github.com/OpenStarbound/OpenStarbound",
+            "Starbound 游戏源码的 C++ 分支项目", "", "", []);
+        var custom = LinkFactory.CreateManual(
+            "https://github.com/octo/custom", "octo/custom", "", "", []);
+        await repo.AddLinkAsync(prefixed, []);
+        await repo.AddLinkAsync(bare, []);
+        await repo.AddLinkAsync(custom, []);
+
+        // A user-edited title marks the link as customized.
+        await repo.UpdateDetailsAsync(custom.Id, "我的自定义标题", custom.Url, "", "", "", "", []);
+        var savedCustom = await repo.GetLinkAsync(custom.Id);
+        Assert.NotNull(savedCustom);
+        Assert.True(savedCustom!.TitleCustomized);
+
+        var preview = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        Assert.Equal(2, preview.TotalCount);
+        Assert.Contains(preview.Changes, c => c.LinkId == prefixed.Id &&
+                                              c.NewTitle == "wtdcode/CelesteExtractor" &&
+                                              c.HasTitleChange);
+        Assert.Contains(preview.Changes, c => c.LinkId == bare.Id &&
+                                              c.NewTitle == "OpenStarbound/OpenStarbound");
+        Assert.DoesNotContain(preview.Changes, c => c.LinkId == custom.Id);
+
+        var result = await repo.ApplyLinkCleanupAsync(LinkCleanupPresets.Quick);
+        Assert.Equal(2, result.Updated);
+
+        var links = await repo.GetLinksAsync();
+        Assert.Equal("wtdcode/CelesteExtractor", Assert.Single(links, l => l.Id == prefixed.Id).Title);
+        Assert.Equal("OpenStarbound/OpenStarbound", Assert.Single(links, l => l.Id == bare.Id).Title);
+        Assert.Equal("我的自定义标题", Assert.Single(links, l => l.Id == custom.Id).Title);
+
+        // Applying the cleanup again does not touch the customized title or canonical titles.
+        Assert.False((await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick)).HasChanges);
+    }
+
+    [Fact]
+    public async Task GitHubTitleRule_IsOptionalInDeepCleanup_AndUndoRestoresTitle()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var link = LinkFactory.CreateManual(
+            "https://github.com/octo/hello", "GitHub – octo/hello: greeting library", "", "", []);
+        await repo.AddLinkAsync(link, []);
+
+        // Without the title rule, only the URL rules run and the title is untouched.
+        var withoutTitle = await repo.PreviewLinkCleanupAsync(LinkCleanupRules.RemoveTrackingParameters);
+        Assert.False(withoutTitle.HasChanges);
+
+        var preview = await repo.PreviewLinkCleanupForLinkAsync(link.Id, LinkCleanupPresets.Quick);
+        var change = Assert.Single(preview.Changes);
+        Assert.False(change.Conflict);
+        Assert.True(change.HasTitleChange);
+        Assert.Equal("GitHub – octo/hello: greeting library", change.Title);
+        Assert.Equal("octo/hello", change.NewTitle);
+
+        var result = await repo.ApplyLinkCleanupForLinkAsync(link.Id, LinkCleanupPresets.Quick);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal("octo/hello", (await repo.GetLinkAsync(link.Id))!.Title);
+
+        // Undo restores both URL and the previous title.
+        Assert.True(await repo.SetLinkUrlAsync(link.Id, change.OldUrl, change.Title));
+        var restored = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(restored);
+        Assert.Equal("https://github.com/octo/hello", restored!.Url);
+        Assert.Equal("GitHub – octo/hello: greeting library", restored.Title);
+        Assert.False(restored.TitleCustomized);
     }
 
     [Fact]

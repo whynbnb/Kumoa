@@ -77,6 +77,7 @@ public partial class LinkEditorWindow : Window
             if (_existing is null)
             {
                 var link = LinkFactory.CreateManual(uri.ToString(), title, folder, description, tags);
+                link.TitleCustomized = !string.IsNullOrWhiteSpace(TitleBox.Text);
                 var added = await _services.Repository.AddLinkAsync(link, tags);
                 if (!added)
                 {

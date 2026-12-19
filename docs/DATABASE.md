@@ -6,21 +6,25 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 
 | 表 | 实体 | 作用 | 删除策略 |
 | --- | --- | --- | --- |
-| `kumoa_link` | `LinkEntity` | 书签链接、摘要/分类/标签、分析状态、GitHub 元数据、归档状态 | 软删除 |
+| `kumoa_link` | `LinkEntity` | 书签链接、摘要/分类/标签、分析状态、GitHub 元数据、归档、失效链接检测结果、手动排序、导入批次 | 软删除 |
 | `kumoa_folder` | `FolderEntity` | 无限层级收藏夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`） | 软删除 |
-| `kumoa_tag` | `TagEntity` | 标签字典（`NormalizedName` 唯一） | 仅在显式压缩时清理孤立标签 |
-| `kumoa_link_tag` | `LinkTagEntity` | 链接-标签多对多与来源（`manual` / `imported` / `github` / `llm`） | 关联数据，随标签编辑/彻底删除而移除 |
+| `kumoa_tag` | `TagEntity` | 标签字典（`NormalizedName` 唯一） | 标签管理中删除或显式压缩时清理孤立标签 |
+| `kumoa_link_tag` | `LinkTagEntity` | 链接-标签多对多与来源（`manual` / `imported` / `github` / `llm`） | 关联数据，随标签编辑/删除/彻底删除而移除 |
 | `kumoa_analysis_history` | `AnalysisHistoryEntity` | LLM 分析历史（成功/失败、摘要、分类、标签 JSON、提供商、模型、错误） | 追加日志，不删除 |
-| `kumoa_page_snapshot` | `PageSnapshotEntity` | 网页元数据快照历史（标题、描述、站点名、正文摘录、抓取时间） | 追加日志，不删除 |
+| `kumoa_page_snapshot` | `PageSnapshotEntity` | 网页快照历史（标题、描述、站点名、正文摘录、可读正文 `Content`、抓取时间） | 追加日志，不删除 |
 | `kumoa_import_source` | `ImportSourceEntity` | 被追踪的收藏夹来源（浏览器、文件名、导入次数、上次导入清单 JSON） | 保留 |
-| `kumoa_import_run` | `ImportRunEntity` | 每次导入的结果与差异（新增/移除/移动/重命名，JSON） | 保留 |
+| `kumoa_import_run` | `ImportRunEntity` | 每次导入的结果与差异（新增/移除/移动/重命名，JSON）、新建文件夹、上次清单、撤销时间 | 保留（撤销只软删除其链接与空文件夹） |
 
 ### 关键字段
 
 - `kumoa_link.IsArchived` / `ArchivedAtUtc`：归档状态。归档不等于删除，链接仍在库中，只是从常规视图隐藏，可随时取消归档。
-- `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接）共享一个 `DeletedBatchId`，用于整批恢复。
+- `kumoa_link.ManualOrder`：手动排序位置；为空时回退到 `SortOrder`（原始导入顺序）。`ReorderLinksAsync` 只重排选中的可见子集在全局顺序中的槽位，不会修改 `SortOrder`。
+- `kumoa_link.LinkHealthStatus` / `LinkHealthHttpStatus` / `LinkHealthError` / `LinkHealthCheckedAtUtc`：最近一次失效链接检测结果（`Unknown` / `Ok` / `Broken` / `Restricted`，后者对应 401/403/429）。
+- `kumoa_link.ImportRunId`：添加该链接的导入批次（`kumoa_import_run.Id`，手动添加或未追踪导入为空），用于撤销某次导入。
+- `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接、撤销一次导入）共享一个 `DeletedBatchId`，用于整批恢复。
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。
 - `kumoa_import_source.LastManifestJson`：上一次导入该收藏夹时的完整书签/文件夹清单，用于识别同一来源并计算下一次导入的差异。
+- `kumoa_import_run.CreatedFolderIdsJson` / `PreviousManifestJson` / `ImportIndex` / `UndoneAtUtc`：该次导入新建的文件夹 id 列表、导入前的来源清单、来源内的单调导入序号与撤销时间。
 
 ## 软删除（FreeSql AOP）
 
@@ -40,12 +44,18 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - **彻底删除**：单项 `PurgeLinkAsync` / `PurgeFolderAsync`。
 - **压缩数据库**：`CompactAsync` 永久清除回收站中的链接与文件夹、清理无主标签关联与孤立标签，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。
 
-## 历史记录
+## 标签管理
+
+- `GetTagSummariesAsync` 按活跃链接统计每个标签的使用数量与来源。
+- `RenameTagAsync(oldName, newName)`：新名称不存在时直接改名；已存在时合并——把旧标签的所有 `kumoa_link_tag` 关联迁移到目标标签（同一链接同一来源只保留一条），保留 `manual` / `imported` / `github` / `llm` 来源，然后删除旧标签行。
+- `DeleteTagAsync` 删除标签及其所有关联（包括回收站中的链接）；`DeleteOrphanTagsAsync` 清理没有任何关联的标签行。
+
+## 历史记录与离线正文
 
 - **LLM 分析历史**：每次 `UpdateAnalysisSuccessAsync` 追加成功记录；`SetAnalysisStateAsync(..., Failed, error)` 追加失败记录。`GetAnalysisHistoryAsync(linkId)` 按时间倒序返回，`ApplyAnalysisHistoryAsync(historyId)` 可把某次成功结果重新应用到链接（只替换 LLM 来源标签，不影响手动/GitHub/导入标签）。
-- **网页快照历史**：`LinkAnalysisService` 抓取到网页元数据后调用 `AddPageSnapshotAsync`，保存标题、描述、站点名与正文摘录；`GetPageSnapshotsAsync(linkId)` 按时间倒序返回。
+- **网页快照历史**：`PageMetadataService.FetchAsync` 在抓取时同时提取可读正文（优先 `<article>` / `<main>`，去除脚本、样式和注释，最多约 20000 字符）；`LinkAnalysisService` 或详情面板手动“抓取网页快照”会调用 `AddPageSnapshotAsync` 保存标题、描述、站点名、正文摘录与 `Content`。`GetPageSnapshotsAsync(linkId)` 按时间倒序返回，离线阅读窗口展示 `Content`（旧快照为空时回退到 `Excerpt`）。
 
-## 导入追踪与差异
+## 导入追踪、差异与撤销
 
 `LinkRepository.ImportFileAsync` 接收 `ImportSourceDescriptor`（浏览器、文件名、路径、格式）：
 
@@ -55,7 +65,23 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
   - 链接：新增 / 移除 / 移动（文件夹键变化）/ 重命名（标题变化）。
   - 文件夹：新增 / 移除 / 重命名 / 移动；根据文件夹内链接集合的相似度与父子关系匹配，已配对祖先下的未改名子文件夹不会重复报告。
 - 重复导入只处理 **新增** 的链接与包含新文件夹的分支：已有链接的标题、位置等不会被旧导出覆盖，本地已删除的链接或文件夹也不会被旧导出重新创建。差异与导入结果写入 `kumoa_import_run`。
+- 每条由追踪导入添加的链接记录 `ImportRunId`；`UndoImportRunAsync(runId)` 会：
+  1. 软删除该批次添加的链接（进入回收站，可在回收站恢复）。
+  2. 软删除该批次创建的、当前既没有链接也没有活跃子文件夹的空文件夹（自底向上判断）。
+  3. 如果该批次是来源当前最新的未撤销导入，把 `kumoa_import_source.LastManifestJson` 与计数恢复为导入前的清单，使同一文件可再次导入这些链接。
+  4. 在 `kumoa_import_run.UndoneAtUtc` 记录撤销时间；重复撤销返回 `AlreadyUndone`。
+
+## 手动排序
+
+`ReorderLinksAsync(newVisibleOrder)` 取当前所有活跃链接按 `(ManualOrder ?? SortOrder, SortOrder, ImportedAtUtc, Id)` 排成全局序列，把给定子集占据的槽位按新顺序重新填入，然后将全表写成连续 `ManualOrder`，其他链接的相对位置保持不变。
+
+## 配置文件与本地加密
+
+- `settings.json` / `providers.json` 写入时由 `SecretProtector` 加密敏感字段：`GitHubToken`、`ProxyUrl` 与每个模型配置的 `ApiKey`，格式为 `enc:v1:<base64(nonce|tag|ciphertext)>`（AES-256-GCM）。
+- 密钥保存在数据目录的 `secret.key`（随机 32 字节 Base64，Unix 权限 `0600`）。内存中的 `SettingsModel` / `ProviderStore` 始终保存明文，只有序列化副本被加密。
+- 读取时兼容旧版明文值（无 `enc:v1:` 前缀直接使用），下次保存自动加密。密钥文件缺失或错误时，已加密字段解密为空字符串而不会阻止应用启动。
+- `ConfigBundleService` 负责便携配置包的导出、解析与合并：不含密钥时导出会清空 API Key / GitHub Token 并去掉代理 URL 中的 `user:password@`；导入时对空密钥按相同 Id、相同（忽略末尾 `/`）BaseUrl + Model 或相同名称匹配并保留本机密钥。
 
 ## 测试
 
-`tests/Kumoa.Core.Tests/DatabasePolicyTests.cs` 与 `HistoryAndImportTests.cs` 覆盖：AOP 拦截直接 FreeSql 删除、回收站查询/恢复/冲突跳过/彻底删除/压缩、归档独立于删除、LLM 分析与失败历史及应用、网页快照历史、收藏夹来源识别与差异（新增/移除/移动/重命名/文件夹变化）以及仅处理新增内容的重复导入。
+`tests/Kumoa.Core.Tests/` 覆盖：AOP 拦截直接 FreeSql 删除、回收站查询/恢复/冲突跳过/彻底删除/压缩、归档独立于删除、批量移动与标签编辑、标签重命名/合并/删除/孤立清理、手动排序、失效链接检测与持久化、LLM 分析与失败历史及应用、网页快照与离线正文、收藏夹来源识别与差异（新增/移除/移动/重命名/文件夹变化）、重复导入仅处理新增内容、撤销导入（含清单回滚与文件夹保留）、统计聚合、书签解析（HTML / JSON / CSV / Safari / Pocket）、导出格式、密钥加密与配置包合并。

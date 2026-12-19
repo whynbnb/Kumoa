@@ -173,7 +173,7 @@
   <x:String x:Key="ProviderBaseUrlHint">OpenAI 兼容接口地址，通常以 /v1 结尾；只填主机地址时会自动补全 /v1。</x:String>
   <x:String x:Key="ProviderApiKey">API Key</x:String>
   <x:String x:Key="ProviderApiKeyPlaceholder">sk-…</x:String>
-  <x:String x:Key="ProviderApiKeyHint">密钥只保存在本机配置文件中，并且只会发送到上面填写的接口地址。</x:String>
+  <x:String x:Key="ProviderApiKeyHint">密钥会加密保存在本机配置文件中（使用 secret.key），并且只会发送到上面填写的接口地址。</x:String>
   <x:String x:Key="ProviderModel">模型名称</x:String>
   <x:String x:Key="ProviderModelPlaceholder">例如：gpt-4o-mini 或 deepseek-chat</x:String>
   <x:String x:Key="ProviderSave">保存</x:String>
@@ -200,7 +200,7 @@
   <x:String x:Key="ProxySubtitle">HTTP / HTTPS / SOCKS5 代理</x:String>
   <x:String x:Key="ProxyUrlLabel">代理地址</x:String>
   <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyUrlHint">支持 http、https、socks5 和 socks5h；认证信息可写为 scheme://user:password@host:port。socks5 与 socks5h 都由代理解析域名。留空则使用 HTTP_PROXY / HTTPS_PROXY 等环境变量。</x:String>
+  <x:String x:Key="ProxyUrlHint">支持 http、https、socks5 和 socks5h；认证信息可写为 scheme://user:password@host:port，保存时会随代理地址一起加密。socks5 与 socks5h 都由代理解析域名。留空则使用 HTTP_PROXY / HTTPS_PROXY 等环境变量。</x:String>
   <x:String x:Key="ProxyBypassLocal">本地和局域网地址绕过代理</x:String>
   <x:String x:Key="ProxyBypassLocalDesc">访问 localhost、127.0.0.1、::1 以及 10.x、172.16–31.x、192.168.x 等内网地址时不经过代理，适合局域网内的模型服务。</x:String>
   <x:String x:Key="ProxySave">保存</x:String>
@@ -217,7 +217,7 @@
   <x:String x:Key="GitHubSubtitle">增强 GitHub 仓库链接的展示与分析</x:String>
   <x:String x:Key="GitHubToken">访问令牌 Token</x:String>
   <x:String x:Key="GitHubTokenPlaceholder">github_pat_… 或 ghp_…</x:String>
-  <x:String x:Key="GitHubTokenHint">公开仓库只需只读权限（fine-grained token 勾选 Public Repositories read-only 即可）；私有仓库需额外授予 Contents 只读权限。未配置时每小时 60 次，配置后 5,000 次/小时。Token 仅保存在本机并只发送给 api.github.com。</x:String>
+  <x:String x:Key="GitHubTokenHint">公开仓库只需只读权限（fine-grained token 勾选 Public Repositories read-only 即可）；私有仓库需额外授予 Contents 只读权限。未配置时每小时 60 次，配置后 5,000 次/小时。Token 会加密保存在本机并只发送给 api.github.com。</x:String>
   <x:String x:Key="GitHubSave">保存</x:String>
   <x:String x:Key="GitHubTest">测试</x:String>
   <x:String x:Key="GitHubClear">清除</x:String>
@@ -238,7 +238,7 @@
   <x:String x:Key="AboutStack">技术栈</x:String>
   <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>
   <x:String x:Key="AboutData">数据位置</x:String>
-  <x:String x:Key="AboutDataDesc">书签、标签与分析结果保存在 kumoa.db；模型配置与 Token 保存在仅当前用户可读的配置文件中（明文，未加密）。</x:String>
+  <x:String x:Key="AboutDataDesc">书签、标签与分析结果保存在 kumoa.db；模型配置与 Token 保存在仅当前用户可读的配置文件中。API Key、GitHub Token 与代理地址使用本机密钥 secret.key 进行 AES-256-GCM 加密，secret.key 丢失后需要重新填写这些密钥。</x:String>
   <x:String x:Key="AboutOpenData">打开数据文件夹</x:String>
   <x:String x:Key="AboutCredits">AI 能力由 Microsoft Agent Framework 驱动，通过 OpenAI 兼容的 Chat Completions 接口连接你配置的模型。</x:String>
 
@@ -270,7 +270,7 @@
   <x:String x:Key="TipGitHubSync">未配置 Token 也可以获取公开仓库信息（每小时 60 次）；配置 Token 可提高限额并访问私有仓库。</x:String>
   <x:String x:Key="AboutSubtitle">本地优先的书签管理工具</x:String>
   <x:String x:Key="SettingsGeneralTip">更改会立即生效并自动保存。</x:String>
-  <x:String x:Key="SettingsProvidersTip">每个配置都需要名称、Base URL、API Key 和模型名称。密钥只保存在本机，并且只会发送到你填写的接口地址。</x:String>
+  <x:String x:Key="SettingsProvidersTip">每个配置都需要名称、Base URL、API Key 和模型名称；温度、上下文长度和并发数可选。密钥会加密保存在本机，并且只会发送到你填写的接口地址。</x:String>
 
   <!-- Data manager: backup, snapshots & cleanup -->
   <x:String x:Key="ManagerTitle">数据管理</x:String>

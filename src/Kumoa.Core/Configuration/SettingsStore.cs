@@ -12,10 +12,12 @@ public sealed class SettingsStore
     };
 
     private readonly AppPaths _paths;
+    private readonly SecretProtector _protector;
 
     public SettingsStore(AppPaths paths)
     {
         _paths = paths;
+        _protector = new SecretProtector(paths.SecretKeyPath);
     }
 
     public AppPaths Paths => _paths;
@@ -41,10 +43,31 @@ public sealed class SettingsStore
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(50)
             .ToList();
+
+        // Secrets are stored encrypted; legacy plaintext values pass through unchanged.
+        settings.GitHubToken = _protector.Unprotect(settings.GitHubToken);
+        settings.ProxyUrl = _protector.Unprotect(settings.ProxyUrl);
         return settings;
     }
 
-    public void SaveSettings(SettingsModel settings) => WriteJson(_paths.SettingsPath, settings);
+    public void SaveSettings(SettingsModel settings)
+    {
+        // Never mutate the in-memory model: only the serialized copy holds protected values.
+        var stored = new SettingsModel
+        {
+            Language = settings.Language,
+            Theme = settings.Theme,
+            ActiveProviderId = settings.ActiveProviderId,
+            FetchPageMetadata = settings.FetchPageMetadata,
+            AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
+            GitHubToken = _protector.Protect(settings.GitHubToken),
+            ProxyUrl = _protector.Protect(settings.ProxyUrl),
+            ProxyBypassLocal = settings.ProxyBypassLocal,
+            CustomAnalysisPrompt = settings.CustomAnalysisPrompt,
+            AnalysisCategories = [.. settings.AnalysisCategories],
+        };
+        WriteJson(_paths.SettingsPath, stored);
+    }
 
     public ProviderStore LoadProviders()
     {
@@ -55,14 +78,26 @@ public sealed class SettingsStore
             provider.Id = string.IsNullOrWhiteSpace(provider.Id) ? Guid.NewGuid().ToString("N") : provider.Id;
             provider.Name ??= string.Empty;
             provider.BaseUrl ??= string.Empty;
-            provider.ApiKey ??= string.Empty;
+            provider.ApiKey = _protector.Unprotect(provider.ApiKey ?? string.Empty);
             provider.Model ??= string.Empty;
         }
 
         return store;
     }
 
-    public void SaveProviders(ProviderStore store) => WriteJson(_paths.ProvidersPath, store);
+    public void SaveProviders(ProviderStore store)
+    {
+        var stored = new ProviderStore
+        {
+            Providers = store.Providers.Select(provider =>
+            {
+                var copy = provider.Clone();
+                copy.ApiKey = _protector.Protect(provider.ApiKey);
+                return copy;
+            }).ToList(),
+        };
+        WriteJson(_paths.ProvidersPath, stored);
+    }
 
     private static T? ReadJson<T>(string path) where T : class
     {

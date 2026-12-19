@@ -173,7 +173,7 @@
   <x:String x:Key="ProviderBaseUrlHint">OpenAI-compatible endpoint, usually ending in /v1. A bare host gets /v1 automatically.</x:String>
   <x:String x:Key="ProviderApiKey">API key</x:String>
   <x:String x:Key="ProviderApiKeyPlaceholder">sk-…</x:String>
-  <x:String x:Key="ProviderApiKeyHint">Stored only in the local config file and sent only to the endpoint above.</x:String>
+  <x:String x:Key="ProviderApiKeyHint">The key is stored encrypted in the local configuration file (using secret.key) and is only sent to the endpoint entered above.</x:String>
   <x:String x:Key="ProviderModel">Model</x:String>
   <x:String x:Key="ProviderModelPlaceholder">e.g. gpt-4o-mini or deepseek-chat</x:String>
   <x:String x:Key="ProviderSave">Save</x:String>
@@ -200,7 +200,7 @@
   <x:String x:Key="ProxySubtitle">HTTP / HTTPS / SOCKS5 proxy</x:String>
   <x:String x:Key="ProxyUrlLabel">Proxy URL</x:String>
   <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 or socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h. Credentials can be included as scheme://user:password@host:port. With socks5/socks5h the proxy resolves host names. Leave empty to use HTTP_PROXY / HTTPS_PROXY environment variables.</x:String>
+  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h; credentials can be written as scheme://user:password@host:port and are encrypted together with the proxy URL when saved. Both socks5 and socks5h resolve domain names through the proxy. Leave empty to use HTTP_PROXY / HTTPS_PROXY environment variables.</x:String>
   <x:String x:Key="ProxyBypassLocal">Bypass local and LAN addresses</x:String>
   <x:String x:Key="ProxyBypassLocalDesc">localhost, 127.0.0.1, ::1 and private ranges such as 10.x, 172.16–31.x and 192.168.x skip the proxy. Useful for LLM servers on your LAN.</x:String>
   <x:String x:Key="ProxySave">Save</x:String>
@@ -217,7 +217,7 @@
   <x:String x:Key="GitHubSubtitle">Extra details for GitHub repository links</x:String>
   <x:String x:Key="GitHubToken">Personal access token</x:String>
   <x:String x:Key="GitHubTokenPlaceholder">github_pat_… or ghp_…</x:String>
-  <x:String x:Key="GitHubTokenHint">Public repositories only need read-only access (for fine-grained tokens, Public Repositories read-only is enough); private repositories additionally need Contents read-only. Unauthenticated requests are limited to 60/hour, or 5,000/hour with a token. The token is stored locally and sent only to api.github.com.</x:String>
+  <x:String x:Key="GitHubTokenHint">Public repositories only need read-only access (a fine-grained token with Public Repositories read-only works); private repositories also need Contents read-only. Without a token the limit is 60 requests/hour, with a token 5,000/hour. The token is stored encrypted locally and only sent to api.github.com.</x:String>
   <x:String x:Key="GitHubSave">Save</x:String>
   <x:String x:Key="GitHubTest">Test</x:String>
   <x:String x:Key="GitHubClear">Clear</x:String>
@@ -238,7 +238,7 @@
   <x:String x:Key="AboutStack">Built with</x:String>
   <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>
   <x:String x:Key="AboutData">Data location</x:String>
-  <x:String x:Key="AboutDataDesc">Bookmarks, tags and analysis live in kumoa.db; model settings and tokens are stored in local config files readable only by your user (plain text, not encrypted).</x:String>
+  <x:String x:Key="AboutDataDesc">Bookmarks, tags and analysis results live in kumoa.db; model configuration and tokens live in user-only configuration files. API keys, the GitHub token and the proxy URL are encrypted with AES-256-GCM using the local secret.key file; if secret.key is lost those secrets must be re-entered.</x:String>
   <x:String x:Key="AboutOpenData">Open data folder</x:String>
   <x:String x:Key="AboutCredits">AI features are powered by Microsoft Agent Framework over OpenAI-compatible Chat Completions endpoints that you configure.</x:String>
 
@@ -270,7 +270,7 @@
   <x:String x:Key="TipGitHubSync">Public repository details are available without a token (60 requests/hour). Add a token to raise the limit and access private repositories.</x:String>
   <x:String x:Key="AboutSubtitle">A local-first bookmark manager</x:String>
   <x:String x:Key="SettingsGeneralTip">Changes apply instantly and are saved automatically.</x:String>
-  <x:String x:Key="SettingsProvidersTip">Each provider needs a name, base URL, API key and model name. Keys stay on this device and are sent only to the endpoint you enter.</x:String>
+  <x:String x:Key="SettingsProvidersTip">Each configuration needs a name, Base URL, API key and model; temperature, context length and concurrency are optional. Keys are stored encrypted locally and only sent to the endpoint you enter.</x:String>
 
   <!-- Data manager: backup, snapshots & cleanup -->
   <x:String x:Key="ManagerTitle">Data manager</x:String>

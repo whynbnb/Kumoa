@@ -1064,39 +1064,94 @@ public sealed partial class MainViewModel : ObservableObject
 
         var filtered = query.ToList();
         _suppressViewRefresh = true;
-        Links.Clear();
-        LinkItemViewModel? toSelect = null;
-        foreach (var record in filtered)
+        var previousSelected = SelectedLink;
+        var previousSelectedIndex = previousSelected is null ? -1 : Links.IndexOf(previousSelected);
+
+        // Synchronise the collection in place instead of Clear()+Add() so the ScrollViewer keeps
+        // its offset and cards do not get recreated on analysis progress, archiving or favorite changes.
+        var desiredIds = filtered.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        for (var i = Links.Count - 1; i >= 0; i--)
         {
-            var item = new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
-            {
-                IsChecked = _checkedIds.Contains(record.Id),
-                IsCurrent = record.Id == idToKeep,
-            };
-            Links.Add(item);
-            if (record.Id == idToKeep)
-                toSelect = item;
+            if (!desiredIds.Contains(Links[i].Id))
+                Links.RemoveAt(i);
         }
 
-        toSelect ??= Links.FirstOrDefault();
+        var selectedUpdated = false;
+        for (var i = 0; i < filtered.Count; i++)
+        {
+            var record = filtered[i];
+            if (i < Links.Count && string.Equals(Links[i].Id, record.Id, StringComparison.Ordinal))
+            {
+                if (SyncLinkItem(Links[i], record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
+                    selectedUpdated = true;
+                continue;
+            }
+
+            var existingIndex = -1;
+            for (var j = i + 1; j < Links.Count; j++)
+            {
+                if (string.Equals(Links[j].Id, record.Id, StringComparison.Ordinal))
+                {
+                    existingIndex = j;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                var existing = Links[existingIndex];
+                Links.Move(existingIndex, i);
+                if (SyncLinkItem(existing, record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
+                    selectedUpdated = true;
+            }
+            else
+            {
+                var item = new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
+                {
+                    IsChecked = _checkedIds.Contains(record.Id),
+                };
+                Links.Insert(i, item);
+            }
+        }
+
+        while (Links.Count > filtered.Count)
+            Links.RemoveAt(Links.Count - 1);
+
+        LinkItemViewModel? toSelect = null;
+        if (idToKeep is not null)
+            toSelect = Links.FirstOrDefault(l => string.Equals(l.Id, idToKeep, StringComparison.Ordinal));
+        if (toSelect is null && Links.Count > 0)
+        {
+            toSelect = !resetScroll && previousSelectedIndex >= 0
+                ? Links[Math.Clamp(previousSelectedIndex, 0, Links.Count - 1)]
+                : Links[0];
+        }
+
+        var selectionChanged = !ReferenceEquals(previousSelected, toSelect);
+        var willTriggerSelectionChanged = !ReferenceEquals(SelectedLink, toSelect);
         _suppressViewRefresh = false;
         _currentLinkId = toSelect?.Id;
-        if (toSelect is not null)
-        {
-            SelectedLink = toSelect;
-        }
-        else
-        {
-            SelectedLink = null;
-        }
+        SelectedLink = toSelect;
 
         foreach (var item in Links)
             item.IsCurrent = ReferenceEquals(item, toSelect);
+
+        if (toSelect is not null && !willTriggerSelectionChanged && (selectionChanged || selectedUpdated))
+            _ = LoadHistoryAsync(toSelect);
 
         NotifySelectedChanged();
         NotifyComputedState();
         if (resetScroll)
             ListResetRequested?.Invoke();
+    }
+
+    private bool SyncLinkItem(LinkItemViewModel item, LinkRecord record)
+    {
+        var updated = item.UpdateModel(record);
+        var isChecked = _checkedIds.Contains(record.Id);
+        if (item.IsChecked != isChecked)
+            item.IsChecked = isChecked;
+        return updated;
     }
 
     // ---------------------------------------------------------------------
@@ -1640,14 +1695,16 @@ public sealed partial class MainViewModel : ObservableObject
         _batchLastError = null;
         _batchWarning = null;
 
-        foreach (var target in rawTargets)
+        var analyzingIds = rawTargets.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < _allLinks.Count; i++)
         {
-            var record = _allLinks.FirstOrDefault(l => l.Id == target.Id);
-            if (record is not null)
-            {
-                record.AnalysisStatus = AnalysisStatus.Analyzing;
-                record.AnalysisError = string.Empty;
-            }
+            var record = _allLinks[i];
+            if (!analyzingIds.Contains(record.Id))
+                continue;
+            var analyzing = record.Clone();
+            analyzing.AnalysisStatus = AnalysisStatus.Analyzing;
+            analyzing.AnalysisError = string.Empty;
+            _allLinks[i] = analyzing;
         }
 
         using var cts = new CancellationTokenSource();

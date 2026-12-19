@@ -32,7 +32,25 @@ public sealed partial class LinkItemViewModel : ObservableObject
         _loc = loc;
         _checkedChanged = checkedChanged;
         _toggleFavorite = toggleFavorite;
+        ApplyAvatar(model);
+    }
 
+    public LinkRecord Model { get; private set; }
+    public string Id => Model.Id;
+
+    /// <summary>Refreshes this row in place when its underlying record changed, avoiding list rebuild jumps.</summary>
+    public bool UpdateModel(LinkRecord model)
+    {
+        if (ReferenceEquals(Model, model))
+            return false;
+        Model = model;
+        ApplyAvatar(model);
+        OnPropertyChanged(string.Empty);
+        return true;
+    }
+
+    private void ApplyAvatar(LinkRecord model)
+    {
         var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(string.IsNullOrEmpty(model.Domain) ? model.Id : model.Domain);
         var color = AvatarColors[(hash & 0x7FFFFFFF) % AvatarColors.Length];
         AvatarForeground = new SolidColorBrush(color);
@@ -43,10 +61,10 @@ public sealed partial class LinkItemViewModel : ObservableObject
             glyphSource = model.DisplayTitle;
         var trimmed = glyphSource.Trim();
         AvatarGlyph = trimmed.Length > 0 ? trimmed[..1].ToUpperInvariant() : "•";
+        OnPropertyChanged(nameof(AvatarBackground));
+        OnPropertyChanged(nameof(AvatarForeground));
+        OnPropertyChanged(nameof(AvatarGlyph));
     }
-
-    public LinkRecord Model { get; }
-    public string Id => Model.Id;
 
     [ObservableProperty]
     public partial bool IsChecked { get; set; }
@@ -59,9 +77,9 @@ public sealed partial class LinkItemViewModel : ObservableObject
     [RelayCommand]
     private Task ToggleFavoriteAsync() => _toggleFavorite(this);
 
-    public IBrush AvatarBackground { get; }
-    public IBrush AvatarForeground { get; }
-    public string AvatarGlyph { get; }
+    public IBrush AvatarBackground { get; private set; } = null!;
+    public IBrush AvatarForeground { get; private set; } = null!;
+    public string AvatarGlyph { get; private set; } = string.Empty;
 
     public string Title => Model.DisplayTitle;
     public string Url => Model.Url;

@@ -1,0 +1,59 @@
+{
+  "checksum": "a1b2c3d4e5f6",
+  "roots": {
+    "bookmark_bar": {
+      "children": [
+        {
+          "date_added": "13400000000000000",
+          "guid": "00000000-0000-4000-a000-000000000001",
+          "id": "10",
+          "name": "Anthropic Cookbook",
+          "type": "url",
+          "url": "https://github.com/anthropics/anthropic-cookbook"
+        },
+        {
+          "children": [
+            {
+              "date_added": "13400000001000000",
+              "guid": "00000000-0000-4000-a000-000000000002",
+              "id": "12",
+              "name": "freeCodeCamp",
+              "type": "url",
+              "url": "https://github.com/freeCodeCamp/freeCodeCamp"
+            }
+          ],
+          "date_added": "13400000000000000",
+          "date_modified": "13400000000000000",
+          "guid": "00000000-0000-4000-a000-000000000003",
+          "id": "11",
+          "name": "Learning",
+          "type": "folder"
+        }
+      ],
+      "date_added": "13400000000000000",
+      "date_last_used": "0",
+      "date_modified": "0",
+      "guid": "00000000-0000-4000-a000-000000000004",
+      "id": "1",
+      "name": "Bookmarks bar",
+      "type": "folder"
+    },
+    "other": {
+      "children": [],
+      "date_added": "13400000000000000",
+      "guid": "00000000-0000-4000-a000-000000000005",
+      "id": "2",
+      "name": "Other bookmarks",
+      "type": "folder"
+    },
+    "synced": {
+      "children": [],
+      "date_added": "13400000000000000",
+      "guid": "00000000-0000-4000-a000-000000000006",
+      "id": "3",
+      "name": "Mobile bookmarks",
+      "type": "folder"
+    }
+  },
+  "version": 1
+}

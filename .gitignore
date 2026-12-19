@@ -1,0 +1,20 @@
+# Build output
+bin/
+obj/
+dist/
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local runtime data / secrets
+*.db
+*.db-shm
+*.db-wal
+settings.json
+providers.json
+
+# OS
+.DS_Store

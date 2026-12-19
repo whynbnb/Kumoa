@@ -1,0 +1,263 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Brand -->
+  <x:String x:Key="AppName">Kumoa</x:String>
+  <x:String x:Key="BrandTagline">你的智能书签库</x:String>
+
+  <!-- Sidebar navigation -->
+  <x:String x:Key="NavLibrary">书签库</x:String>
+  <x:String x:Key="NavAll">全部链接</x:String>
+  <x:String x:Key="NavPending">待分析</x:String>
+  <x:String x:Key="NavFavorites">收藏</x:String>
+  <x:String x:Key="NavGitHub">GitHub 仓库</x:String>
+  <x:String x:Key="NavCollections">收藏夹</x:String>
+  <x:String x:Key="NavTags">标签</x:String>
+  <x:String x:Key="NavNoFolders">导入后显示收藏夹</x:String>
+  <x:String x:Key="NavNoTags">分析后生成标签</x:String>
+  <x:String x:Key="Settings">设置</x:String>
+
+  <!-- Header -->
+  <x:String x:Key="HeaderAllTitle">全部链接</x:String>
+  <x:String x:Key="HeaderPendingTitle">待分析</x:String>
+  <x:String x:Key="HeaderFavoritesTitle">我的收藏</x:String>
+  <x:String x:Key="HeaderGitHubTitle">GitHub 仓库</x:String>
+  <x:String x:Key="HeaderSubtitleFormat">{0} 个已分析 · {1} 个待处理</x:String>
+  <x:String x:Key="HeaderCountFormat">{0} 个链接</x:String>
+  <x:String x:Key="SearchPlaceholder">搜索标题、网址、标签或摘要…</x:String>
+  <x:String x:Key="ImportButton">导入书签</x:String>
+  <x:String x:Key="AddButton">添加链接</x:String>
+  <x:String x:Key="AnalyzePendingFormat">AI 分析 {0} 个待处理</x:String>
+  <x:String x:Key="AnalyzeSelectedFormat">AI 分析所选 {0} 个</x:String>
+  <x:String x:Key="AllAnalyzed">已全部完成分析</x:String>
+  <x:String x:Key="Cancel">取消</x:String>
+  <x:String x:Key="SortLabel">排序</x:String>
+  <x:String x:Key="SortRecent">最近导入</x:String>
+  <x:String x:Key="SortTitle">标题 A–Z</x:String>
+  <x:String x:Key="SortStars">GitHub 星标</x:String>
+  <x:String x:Key="FilterFolderLabel">收藏夹</x:String>
+  <x:String x:Key="FilterTagLabel">标签</x:String>
+  <x:String x:Key="ClearFilters">清除</x:String>
+  <x:String x:Key="AnalyzingProgressFormat">正在分析 {0} / {1}</x:String>
+  <x:String x:Key="AnalysisQueued">准备分析…</x:String>
+  <x:String x:Key="SelectedCountFormat">已选 {0} 项</x:String>
+  <x:String x:Key="DeleteChecked">删除所选</x:String>
+  <x:String x:Key="DeselectAll">取消选择</x:String>
+  <x:String x:Key="CurrentModelLabel">当前模型：{0}</x:String>
+  <x:String x:Key="NoProvider">未配置 AI 模型</x:String>
+
+  <!-- Empty states -->
+  <x:String x:Key="EmptyTitle">开始整理你的收藏夹</x:String>
+  <x:String x:Key="EmptySubtitle">导入 Chrome、Edge 或 Firefox 导出的书签文件，或手动添加链接。Kumoa 会用 AI 为每个链接生成摘要和标签，并自动增强 GitHub 仓库信息。</x:String>
+  <x:String x:Key="EmptyImport">导入书签文件</x:String>
+  <x:String x:Key="EmptyAdd">添加链接</x:String>
+  <x:String x:Key="EmptyHint">支持 Netscape HTML（Chrome / Edge / Firefox 导出）以及 Chromium、Firefox JSON 备份，也可以把文件直接拖到窗口中。</x:String>
+  <x:String x:Key="NoResultsTitle">没有匹配的链接</x:String>
+  <x:String x:Key="NoResultsSubtitle">试试调整搜索关键词，或清除当前的收藏夹、标签与分类筛选。</x:String>
+  <x:String x:Key="ClearAllFilters">清除全部筛选</x:String>
+
+  <!-- List item -->
+  <x:String x:Key="NotAnalyzed">未分析</x:String>
+  <x:String x:Key="Analyzing">分析中</x:String>
+  <x:String x:Key="Analyzed">已分析</x:String>
+  <x:String x:Key="AnalysisFailedLabel">分析失败</x:String>
+  <x:String x:Key="EmptySummary">尚未生成摘要，点击 AI 分析让 Kumoa 读懂这个链接。</x:String>
+  <x:String x:Key="MoreTagsFormat">+{0}</x:String>
+  <x:String x:Key="FavoriteTooltip">收藏 / 取消收藏</x:String>
+  <x:String x:Key="SelectTooltip">勾选后可批量分析或删除</x:String>
+
+  <!-- Detail panel -->
+  <x:String x:Key="DetailNoSelectionTitle">选择一个链接</x:String>
+  <x:String x:Key="DetailNoSelectionSubtitle">查看 AI 摘要、标签和 GitHub 仓库详情。</x:String>
+  <x:String x:Key="DetailOpen">打开链接</x:String>
+  <x:String x:Key="DetailCopy">复制网址</x:String>
+  <x:String x:Key="DetailEdit">编辑</x:String>
+  <x:String x:Key="DetailDelete">删除</x:String>
+  <x:String x:Key="DetailAnalyze">AI 分析</x:String>
+  <x:String x:Key="DetailReanalyze">重新分析</x:String>
+  <x:String x:Key="DetailSyncGitHub">同步 GitHub 信息</x:String>
+  <x:String x:Key="DetailSummary">AI 摘要</x:String>
+  <x:String x:Key="DetailSummaryEmpty">还没有摘要。配置 LLM 后点击“AI 分析”，即可生成摘要与标签。</x:String>
+  <x:String x:Key="DetailDescription">描述与笔记</x:String>
+  <x:String x:Key="DetailNoDescription">暂无描述或笔记。</x:String>
+  <x:String x:Key="DetailCategory">分类</x:String>
+  <x:String x:Key="DetailTags">标签</x:String>
+  <x:String x:Key="DetailNoTags">暂无标签，运行 AI 分析或编辑链接来添加。</x:String>
+  <x:String x:Key="DetailGitHub">GitHub 仓库</x:String>
+  <x:String x:Key="DetailStars">Stars</x:String>
+  <x:String x:Key="DetailForks">Forks</x:String>
+  <x:String x:Key="DetailLanguage">语言</x:String>
+  <x:String x:Key="DetailLicense">许可证</x:String>
+  <x:String x:Key="DetailArchived">已归档</x:String>
+  <x:String x:Key="DetailNotSynced">尚未同步 GitHub 数据。配置 Token 后分析此链接，或点击“同步 GitHub 信息”。</x:String>
+  <x:String x:Key="DetailGitHubDescriptionEmpty">仓库暂无描述。</x:String>
+  <x:String x:Key="DetailSyncedAt">同步于 {0}</x:String>
+  <x:String x:Key="DetailAnalyzedBy">由 {0} · {1} 分析</x:String>
+  <x:String x:Key="DetailError">上次分析失败</x:String>
+  <x:String x:Key="DetailMetaTitle">详细信息</x:String>
+  <x:String x:Key="DetailMetaSource">来源</x:String>
+  <x:String x:Key="SourceManual">手动添加</x:String>
+  <x:String x:Key="SourceUnknown">未知来源</x:String>
+  <x:String x:Key="DetailMetaFolder">收藏夹</x:String>
+  <x:String x:Key="DetailMetaAdded">添加时间</x:String>
+  <x:String x:Key="DetailNoFolder">未分类</x:String>
+  <x:String x:Key="DetailOpenGitHub">在 GitHub 打开</x:String>
+  <x:String x:Key="DetailTopics">Topics</x:String>
+
+  <!-- Link editor -->
+  <x:String x:Key="LinkEditorAddTitle">添加链接</x:String>
+  <x:String x:Key="LinkEditorEditTitle">编辑链接</x:String>
+  <x:String x:Key="LinkEditorSubtitleAdd">手动保存一个网页，稍后可以用 AI 分析它。</x:String>
+  <x:String x:Key="LinkEditorSubtitleEdit">修改标题、网址、收藏夹、描述与标签。</x:String>
+  <x:String x:Key="FieldUrl">网址</x:String>
+  <x:String x:Key="FieldUrlPlaceholder">https://example.com/article</x:String>
+  <x:String x:Key="FieldTitle">标题</x:String>
+  <x:String x:Key="FieldTitlePlaceholder">留空则使用域名</x:String>
+  <x:String x:Key="FieldFolder">收藏夹</x:String>
+  <x:String x:Key="FieldFolderPlaceholder">例如：开发 / 工具</x:String>
+  <x:String x:Key="FieldDescription">描述与笔记</x:String>
+  <x:String x:Key="FieldDescriptionPlaceholder">这个链接为什么值得保存？</x:String>
+  <x:String x:Key="FieldTags">标签（用逗号分隔）</x:String>
+  <x:String x:Key="FieldTagsPlaceholder">设计, 工具, 稍后阅读</x:String>
+  <x:String x:Key="Save">保存</x:String>
+  <x:String x:Key="ErrorUrlRequired">请输入有效的 http(s) 网址。</x:String>
+  <x:String x:Key="ErrorSaveDuplicate">这个网址已经在书签库中了。</x:String>
+  <x:String x:Key="ErrorSaveFailed">保存失败：{0}</x:String>
+
+  <!-- Settings shell -->
+  <x:String x:Key="SettingsTitle">设置</x:String>
+  <x:String x:Key="SettingsSubtitle">个性化 Kumoa 的外观、AI 模型与 GitHub 集成。</x:String>
+  <x:String x:Key="SettingsNavGeneral">通用</x:String>
+  <x:String x:Key="SettingsNavProviders">AI 模型</x:String>
+  <x:String x:Key="SettingsNavNetwork">网络代理</x:String>
+  <x:String x:Key="SettingsNavGitHub">GitHub</x:String>
+  <x:String x:Key="SettingsNavAbout">关于</x:String>
+  <x:String x:Key="SettingsDone">完成</x:String>
+
+  <!-- Settings: general -->
+  <x:String x:Key="SettingsGeneralTitle">通用设置</x:String>
+  <x:String x:Key="SettingsGeneralSubtitle">界面语言与主题会立即生效并自动保存。</x:String>
+  <x:String x:Key="SettingsLanguage">界面语言</x:String>
+  <x:String x:Key="SettingsLanguageDesc">切换后界面文案会立即更新；AI 生成摘要的语言也会跟随此设置。</x:String>
+  <x:String x:Key="LanguageChinese">简体中文</x:String>
+  <x:String x:Key="LanguageEnglish">English</x:String>
+  <x:String x:Key="SettingsTheme">外观主题</x:String>
+  <x:String x:Key="SettingsThemeDesc">选择浅色、深色，或跟随系统外观自动切换。</x:String>
+  <x:String x:Key="ThemeSystem">跟随系统</x:String>
+  <x:String x:Key="ThemeLight">浅色</x:String>
+  <x:String x:Key="ThemeDark">深色</x:String>
+  <x:String x:Key="ToggleOn">开</x:String>
+  <x:String x:Key="ToggleOff">关</x:String>
+  <x:String x:Key="SettingsBehavior">分析与导入</x:String>
+  <x:String x:Key="SettingsAutoAnalyze">导入后自动分析</x:String>
+  <x:String x:Key="SettingsAutoAnalyzeDesc">导入完成后立即用当前 AI 模型分析新链接，会消耗模型额度。</x:String>
+  <x:String x:Key="SettingsFetchPage">抓取网页元数据</x:String>
+  <x:String x:Key="SettingsFetchPageDesc">分析普通网页时读取标题、描述与正文摘要，让 LLM 总结更准确。</x:String>
+
+  <!-- Settings: providers -->
+  <x:String x:Key="SettingsProvidersTitle">AI 模型配置</x:String>
+  <x:String x:Key="SettingsProvidersSubtitle">配置多个 OpenAI 兼容端点，随时切换当前使用的模型。密钥仅保存在本机。</x:String>
+  <x:String x:Key="ProviderAdd">添加模型</x:String>
+  <x:String x:Key="ProviderEmptyTitle">还没有配置 AI 模型</x:String>
+  <x:String x:Key="ProviderEmptySubtitle">添加一个 OpenAI 兼容的 Base URL、API Key 和模型名称，即可开始生成摘要与标签。</x:String>
+  <x:String x:Key="ProviderActive">当前使用</x:String>
+  <x:String x:Key="ProviderSetActive">设为当前模型</x:String>
+  <x:String x:Key="ProviderEdit">编辑</x:String>
+  <x:String x:Key="ProviderDelete">删除</x:String>
+  <x:String x:Key="ProviderName">显示名称</x:String>
+  <x:String x:Key="ProviderNamePlaceholder">例如：DeepSeek / 本地 Ollama</x:String>
+  <x:String x:Key="ProviderBaseUrl">Base URL</x:String>
+  <x:String x:Key="ProviderBaseUrlPlaceholder">https://api.openai.com/v1</x:String>
+  <x:String x:Key="ProviderBaseUrlHint">OpenAI 兼容接口地址，通常以 /v1 结尾；如果只填主机地址，会自动补全 /v1。</x:String>
+  <x:String x:Key="ProviderApiKey">API Key</x:String>
+  <x:String x:Key="ProviderApiKeyPlaceholder">sk-…</x:String>
+  <x:String x:Key="ProviderApiKeyHint">密钥只保存在本机配置文件中，仅用于向你配置的端点发起请求。</x:String>
+  <x:String x:Key="ProviderModel">模型名称</x:String>
+  <x:String x:Key="ProviderModelPlaceholder">例如：gpt-4o-mini 或 deepseek-chat</x:String>
+  <x:String x:Key="ProviderSave">保存配置</x:String>
+  <x:String x:Key="ProviderTest">测试连接</x:String>
+  <x:String x:Key="ProviderTesting">正在测试…</x:String>
+  <x:String x:Key="ProviderNewTitle">添加模型配置</x:String>
+  <x:String x:Key="ProviderEditTitle">编辑模型配置</x:String>
+  <x:String x:Key="ProviderSelectHint">从左侧选择一个模型配置，或添加新的端点。</x:String>
+  <x:String x:Key="ProviderTestSuccessFormat">连接成功 · {0} ms</x:String>
+  <x:String x:Key="ProviderTestReplyFormat">模型回复：{0}</x:String>
+  <x:String x:Key="ProviderSavedToast">模型配置已保存。</x:String>
+  <x:String x:Key="ProviderDeletedToast">模型配置已删除。</x:String>
+  <x:String x:Key="ProviderActiveSetToast">已切换当前模型。</x:String>
+  <x:String x:Key="ProviderNoActive">未选择</x:String>
+  <x:String x:Key="ValidationNameRequired">请填写显示名称。</x:String>
+  <x:String x:Key="ValidationBaseUrlInvalid">Base URL 必须是有效的 http(s) 地址。</x:String>
+  <x:String x:Key="ValidationApiKeyRequired">请填写 API Key。</x:String>
+  <x:String x:Key="ValidationModelRequired">请填写模型名称。</x:String>
+  <x:String x:Key="ProviderDeleteConfirmTitle">删除模型配置？</x:String>
+  <x:String x:Key="ProviderDeleteConfirmMessage">将删除“{0}”及其保存的 API Key。此操作无法撤销。</x:String>
+
+  <!-- Settings: network proxy -->
+  <x:String x:Key="ProxyTitle">网络代理</x:String>
+  <x:String x:Key="ProxySubtitle">为 AI 模型、GitHub 与网页抓取配置 HTTP 或 SOCKS5 代理。留空时使用系统网络设置。</x:String>
+  <x:String x:Key="ProxyUrlLabel">代理地址</x:String>
+  <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</x:String>
+  <x:String x:Key="ProxyUrlHint">支持 http、https、socks5 和 socks5h（socks5h 等同于 socks5，域名由代理解析）。需要认证时可写成 scheme://user:password@host:port，配置仅保存在本机。</x:String>
+  <x:String x:Key="ProxyBypassLocal">本地与局域网地址绕过代理</x:String>
+  <x:String x:Key="ProxyBypassLocalDesc">访问 localhost、127.0.0.1 以及 10.x、172.16–31.x、192.168.x 等内网地址时不经过代理，适合本机或局域网中的 LLM 服务。</x:String>
+  <x:String x:Key="ProxySave">保存代理</x:String>
+  <x:String x:Key="ProxyClear">关闭代理</x:String>
+  <x:String x:Key="ProxySaved">代理设置已保存并立即生效。</x:String>
+  <x:String x:Key="ProxyCleared">已关闭显式代理，将使用系统网络设置。</x:String>
+  <x:String x:Key="ProxyDisabledStatus">未启用显式代理，当前使用系统默认网络设置（读取 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY 环境变量）。</x:String>
+  <x:String x:Key="ProxyEnabledStatusFormat">当前代理：{0}</x:String>
+  <x:String x:Key="ProxyUrlInvalid">代理地址无效。示例：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</x:String>
+  <x:String x:Key="ProxyScopeHint">代理会同时用于 AI 分析、GitHub API 和网页元数据抓取；在“AI 模型”与“GitHub”中测试连接时也会经过代理。修改后无需重启，下一次请求立即生效。</x:String>
+
+  <!-- Settings: GitHub -->
+  <x:String x:Key="GitHubTitle">GitHub 集成</x:String>
+  <x:String x:Key="GitHubSubtitle">配置 Personal Access Token，在分析 GitHub 链接时获取仓库描述、Star、语言、Topics 与 README。</x:String>
+  <x:String x:Key="GitHubToken">Personal Access Token</x:String>
+  <x:String x:Key="GitHubTokenPlaceholder">github_pat_… 或 ghp_…</x:String>
+  <x:String x:Key="GitHubTokenHint">公开仓库只需只读权限（fine-grained token 勾选 Public Repositories read-only 即可）。Token 仅保存在本机，只会发送给 api.github.com。</x:String>
+  <x:String x:Key="GitHubSave">保存 Token</x:String>
+  <x:String x:Key="GitHubTest">测试 Token</x:String>
+  <x:String x:Key="GitHubClear">清除 Token</x:String>
+  <x:String x:Key="GitHubTesting">正在验证…</x:String>
+  <x:String x:Key="GitHubSaved">GitHub Token 已保存。</x:String>
+  <x:String x:Key="GitHubCleared">GitHub Token 已清除。</x:String>
+  <x:String x:Key="GitHubNoToken">尚未配置 Token。未认证请求每小时限 60 次；配置后可提升到每小时 5,000 次，并可访问你有权限的私有仓库。</x:String>
+  <x:String x:Key="GitHubTokenConfigured">已配置 Token</x:String>
+  <x:String x:Key="GitHubTestSuccess">Token 有效：{0}{1}</x:String>
+  <x:String x:Key="GitHubRateSuffix"> · API 配额 {0}/{1}</x:String>
+  <x:String x:Key="GitHubTestFailed">验证失败：{0}</x:String>
+  <x:String x:Key="GitHubLinkHint">分析 GitHub 链接时会自动增强仓库信息；也可以在链接详情中点击“同步 GitHub 信息”单独刷新仓库数据。</x:String>
+
+  <!-- Settings: about -->
+  <x:String x:Key="AboutTitle">关于 Kumoa</x:String>
+  <x:String x:Key="AboutDescription">Kumoa 是一款本地优先的书签管理工具：导入浏览器收藏夹，借助 LLM 自动生成摘要与标签，并特别增强 GitHub 仓库信息。</x:String>
+  <x:String x:Key="AboutVersion">版本</x:String>
+  <x:String x:Key="AboutStack">技术栈</x:String>
+  <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>
+  <x:String x:Key="AboutData">数据位置</x:String>
+  <x:String x:Key="AboutDataDesc">书签、标签与配置都保存在本机。API Key 与 GitHub Token 存储在仅当前用户可读的配置文件中。</x:String>
+  <x:String x:Key="AboutOpenData">打开数据文件夹</x:String>
+  <x:String x:Key="AboutCredits">AI 能力由 Microsoft Agent Framework 驱动，通过 OpenAI 兼容的 Chat Completions 接口连接你自定义的模型。</x:String>
+
+  <!-- Dialogs & toasts -->
+  <x:String x:Key="ImportPickerTitle">选择书签导出文件</x:String>
+  <x:String x:Key="ConfirmDeleteTitle">删除链接？</x:String>
+  <x:String x:Key="ConfirmDeleteMessageFormat">将永久删除 {0} 个链接及其分析结果，此操作无法撤销。</x:String>
+  <x:String x:Key="Delete">删除</x:String>
+  <x:String x:Key="ToastImportedFormat">已导入 {0} 个链接，跳过 {1} 个重复项。</x:String>
+  <x:String x:Key="ToastImportNone">没有发现新链接（跳过了 {0} 个重复项）。</x:String>
+  <x:String x:Key="ToastImportFailed">导入失败：{0}</x:String>
+  <x:String x:Key="ToastImportEmpty">文件中没有可导入的书签。</x:String>
+  <x:String x:Key="ToastNoProvider">请先在设置中配置一个 AI 模型。</x:String>
+  <x:String x:Key="ToastAnalysisDoneFormat">分析完成：成功 {0} 个，失败 {1} 个。</x:String>
+  <x:String x:Key="ToastAnalysisCanceled">已取消分析，已完成的结果已保存。</x:String>
+  <x:String x:Key="ToastAnalysisNothing">没有需要分析的链接。</x:String>
+  <x:String x:Key="ToastCopied">网址已复制到剪贴板。</x:String>
+  <x:String x:Key="ToastDeletedFormat">已删除 {0} 个链接。</x:String>
+  <x:String x:Key="ToastLinkSaved">链接已保存。</x:String>
+  <x:String x:Key="ToastLinkUpdated">链接已更新。</x:String>
+  <x:String x:Key="ToastGitHubSynced">GitHub 仓库信息已同步。</x:String>
+  <x:String x:Key="ToastGitHubSyncFailed">GitHub 同步失败：{0}</x:String>
+  <x:String x:Key="ToastLoadFailed">加载书签库失败：{0}</x:String>
+  <x:String x:Key="ToastSettingsSaveFailed">保存设置失败：{0}</x:String>
+</ResourceDictionary>

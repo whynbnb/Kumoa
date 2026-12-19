@@ -1,0 +1,493 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        x:Class="Kumoa.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="{DynamicResource SettingsTitle}"
+        Icon="/Assets/icon.ico"
+        Width="1000" Height="750"
+        MinWidth="900" MinHeight="640"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid ColumnDefinitions="224,*">
+
+    <!-- ============================== Settings sidebar ============================== -->
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="14,20,14,16">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="6,0,0,22">
+          <Image Source="/Assets/icon.png" Width="36" Height="36" VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{DynamicResource AppName}" FontSize="17" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{DynamicResource SettingsTitle}" Classes="caption" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Spacing="2">
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="general"
+                       IsChecked="{Binding IsGeneralTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavGeneral}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="providers"
+                       IsChecked="{Binding IsProvidersTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconRobot}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavProviders}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="network"
+                       IsChecked="{Binding IsNetworkTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconEarth}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavNetwork}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="github"
+                       IsChecked="{Binding IsGitHubTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconGitHub}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavGitHub}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="about"
+                       IsChecked="{Binding IsAboutTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconInfo}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavAbout}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
+        </StackPanel>
+
+        <TextBlock Grid.Row="2" Classes="caption" Margin="10,0,0,0" Text="{Binding VersionText, StringFormat='Kumoa v{0}'}" />
+      </Grid>
+    </Border>
+
+    <!-- ============================== Settings content ============================== -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="30,22,30,10">
+        <StackPanel Grid.Column="0" Spacing="3">
+          <TextBlock Classes="h1" Text="{DynamicResource SettingsTitle}" FontSize="23" />
+          <TextBlock Classes="caption" Text="{DynamicResource SettingsSubtitle}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="primary" Command="{Binding DoneCommand}" Content="{DynamicResource SettingsDone}"
+                VerticalAlignment="Center" MinWidth="86" />
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="30,10,30,28">
+
+          <!-- ============================== General ============================== -->
+          <StackPanel IsVisible="{Binding IsGeneralTab}" Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h2" Text="{DynamicResource SettingsGeneralTitle}" />
+              <TextBlock Classes="muted" Text="{DynamicResource SettingsGeneralSubtitle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="11">
+                <TextBlock Classes="h3" Text="{DynamicResource SettingsLanguage}" />
+                <TextBlock Classes="muted" Text="{DynamicResource SettingsLanguageDesc}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,*" Margin="0,3,0,0">
+                  <RadioButton Grid.Column="0" Classes="choice" GroupName="LanguageChoice"
+                               Command="{Binding SetLanguageCommand}" CommandParameter="zh-CN"
+                               IsChecked="{Binding IsChinese, Mode=OneWay}" Margin="0,0,6,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,24,0">
+                      <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource AccentSoftBrush}">
+                        <TextBlock Text="中" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="{DynamicResource LanguageChinese}" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Chinese (Simplified)" Classes="caption" />
+                      </StackPanel>
+                    </Grid>
+                  </RadioButton>
+                  <RadioButton Grid.Column="1" Classes="choice" GroupName="LanguageChoice"
+                               Command="{Binding SetLanguageCommand}" CommandParameter="en-US"
+                               IsChecked="{Binding IsEnglish, Mode=OneWay}" Margin="6,0,0,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,24,0">
+                      <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource GoldSoftBrush}">
+                        <TextBlock Text="EN" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource GoldBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="{DynamicResource LanguageEnglish}" FontSize="13.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="English" Classes="caption" />
+                      </StackPanel>
+                    </Grid>
+                  </RadioButton>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="11">
+                <TextBlock Classes="h3" Text="{DynamicResource SettingsTheme}" />
+                <TextBlock Classes="muted" Text="{DynamicResource SettingsThemeDesc}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,*,*" Margin="0,3,0,0">
+                  <RadioButton Grid.Column="0" Classes="choice" GroupName="ThemeChoice"
+                               Command="{Binding SetThemeCommand}" CommandParameter="System"
+                               IsChecked="{Binding IsThemeSystem, Mode=OneWay}" Margin="0,0,5,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,20,0">
+                      <PathIcon Data="{StaticResource IconMonitor}" Width="19" Height="19" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{DynamicResource ThemeSystem}" FontSize="13" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </RadioButton>
+                  <RadioButton Grid.Column="1" Classes="choice" GroupName="ThemeChoice"
+                               Command="{Binding SetThemeCommand}" CommandParameter="Light"
+                               IsChecked="{Binding IsThemeLight, Mode=OneWay}" Margin="5,0,5,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,20,0">
+                      <PathIcon Data="{StaticResource IconSun}" Width="19" Height="19" Foreground="{DynamicResource GoldBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{DynamicResource ThemeLight}" FontSize="13" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </RadioButton>
+                  <RadioButton Grid.Column="2" Classes="choice" GroupName="ThemeChoice"
+                               Command="{Binding SetThemeCommand}" CommandParameter="Dark"
+                               IsChecked="{Binding IsThemeDark, Mode=OneWay}" Margin="5,0,0,0">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,20,0">
+                      <PathIcon Data="{StaticResource IconMoon}" Width="19" Height="19" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{DynamicResource ThemeDark}" FontSize="13" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </RadioButton>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="14">
+                <TextBlock Classes="h3" Text="{DynamicResource SettingsBehavior}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3" Margin="0,0,20,0">
+                    <TextBlock Text="{DynamicResource SettingsAutoAnalyze}" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Classes="caption" Text="{DynamicResource SettingsAutoAnalyzeDesc}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoAnalyze, Mode=TwoWay}" VerticalAlignment="Center"
+                                OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                </Grid>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3" Margin="0,0,20,0">
+                    <TextBlock Text="{DynamicResource SettingsFetchPage}" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Classes="caption" Text="{DynamicResource SettingsFetchPageDesc}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding FetchPageMetadata, Mode=TwoWay}" VerticalAlignment="Center"
+                                OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="resultBanner" Classes.error="{Binding GeneralStatusIsError}" IsVisible="{Binding HasGeneralStatus}">
+              <TextBlock Text="{Binding GeneralStatusMessage}" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== AI providers ============================== -->
+          <StackPanel IsVisible="{Binding IsProvidersTab}" Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h2" Text="{DynamicResource SettingsProvidersTitle}" />
+              <TextBlock Classes="muted" Text="{DynamicResource SettingsProvidersSubtitle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="240,*">
+
+              <!-- Provider list -->
+              <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                <Button Classes="primary fullWidth" Command="{Binding AddProviderCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource OnAccentBrush}" />
+                    <TextBlock Text="{DynamicResource ProviderAdd}" Foreground="{DynamicResource OnAccentBrush}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+
+                <ListBox Classes="providers" ItemsSource="{Binding ProviderCards}"
+                         SelectedItem="{Binding SelectedProviderCard, Mode=TwoWay}" Margin="0,12,0,0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ProviderCardViewModel">
+                      <Grid ColumnDefinitions="Auto,*" Margin="10,9">
+                        <Border Width="34" Height="34" CornerRadius="10" Background="{Binding AvatarBackground}" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Monogram}" FontSize="14" FontWeight="Bold" Foreground="{Binding AvatarForeground}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="9,0,0,0" Spacing="2" VerticalAlignment="Center">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Classes="badge accent" IsVisible="{Binding IsActive}" Padding="6,1" Margin="5,0,0,0">
+                              <TextBlock Text="{DynamicResource ProviderActive}" FontSize="10" />
+                            </Border>
+                          </Grid>
+                          <TextBlock Text="{Binding Model}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+
+              <!-- Editor / empty state -->
+              <Grid Grid.Column="1">
+
+                <StackPanel IsVisible="{Binding IsEditorHidden}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                            MaxWidth="360" Spacing="11" Margin="20,40,20,20">
+                  <Border Width="62" Height="62" CornerRadius="19" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconRobot}" Width="28" Height="28" Foreground="{DynamicResource AccentBrush}" />
+                  </Border>
+                  <TextBlock Classes="h2" Text="{DynamicResource ProviderEmptyTitle}" HorizontalAlignment="Center" TextAlignment="Center" />
+                  <TextBlock Classes="muted" Text="{DynamicResource ProviderEmptySubtitle}" TextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Classes="sectionCard" Padding="18" IsVisible="{Binding IsEditorVisible}" VerticalAlignment="Top">
+                  <StackPanel Spacing="11">
+
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <TextBlock Grid.Column="0" Text="{Binding EditorTitle}" FontSize="15" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Classes="badge accent" IsVisible="{Binding ShowActiveBadge}" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource ProviderActive}" />
+                      </Border>
+                      <Button Grid.Column="2" Classes="danger small" Command="{Binding DeleteProviderCommand}"
+                              IsVisible="{Binding CanDeleteProvider}" Margin="8,0,0,0" Padding="7,3" MinHeight="26"
+                              ToolTip.Tip="{DynamicResource ProviderDelete}">
+                        <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" Foreground="{DynamicResource DangerBrush}" />
+                      </Button>
+                    </Grid>
+
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{DynamicResource ProviderName}" Classes="caption" FontWeight="Medium" />
+                      <TextBox Text="{Binding EditorName, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderNamePlaceholder}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{DynamicResource ProviderBaseUrl}" Classes="caption" FontWeight="Medium" />
+                      <TextBox Text="{Binding EditorBaseUrl, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderBaseUrlPlaceholder}" />
+                      <TextBlock Text="{DynamicResource ProviderBaseUrlHint}" Classes="caption" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{DynamicResource ProviderApiKey}" Classes="caption" FontWeight="Medium" />
+                      <TextBox Text="{Binding EditorApiKey, Mode=TwoWay}" PasswordChar="●"
+                               PlaceholderText="{DynamicResource ProviderApiKeyPlaceholder}" />
+                      <TextBlock Text="{DynamicResource ProviderApiKeyHint}" Classes="caption" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{DynamicResource ProviderModel}" Classes="caption" FontWeight="Medium" />
+                      <TextBox Text="{Binding EditorModel, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderModelPlaceholder}" />
+                    </StackPanel>
+
+                    <Border Classes="resultBanner error" IsVisible="{Binding HasEditorError}">
+                      <TextBlock Text="{Binding EditorError}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border Classes="resultBanner" Classes.error="{Binding EditorTestFailed}" IsVisible="{Binding HasEditorTestResult}">
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <PathIcon Data="{StaticResource IconSparkles}" Width="14" Height="14" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding EditorTestMessage}" TextWrapping="Wrap" MaxWidth="360" />
+                      </StackPanel>
+                    </Border>
+
+                    <Border Classes="resultBanner" Classes.error="{Binding EditorStatusIsError}" IsVisible="{Binding HasEditorStatus}">
+                      <TextBlock Text="{Binding EditorStatusMessage}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,4,0,0">
+                      <Button Grid.Column="0" Classes="primary" Command="{Binding SaveProviderCommand}" Content="{DynamicResource ProviderSave}" />
+                      <Button Grid.Column="1" Command="{Binding TestProviderCommand}" IsEnabled="{Binding !IsTestingProvider}" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding TestButtonText}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Column="3" Classes="ghost" Command="{Binding SetActiveProviderCommand}"
+                              IsVisible="{Binding CanSetActiveProvider}" Content="{DynamicResource ProviderSetActive}" />
+                    </Grid>
+
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Grid>
+          </StackPanel>
+
+          <!-- ============================== Network proxy ============================== -->
+          <StackPanel IsVisible="{Binding IsNetworkTab}" Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h2" Text="{DynamicResource ProxyTitle}" />
+              <TextBlock Classes="muted" Text="{DynamicResource ProxySubtitle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="13">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Border Grid.Column="0" Width="34" Height="34" CornerRadius="10" Background="{DynamicResource AccentSoftBrush}">
+                    <PathIcon Data="{StaticResource IconEarth}" Width="17" Height="17" Foreground="{DynamicResource AccentBrush}" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource ProxyTitle}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                  </StackPanel>
+                </Grid>
+
+                <Border Classes="softCard">
+                  <StackPanel Orientation="Horizontal" Spacing="9">
+                    <PathIcon Data="{StaticResource IconInfo}" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
+                              VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding ProxyCurrentStatusText}" Classes="muted" TextWrapping="Wrap" MaxWidth="610" />
+                  </StackPanel>
+                </Border>
+
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{DynamicResource ProxyUrlLabel}" Classes="caption" FontWeight="Medium" />
+                  <TextBox Text="{Binding ProxyUrlInput, Mode=TwoWay}" PlaceholderText="{DynamicResource ProxyUrlPlaceholder}"
+                           FontFamily="{DynamicResource KumoaMonoFont}" />
+                  <TextBlock Text="{DynamicResource ProxyUrlHint}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3" Margin="0,0,20,0">
+                    <TextBlock Text="{DynamicResource ProxyBypassLocal}" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Classes="caption" Text="{DynamicResource ProxyBypassLocalDesc}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProxyBypassLocal, Mode=TwoWay}" VerticalAlignment="Center"
+                                OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                </Grid>
+
+                <Border Classes="resultBanner" Classes.error="{Binding ProxyStatusIsError}" IsVisible="{Binding HasProxyStatus}">
+                  <TextBlock Text="{Binding ProxyStatusMessage}" TextWrapping="Wrap" />
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primary" Command="{Binding SaveProxySettingsCommand}" Content="{DynamicResource ProxySave}" />
+                  <Button Classes="ghost" Command="{Binding ClearProxySettingsCommand}" Content="{DynamicResource ProxyClear}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="softCard">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <PathIcon Data="{StaticResource IconSparkles}" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
+                          VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock Classes="muted" Text="{DynamicResource ProxyScopeHint}" TextWrapping="Wrap" MaxWidth="620" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== GitHub ============================== -->
+          <StackPanel IsVisible="{Binding IsGitHubTab}" Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="h2" Text="{DynamicResource GitHubTitle}" />
+              <TextBlock Classes="muted" Text="{DynamicResource GitHubSubtitle}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="13">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource GoldSoftBrush}">
+                    <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17" Foreground="{DynamicResource GoldBrush}" />
+                  </Border>
+                  <TextBlock Text="{DynamicResource GitHubToken}" FontSize="15" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Border Classes="softCard">
+                  <StackPanel Orientation="Horizontal" Spacing="9">
+                    <PathIcon Data="{StaticResource IconKey}" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
+                              VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding GitHubTokenStatusText}" Classes="muted" TextWrapping="Wrap" MaxWidth="610" />
+                  </StackPanel>
+                </Border>
+
+                <StackPanel Spacing="6">
+                  <TextBox Text="{Binding GitHubTokenInput, Mode=TwoWay}" PasswordChar="●"
+                           PlaceholderText="{DynamicResource GitHubTokenPlaceholder}" />
+                  <TextBlock Text="{DynamicResource GitHubTokenHint}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Classes="resultBanner" Classes.error="{Binding GitHubStatusIsError}" IsVisible="{Binding HasGitHubStatus}">
+                  <TextBlock Text="{Binding GitHubStatusMessage}" TextWrapping="Wrap" />
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primary" Command="{Binding SaveGitHubTokenCommand}" Content="{DynamicResource GitHubSave}" />
+                  <Button Command="{Binding TestGitHubTokenCommand}" IsEnabled="{Binding !IsTestingGitHub}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="{Binding GitHubTestButtonText}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ghost" Command="{Binding ClearGitHubTokenCommand}" Content="{DynamicResource GitHubClear}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="softCard">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <PathIcon Data="{StaticResource IconInfo}" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}"
+                          VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock Classes="muted" Text="{DynamicResource GitHubLinkHint}" TextWrapping="Wrap" MaxWidth="620" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== About ============================== -->
+          <StackPanel IsVisible="{Binding IsAboutTab}" Spacing="16">
+            <Grid ColumnDefinitions="Auto,*">
+              <Image Grid.Column="0" Source="/Assets/icon.png" Width="68" Height="68" />
+              <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{DynamicResource AppName}" FontSize="24" FontWeight="Bold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <Border Classes="badge accent" VerticalAlignment="Center" Margin="0,4,0,0">
+                    <TextBlock Text="{Binding VersionText, StringFormat='v{0}'}" />
+                  </Border>
+                </StackPanel>
+                <TextBlock Classes="muted" Text="{DynamicResource AboutDescription}" TextWrapping="Wrap" MaxWidth="590" />
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="sectionLabel" Text="{DynamicResource AboutStack}" />
+                <TextBlock Text="{DynamicResource AboutStackValue}" FontSize="13" FontWeight="Medium"
+                           Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                <Border Classes="divider" Margin="0,4,0,4" />
+                <TextBlock Classes="muted" Text="{DynamicResource AboutCredits}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h3" Text="{DynamicResource AboutData}" />
+                <TextBlock Classes="muted" Text="{DynamicResource AboutDataDesc}" TextWrapping="Wrap" />
+                <TextBox Text="{Binding DataDirectoryPath, Mode=OneWay}" IsReadOnly="True" Classes="compact"
+                         FontFamily="{DynamicResource KumoaMonoFont}" />
+                <Button Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconFolderOpen}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{DynamicResource AboutOpenData}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

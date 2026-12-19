@@ -1,0 +1,173 @@
+using System.Globalization;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Kumoa.Core.Models;
+using Kumoa.Core.Utilities;
+using Kumoa.Services;
+
+namespace Kumoa.ViewModels;
+
+/// <summary>Presentation wrapper around a <see cref="LinkRecord"/> used in the link list and detail panel.</summary>
+public sealed partial class LinkItemViewModel : ObservableObject
+{
+    private static readonly Color[] AvatarColors =
+    [
+        Color.Parse("#2C8FBE"), Color.Parse("#C98431"), Color.Parse("#527FD4"), Color.Parse("#BF6186"),
+        Color.Parse("#7C67C9"), Color.Parse("#559B49"), Color.Parse("#B36B3C"), Color.Parse("#3F8F8A"),
+    ];
+
+    private readonly LocalizationService _loc;
+    private readonly Action<LinkItemViewModel> _checkedChanged;
+    private readonly Func<LinkItemViewModel, Task> _toggleFavorite;
+
+    public LinkItemViewModel(
+        LinkRecord model,
+        LocalizationService loc,
+        Action<LinkItemViewModel> checkedChanged,
+        Func<LinkItemViewModel, Task> toggleFavorite)
+    {
+        Model = model;
+        _loc = loc;
+        _checkedChanged = checkedChanged;
+        _toggleFavorite = toggleFavorite;
+
+        var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(string.IsNullOrEmpty(model.Domain) ? model.Id : model.Domain);
+        var color = AvatarColors[(hash & 0x7FFFFFFF) % AvatarColors.Length];
+        AvatarForeground = new SolidColorBrush(color);
+        AvatarBackground = new SolidColorBrush(Color.FromArgb(42, color.R, color.G, color.B));
+
+        var glyphSource = model.HasGitHubRepo ? model.GitHubOwner : model.Domain;
+        if (string.IsNullOrWhiteSpace(glyphSource))
+            glyphSource = model.DisplayTitle;
+        var trimmed = glyphSource.Trim();
+        AvatarGlyph = trimmed.Length > 0 ? trimmed[..1].ToUpperInvariant() : "•";
+    }
+
+    public LinkRecord Model { get; }
+    public string Id => Model.Id;
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsCurrent { get; set; }
+
+    partial void OnIsCheckedChanged(bool value) => _checkedChanged(this);
+
+    [RelayCommand]
+    private Task ToggleFavoriteAsync() => _toggleFavorite(this);
+
+    public IBrush AvatarBackground { get; }
+    public IBrush AvatarForeground { get; }
+    public string AvatarGlyph { get; }
+
+    public string Title => Model.DisplayTitle;
+    public string Url => Model.Url;
+    public string DisplayUrl => UrlNormalizer.GetDisplayUrl(Model.Url, 92);
+    public string Domain => Model.Domain;
+
+    public bool IsGitHub => Model.IsGitHub;
+    public bool HasGitHubRepo => Model.HasGitHubRepo;
+    public bool HasGitHubStars => Model.IsGitHub && Model.GitHubStars > 0;
+    public string GitHubStarsCompact => FormatCompact(Model.GitHubStars);
+    public string GitHubOwner => Model.GitHubOwner;
+    public string GitHubRepo => Model.GitHubRepo;
+    public string GitHubRepoFullName => string.IsNullOrWhiteSpace(Model.GitHubOwner) ? string.Empty : $"{Model.GitHubOwner}/{Model.GitHubRepo}";
+    public string GitHubHtmlUrl => string.IsNullOrWhiteSpace(Model.GitHubHtmlUrl)
+        ? $"https://github.com/{Model.GitHubOwner}/{Model.GitHubRepo}"
+        : Model.GitHubHtmlUrl;
+    public bool GitHubSynced => Model.GitHubSyncedAtUtc is not null;
+    public bool GitHubNotSynced => !GitHubSynced;
+    public string GitHubSyncedText => Model.GitHubSyncedAtUtc is { } synced
+        ? _loc.Format("DetailSyncedAt", synced.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))
+        : string.Empty;
+    public bool HasGitHubDescription => !string.IsNullOrWhiteSpace(Model.GitHubDescription);
+    public string GitHubDescriptionText => HasGitHubDescription ? Model.GitHubDescription : _loc.Get("DetailGitHubDescriptionEmpty");
+    public bool HasGitHubLanguage => !string.IsNullOrWhiteSpace(Model.GitHubLanguage);
+    public bool HasGitHubLicense => !string.IsNullOrWhiteSpace(Model.GitHubLicense);
+    public string GitHubLanguageText => Model.GitHubLanguage;
+    public string GitHubLanguageDisplay => string.IsNullOrWhiteSpace(Model.GitHubLanguage) ? "—" : Model.GitHubLanguage;
+    public string GitHubLicenseText => Model.GitHubLicense;
+    public string CategoryText => Model.Category;
+    public bool HasGitHubTopics => Model.GitHubTopics.Count > 0;
+    public IReadOnlyList<string> GitHubTopics => Model.GitHubTopics.Take(8).ToList();
+    public string GitHubTopicsText => string.Join("  ·  ", Model.GitHubTopics.Take(8));
+    public string GitHubStarsText => Model.GitHubStars.ToString("N0", CultureInfo.CurrentCulture);
+    public string GitHubForksText => Model.GitHubForks.ToString("N0", CultureInfo.CurrentCulture);
+    public bool IsGitHubArchived => Model.GitHubArchived;
+    public bool IsGitHubNotArchived => !Model.GitHubArchived;
+
+    public bool IsFavorite => Model.IsFavorite;
+    public bool IsNotFavorite => !Model.IsFavorite;
+
+    public bool IsNew => Model.AnalysisStatus == AnalysisStatus.New;
+    public bool IsAnalyzing => Model.AnalysisStatus == AnalysisStatus.Analyzing;
+    public bool IsDone => Model.AnalysisStatus == AnalysisStatus.Done;
+    public bool IsFailed => Model.AnalysisStatus == AnalysisStatus.Failed;
+
+    public string StatusText => Model.AnalysisStatus switch
+    {
+        AnalysisStatus.Done => _loc.Get("Analyzed"),
+        AnalysisStatus.Analyzing => _loc.Get("Analyzing"),
+        AnalysisStatus.Failed => _loc.Get("AnalysisFailedLabel"),
+        _ => _loc.Get("NotAnalyzed"),
+    };
+
+    public bool HasSummary => !string.IsNullOrWhiteSpace(Model.Summary);
+    public bool HasNoSummary => !HasSummary;
+    public string SummaryText => HasSummary ? Model.Summary : _loc.Get("EmptySummary");
+    public bool SummaryIsPlaceholder => !HasSummary && string.IsNullOrWhiteSpace(Model.Description);
+    public string ListSummaryText => HasSummary
+        ? Model.Summary
+        : !string.IsNullOrWhiteSpace(Model.Description)
+            ? Model.Description
+            : _loc.Get("EmptySummary");
+
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Model.Description);
+    public string DescriptionText => HasDescription ? Model.Description : _loc.Get("DetailNoDescription");
+    public bool DisplayCategoryInDetail => !string.IsNullOrWhiteSpace(Model.Category) && IsDone;
+
+    public bool HasTags => Model.Tags.Count > 0;
+    public bool HasNoTags => !HasTags;
+    public IReadOnlyList<string> VisibleTags => Model.Tags.Take(4).ToList();
+    public int HiddenTagCount => Math.Max(0, Model.Tags.Count - 4);
+    public bool HasHiddenTags => HiddenTagCount > 0;
+    public string MoreTagsText => _loc.Format("MoreTagsFormat", HiddenTagCount);
+    public string TagsText => Model.Tags.Count > 0 ? string.Join(" · ", Model.Tags) : _loc.Get("DetailNoTags");
+
+    public bool IsFailedWithMessage => IsFailed && !string.IsNullOrWhiteSpace(Model.AnalysisError);
+    public string AnalysisErrorText => string.IsNullOrWhiteSpace(Model.AnalysisError) ? _loc.Get("AnalysisFailedLabel") : Model.AnalysisError;
+
+    public bool HasAnalyzedMeta => IsDone && !string.IsNullOrWhiteSpace(Model.AnalysisProviderName);
+    public string AnalyzedMetaText
+    {
+        get
+        {
+            var baseText = _loc.Format("DetailAnalyzedBy", Model.AnalysisProviderName, Model.AnalysisModel);
+            return Model.AnalyzedAtUtc is { } at
+                ? $"{baseText} · {at.ToLocalTime():yyyy-MM-dd HH:mm}"
+                : baseText;
+        }
+    }
+
+    public string AnalyzeButtonText => _loc.Get(IsDone ? "DetailReanalyze" : "DetailAnalyze");
+
+    public string SourceText => Model.SourceBrowser switch
+    {
+        "" => _loc.Get("SourceUnknown"),
+        "Manual" => _loc.Get("SourceManual"),
+        _ => Model.SourceBrowser,
+    };
+
+    public string FolderText => string.IsNullOrWhiteSpace(Model.FolderPath) ? _loc.Get("DetailNoFolder") : Model.FolderPath;
+    public string AddedText => Model.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string FormatCompact(int value) => value switch
+    {
+        >= 1_000_000 => (value / 1_000_000d).ToString("0.#", CultureInfo.InvariantCulture) + "m",
+        >= 10_000 => (value / 1_000d).ToString("0.#", CultureInfo.InvariantCulture) + "k",
+        >= 1_000 => (value / 1_000d).ToString("0.0", CultureInfo.InvariantCulture) + "k",
+        _ => value.ToString(CultureInfo.InvariantCulture),
+    };
+}

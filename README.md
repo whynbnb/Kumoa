@@ -1,0 +1,284 @@
+# Kumoa
+
+**你的智能书签库 · Your intelligent bookmark library**
+
+Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书签管理器：导入 Chromium / Firefox 导出的收藏夹，用 **Microsoft Agent Framework (MAF)** 驱动 LLM 自动生成摘要、标签与分类，对 GitHub 仓库链接提供额外增强，并支持配置多个 OpenAI 兼容模型端点以及 HTTP / SOCKS5 代理。
+
+![Kumoa 主界面](docs/screenshots/main-light.png)
+
+| 深色主题 | 通用设置（中文 / English、主题） |
+| --- | --- |
+| ![深色主题](docs/screenshots/main-dark.png) | ![通用设置](docs/screenshots/settings-general.png) |
+| **多模型配置** | **HTTP / SOCKS5 代理** |
+| ![多模型配置](docs/screenshots/settings-models.png) | ![网络代理](docs/screenshots/settings-network.png) |
+
+## 功能特性
+
+### 收藏夹与链接管理
+
+- 导入 Chromium / Firefox 书签导出文件，支持：
+  - **Netscape HTML**：Chrome、Edge、Brave、Chromium 与 Firefox 的“导出书签”文件（保留文件夹层级、`TAGS`、`ADD_DATE`）。
+  - **Chromium JSON**：Chrome / Edge 的 `Bookmarks` 备份文件。
+  - **Firefox JSON**：Firefox 的 `bookmarks-*.json` 备份。
+- 支持按钮选择文件或直接把文件拖到窗口中，可一次导入多个文件；重复 URL 自动跳过并汇报数量。
+- 手动添加、编辑、删除链接；编辑标题、网址、收藏夹、描述/笔记和标签。
+- 关键字即时搜索（标题、URL、摘要、描述、标签、文件夹、GitHub 信息）。
+- 侧边栏按“全部 / 待分析 / 收藏 / GitHub 仓库”筛选，并可按收藏夹与标签进一步钻取。
+- 按最近导入、标题 A–Z、GitHub 星标排序。
+- 收藏（星标）、多选复选框、批量删除；选中复选框后可批量分析或重新分析。
+- 右侧详情面板展示 AI 摘要、分类、标签、描述、GitHub 仓库卡片（Star、Fork、语言、许可证、Topics、同步时间）和来源信息。
+
+### AI 链接分析（Microsoft Agent Framework）
+
+- 使用 **Microsoft Agent Framework**（`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0）创建 `AIAgent`，通过 OpenAI 兼容的 Chat Completions 接口分析链接，返回严格 JSON：`summary`、`tags`、`category`。
+- 分析流程：
+  1. 克隆链接记录交给后台工作线程（默认并发 3，可取消）。
+  2. **GitHub 链接**：调用 GitHub REST API 获取仓库描述、Star、Fork、语言、Topics、许可证、默认分支，并抓取 README 摘要；即使仓库不存在或无权限，也会继续使用书签信息完成 LLM 摘要并给出提示。
+  3. **普通链接**：可选抓取网页标题、Meta 描述与正文摘录（8 秒超时、最多 256 KB），提升摘要准确度；站点无法访问时自动降级为仅用书签信息。
+  4. 调用 MAF `AIAgent.RunAsync` 生成结构化结果；若首次输出不是合法 JSON，会自动追问修复一次；仍失败则记录失败原因。
+  5. 以事务方式写回 SQLite 并实时刷新界面；取消或失败会正确恢复/标记状态。
+- 标签按来源分层保存（`manual` / `imported` / `github` / `llm`）：重新分析只替换 LLM 生成的标签，不会覆盖手动标签、书签自带标签或 GitHub 标签，并自动清理孤立标签。
+- 摘要、标签与分类语言跟随当前界面语言（中文或英文）；每次分析的提供商名称与模型记录在链接上。
+- 自动/手动分析：主按钮默认分析全部待处理（未分析或上次失败）的链接；勾选链接后按钮变为分析所选（包含重新分析）；详情面板可对单个链接重新分析。
+- 导入后自动分析可在设置中开启；支持分析进度与取消。
+
+### GitHub 增强
+
+- 设置中可配置 GitHub Personal Access Token（PAT）并 **测试 Token**（显示登录账号与 API 配额）。
+- 未配置 Token 也可使用（未认证请求 60 次/小时）；配置后提升到 5,000 次/小时，并可访问有权限的私有仓库。
+- 公开仓库只需只读权限（Fine-grained token 勾选 *Public Repositories read-only* 即可）。
+- AI 分析 GitHub 仓库链接时自动同步仓库信息；也可以在详情面板点击 **同步 GitHub 信息** 单独刷新（不调用 LLM）。
+- 侧边栏“GitHub 仓库”可筛选全部 GitHub 链接；卡片展示星标数并以 GitHub 图标标识。
+
+### 多模型配置
+
+- 设置 → **AI 模型** 中可添加任意数量的 OpenAI 兼容端点，每个配置包含：显示名称、Base URL、API Key、模型名称。
+- 支持 **设为当前模型**、编辑、删除、**测试连接**（通过 MAF 真实请求一次模型并显示耗时与回复）。
+- Base URL 留空路径时会自动补全 `/v1`（例如 `http://localhost:11434` → `http://localhost:11434/v1`）；已有路径的网关地址原样保留（去掉末尾 `/`）。
+- 使用你的测试端点（`.../v1`、模型 `hub/deepseek-flash`）完成了真实分析验证；仓库内不包含任何 API Key。
+
+### 网络代理（HTTP / SOCKS5）
+
+- 设置 → **网络代理** 中可配置显式代理，支持：
+  - `http://host:port`
+  - `https://host:port`
+  - `socks5://host:port`（`socks5h://` 与 `socks://` 会规范化为 `socks5://`，域名由代理解析）
+  - 需要认证时可写入 `scheme://user:password@host:port`（用户名/密码支持 URL 转义）
+- 可选 **本地与局域网地址绕过代理**（默认开启）：`localhost`、`127.0.0.1`、`::1`、`*.local`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`100.64.0.0/10` 以及 IPv6 本地/唯一本地地址不经过显式代理。适合本机或局域网上的 LLM 服务。
+- 代理对所有出站请求生效：
+  - LLM 请求（通过 `HttpClientPipelineTransport` 注入 MAF/OpenAI 客户端）
+  - GitHub REST API 与 Token 验证
+  - 网页元数据抓取
+- 代理地址留空时使用 .NET 默认代理设置（读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` 环境变量）。在 macOS 上若需使用系统设置中的代理，建议直接在这里填写显式代理地址。
+- 保存后立即生效，无需重启；后续请求使用新代理，正在进行的请求不受影响。
+- 已使用本地 HTTP CONNECT 与 SOCKS5 测试代理验证：页面抓取、GitHub API 与 MAF/LLM 调用均可经由代理完成；开启绕过时局域网 LLM 端点可直连。
+
+### 界面与个性化
+
+- 中文（简体）/ English 即时切换，无需重启；XAML 使用 `DynamicResource`，代码使用 `LocalizationService`。
+- 主题支持 **跟随系统 / 浅色 / 深色**，即时生效；自绘控件样式（按钮、卡片、标签、侧边栏、开关、设置项）。
+- 卡片式三栏布局、空状态引导、拖拽导入、Toast 提示与确认对话框。
+- 应用图标由脚本生成（PNG / ICO / ICNS）。
+
+### 本地优先与安全
+
+- 所有书签、标签、分析结果与配置只保存在本机 SQLite 与 JSON 文件中。
+- 默认数据目录：`~/Library/Application Support/Kumoa`（macOS）、`%LOCALAPPDATA%\Kumoa`（Windows）、`~/.local/share/Kumoa`（Linux）；可用环境变量 `KUMOA_DATA_DIR` 覆盖，也可在“设置 → 关于”查看并打开。
+- 文件：`kumoa.db`（SQLite，WAL 模式）、`settings.json`、`providers.json`。
+- 配置文件保存为仅当前用户可读写（Unix 权限 `0600`）；API Key、GitHub Token、可能包含认证信息的代理地址以明文存储在这两个本地文件中（未加密）。请不要将这些文件提交到版本库或共享给他人。
+- API Key 只发送到你配置的模型端点；GitHub Token 只发送给 `api.github.com`；页面元数据抓取只访问书签 URL 本身。
+
+## 技术栈
+
+| 组件 | 版本 / 说明 |
+| --- | --- |
+| 运行时 | .NET 10 (`net10.0`)，C# 14（`LangVersion=latest`） |
+| UI 框架 | Avalonia 12.2.2（Fluent2 主题、Inter 字体） |
+| MVVM | CommunityToolkit.Mvvm 8.4.2（partial properties / source generators） |
+| LLM 编排 | Microsoft Agent Framework：`Microsoft.Agents.AI.OpenAI` 1.29.0（`AIAgent.RunAsync`） |
+| 存储 | Microsoft.Data.Sqlite 10.0.16 |
+| 测试 | xUnit 2.9.3、Microsoft.NET.Test.Sdk |
+
+包 / 应用标识：`me.whynbnb.Kumoa`（csproj 的 `PackageId` 与 `ApplicationId`，macOS 应用包 `CFBundleIdentifier` 为 `me.whynbnb.Kumoa`）。
+
+## 运行与构建
+
+### 前置条件
+
+- .NET 10 SDK（或更高版本 SDK 并安装 .NET 10 运行时）
+- macOS / Windows / Linux 桌面环境
+
+### 从源码运行
+
+```bash
+dotnet restore
+dotnet run --project src/Kumoa
+```
+
+首次启动会创建本地数据库与配置。进入 **设置 → AI 模型** 添加并测试一个模型后，即可开始 AI 分析。
+
+### 构建 macOS 应用包
+
+```bash
+chmod +x scripts/build-macos-app.sh
+scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x64
+open dist/Kumoa.app
+```
+
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.0.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+
+### 其他平台
+
+```bash
+dotnet publish src/Kumoa/Kumoa.csproj -c Release -r win-x64 --self-contained true
+dotnet publish src/Kumoa/Kumoa.csproj -c Release -r linux-x64 --self-contained true
+```
+
+### 命令行参数
+
+```text
+Kumoa [--settings [general|providers|network|github|about]] [--add-link]
+```
+
+- `--settings`：启动后直接打开设置窗口，可指定标签页（默认 `providers`）。
+- `--add-link`：启动后直接打开“添加链接”对话框。
+
+### 测试
+
+```bash
+dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
+```
+
+单元测试覆盖书签解析（HTML / Chromium JSON / Firefox JSON）、URL 规范化、GitHub URL 识别、SQLite 仓库与标签来源语义、LLM 输出解析与修复、分析编排、GitHub/页面元数据服务、代理地址规范化与绕过逻辑、设置存储、本地化字典与资源引用完整性。
+
+可选的在线集成测试（默认在缺少环境变量时自动跳过）：
+
+```bash
+export KUMOA_TEST_LLM_BASEURL=http://your-host:port/v1
+export KUMOA_TEST_LLM_KEY=your-key
+export KUMOA_TEST_LLM_MODEL=your-model
+# 可选：让测试也走代理
+export KUMOA_TEST_PROXY_URL=socks5://127.0.0.1:1080
+dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj --filter FullyQualifiedName~LlmIntegrationTests
+```
+
+## 使用指南
+
+### 1. 导入收藏夹
+
+- **Chrome / Edge / Brave**：浏览器菜单 → 书签 → 书签管理器 → 导出书签，得到 HTML 文件；或直接使用 `Bookmarks` JSON 文件。
+- **Firefox**：书签管理器 → 导入和备份 → 导出书签为 HTML；或使用配置目录中的 `bookmarks-*.json` 备份。
+- 点击主界面右上角导入按钮、空状态“导入书签文件”，或把文件拖进窗口。示例文件在 `samples/`。
+
+### 2. 配置模型
+
+设置 → **AI 模型** → **添加模型**：
+
+| 字段 | 示例 |
+| --- | --- |
+| 显示名称 | `Mac mini DeepSeek` / `OpenAI` / `本地 Ollama` |
+| Base URL | `http://192.168.1.50:3425/v1`、`https://api.openai.com/v1`、`http://localhost:11434` |
+| API Key | 你的密钥（本地 Ollama 可填任意非空字符串，如 `ollama`） |
+| 模型名称 | `hub/deepseek-flash`、`gpt-4o-mini`、`qwen3` 等 |
+
+保存后可点击 **测试连接** 验证端点、Key、模型与代理设置；**设为当前模型** 切换批量分析使用的配置。所有模型调用统一走 MAF `AIAgent`。
+
+### 3. 配置 GitHub Token
+
+设置 → **GitHub** → 粘贴 PAT → **测试 Token**（可选）→ **保存 Token**。
+
+- 公开仓库只读：fine-grained token 的 *Public Repositories: Read-only* 即可。
+- 私有仓库需要额外授予对应仓库的 *Contents: Read-only* 权限。
+- Token 保存后，AI 分析 GitHub 链接时会自动请求仓库信息与 README；详情页也可单独 **同步 GitHub 信息**。
+
+### 4. 配置代理
+
+设置 → **网络代理** → 输入地址（如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`）→ 按需选择是否绕过本地/局域网地址 → **保存代理**。**关闭代理** 会清除显式代理并回退到系统网络设置。
+
+- 代理对 LLM、GitHub 与网页元数据抓取同时生效。
+- 若代理需要认证：`socks5://user:password@127.0.0.1:1080`。
+- `socks5h://` 会被规范化为 `socks5://`，由代理解析目标域名。
+- 指向局域网 LLM（如 `192.168.x.x`、`10.x.x.x`）时，保持“本地与局域网地址绕过代理”开启即可让模型请求直连、同时让外部 GitHub / 网页请求走代理。
+- 修改代理后无需重启；已在“AI 模型”测试和“GitHub”测试中生效。
+
+### 5. 分析链接
+
+- 未勾选任何链接时，点击主按钮 **AI 分析 N 个待处理**：分析所有未分析或上次失败的链接。
+- 勾选一个或多个链接后，批量操作条出现，主按钮变为 **AI 分析所选 N 个**（可用于重新分析已完成的链接）；也可批量删除。
+- 详情面板中的 **AI 分析 / 重新分析** 针对当前链接。
+- 分析进度条显示已完成数量，可随时 **取消**；已完成的结果会保留，被取消或尚未开始的链接恢复到待分析状态。
+- 设置中可开启 **导入后自动分析** 与 **抓取网页元数据**。
+
+### 6. 语言与主题
+
+设置 → **通用**：
+
+- 界面语言：简体中文 / English，即时切换；AI 摘要、标签与分类使用切换后的语言。
+- 外观主题：跟随系统 / 浅色 / 深色，即时生效。
+- 上述设置自动保存。
+
+## 项目结构
+
+```text
+Kumoa.sln
+src/
+  Kumoa.Core/                  # 与 UI 无关的核心库（net10.0）
+    Models/                    # LinkRecord、BookmarkEntry、配置模型等
+    Parsing/                   # Netscape HTML、Chromium JSON、Firefox JSON 解析
+    Storage/                   # SQLite 仓库（Schema、去重、标签来源、事务）
+    Llm/                       # MAF AIAgent 调用、Prompt、JSON 解析/修复、分析编排
+    Services/                  # GitHub REST 客户端、网页元数据抓取
+    Networking/                # HTTP/SOCKS5 代理校验、绕过逻辑、HttpClient 工厂
+    Configuration/             # 数据路径、设置/提供商 JSON 存储（0600）
+  Kumoa/                       # Avalonia 桌面应用
+    Views/                     # MainWindow、SettingsWindow、LinkEditorWindow、ConfirmWindow
+    ViewModels/                # MainViewModel、LinkItemViewModel、SettingsViewModel 等
+    Services/                  # AppServices 组合根、LocalizationService
+    Resources/                 # Strings.zh-CN.axaml / Strings.en-US.axaml
+    Styles/                    # Theme.axaml（设计令牌）、Controls.axaml、Icons.axaml
+    Assets/                    # 生成的 PNG/ICO/ICNS 图标
+tests/
+  Kumoa.Core.Tests/            # xUnit 测试（含可选在线集成测试）
+samples/                       # Chromium / Firefox HTML 与 Chromium JSON 示例
+scripts/
+  generate_icons.py            # 使用 Pillow 生成图标
+  build-macos-app.sh           # 构建 macOS .app 与 zip
+```
+
+## 架构说明
+
+```text
+Avalonia Views (compiled bindings + DynamicResource)
+        │ commands / bindings
+ViewModels (CommunityToolkit.Mvvm)
+        │
+AppServices (组合根：配置、仓库、代理感知网络服务、本地化)
+        │
+Kumoa.Core
+  ├─ BookmarkParser ──► LinkRepository (SQLite, WAL)
+  ├─ LinkAnalysisService
+  │     ├─ GitHubService (api.github.com, PAT)
+  │     ├─ PageMetadataService (书签网页元数据)
+  │     └─ ILinkAnalyzer ──► MafLinkAnalyzer ──► MAF AIAgent
+  │                                               └─ OpenAIClient(ChatClient).AsAIAgent(...)
+  │                                                  + 代理感知 HttpClientPipelineTransport
+  └─ ProxyHttpClientFactory（http/https/socks5，本地/局域网绕过）
+```
+
+- 后台分析在克隆的 `LinkRecord` 上执行，UI 线程只读取自身记录；每完成一个链接即从 SQLite 重新读取并刷新界面，避免跨线程数据竞争。
+- 批量分析使用 `SemaphoreSlim(3, 3)` 限制并发，共用 `CancellationTokenSource` 取消。
+- 标签按来源写入 `LinkTags(LinkId, TagId, Source)`，查询时去重合并，因此同一标签可同时来自 GitHub 与 LLM，而重新分析只清理 `llm` 来源。
+
+## 已知限制
+
+- 仅支持 OpenAI 兼容的 **Chat Completions** 接口（不支持 Anthropic 原生协议或 Responses-only 端点）。
+- 书签仅支持 HTTP(S) URL；`javascript:`、`place:`、`chrome://` 等会被跳过。
+- 网页元数据抓取为尽力而为，遇到反爬、登录墙或超时会降级为只使用书签标题/描述/文件夹信息。
+- 不直接读取浏览器正在使用的书签数据库文件，请使用浏览器导出的 HTML / JSON 备份。
+- 应用未接入系统钥匙串；密钥保存在权限为 `0600` 的本地 JSON 文件中。
+- 未实现跨设备同步；数据完全本地化。
+- macOS 发布脚本使用 ad-hoc 签名，首次打开若被 Gatekeeper 拦截，可在“系统设置 → 隐私与安全性”中允许，或从源码 `dotnet run`。
+
+## English summary
+
+Kumoa is a local-first, AI-assisted bookmark manager built with .NET 10, C# 14 and Avalonia 12. It imports Chromium/Firefox bookmark exports (Netscape HTML plus Chromium/Firefox JSON backups), stores links and tag-source metadata in SQLite, summarises and tags links with Microsoft Agent Framework (`AIAgent` over configurable OpenAI-compatible Chat Completions endpoints), enriches GitHub repositories via the GitHub REST API (optional PAT), supports multiple model providers, and routes LLM, GitHub and page-fetch traffic through an optional HTTP/HTTPS/SOCKS5 proxy with a local/LAN bypass option. Settings, summaries and themes support live Chinese/English switching and System/Light/Dark appearance modes. See the Chinese sections above for configuration details, build commands and security notes.

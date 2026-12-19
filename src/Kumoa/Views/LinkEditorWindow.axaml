@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Kumoa.Views.LinkEditorWindow"
+        Title="Kumoa"
+        Icon="/Assets/icon.ico"
+        Width="590" Height="670"
+        MinWidth="520" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="26,22,26,20">
+
+    <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,18">
+      <TextBlock x:Name="HeaderTitle" Classes="h1" FontSize="22" />
+      <TextBlock x:Name="HeaderSubtitle" Classes="muted" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="14" Margin="0,0,6,0">
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="{DynamicResource FieldUrl}" Classes="caption" FontWeight="Medium" />
+          <TextBox x:Name="UrlBox" PlaceholderText="{DynamicResource FieldUrlPlaceholder}" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="{DynamicResource FieldTitle}" Classes="caption" FontWeight="Medium" />
+          <TextBox x:Name="TitleBox" PlaceholderText="{DynamicResource FieldTitlePlaceholder}" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="{DynamicResource FieldFolder}" Classes="caption" FontWeight="Medium" />
+          <TextBox x:Name="FolderBox" PlaceholderText="{DynamicResource FieldFolderPlaceholder}" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="{DynamicResource FieldDescription}" Classes="caption" FontWeight="Medium" />
+          <TextBox x:Name="DescriptionBox" PlaceholderText="{DynamicResource FieldDescriptionPlaceholder}"
+                   AcceptsReturn="True" TextWrapping="Wrap" MinHeight="92" MaxHeight="150" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="{DynamicResource FieldTags}" Classes="caption" FontWeight="Medium" />
+          <TextBox x:Name="TagsBox" PlaceholderText="{DynamicResource FieldTagsPlaceholder}" />
+        </StackPanel>
+
+        <Border x:Name="ErrorBanner" IsVisible="False" Background="{DynamicResource DangerSoftBrush}"
+                CornerRadius="10" Padding="12,9">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="{StaticResource IconAlert}" Width="14" Height="14" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" MaxWidth="480" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,18,0,0">
+      <Button Grid.Column="1" x:Name="CancelButton" Click="OnCancelClick" IsCancel="True" Margin="0,0,8,0" MinWidth="86" />
+      <Button Grid.Column="2" x:Name="SaveButton" Classes="primary" Click="OnSaveClick" IsDefault="True" MinWidth="100" />
+    </Grid>
+  </Grid>
+</Window>

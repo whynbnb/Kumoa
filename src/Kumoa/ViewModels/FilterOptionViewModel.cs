@@ -1,0 +1,35 @@
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Kumoa.ViewModels;
+
+/// <summary>Sidebar folder or tag row with its own toggle command.</summary>
+public sealed partial class FilterOptionViewModel : ObservableObject
+{
+    private readonly Action<string> _onSelect;
+
+    public FilterOptionViewModel(string key, string displayName, int count, bool isSelected, string? tooltip, Action<string> onSelect)
+    {
+        Key = key;
+        DisplayName = displayName;
+        Count = count;
+        IsSelected = isSelected;
+        Tooltip = string.IsNullOrWhiteSpace(tooltip) ? displayName : tooltip;
+        _onSelect = onSelect;
+    }
+
+    public string Key { get; }
+    public string DisplayName { get; }
+    public int Count { get; }
+    public string Tooltip { get; }
+    public string CountText => Count.ToString();
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    [RelayCommand]
+    private void Select() => _onSelect(Key);
+}
+
+public sealed record SortOptionViewModel(string Key, string DisplayName);

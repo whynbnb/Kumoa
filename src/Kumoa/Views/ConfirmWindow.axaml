@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Kumoa.Views.ConfirmWindow"
+        Title="Kumoa"
+        Icon="/Assets/icon.ico"
+        Width="470" Height="260"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="*,Auto" Margin="26,24,26,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+      <Border Grid.Column="0" Width="44" Height="44" CornerRadius="14" Background="{DynamicResource DangerSoftBrush}"
+              VerticalAlignment="Top" Margin="0,2,14,0">
+        <PathIcon Data="{StaticResource IconAlert}" Width="20" Height="20" Foreground="{DynamicResource DangerBrush}" />
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="8">
+        <TextBlock x:Name="HeadingText" Classes="h2" TextWrapping="Wrap" />
+        <TextBlock x:Name="MessageText" Classes="muted" TextWrapping="Wrap" LineHeight="20" />
+      </StackPanel>
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Click="OnCancelClick" IsCancel="True" MinWidth="86" />
+      <Button x:Name="ConfirmButton" Classes="dangerSolid" Click="OnConfirmClick" IsDefault="True" MinWidth="92" />
+    </StackPanel>
+  </Grid>
+</Window>

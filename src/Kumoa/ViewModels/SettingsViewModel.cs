@@ -1,0 +1,927 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Reflection;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Kumoa.Core.Llm;
+using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
+using Kumoa.Services;
+
+namespace Kumoa.ViewModels;
+
+public sealed partial class ProviderCardViewModel : ObservableObject
+{
+    private static readonly Color[] Palette =
+    [
+        Color.Parse("#2C8FBE"), Color.Parse("#C98431"), Color.Parse("#527FD4"), Color.Parse("#BF6186"),
+        Color.Parse("#7C67C9"), Color.Parse("#559B49"), Color.Parse("#B36B3C"), Color.Parse("#3F8F8A"),
+    ];
+
+    public ProviderCardViewModel(LlmProviderConfig config, bool isActive)
+    {
+        Id = config.Id;
+        Name = config.Name;
+        Model = config.Model;
+        BaseUrl = config.BaseUrl;
+        IsActive = isActive;
+
+        var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(string.IsNullOrEmpty(config.Name) ? config.Id : config.Name);
+        var color = Palette[(hash & 0x7FFFFFFF) % Palette.Length];
+        AvatarForeground = new SolidColorBrush(color);
+        AvatarBackground = new SolidColorBrush(Color.FromArgb(42, color.R, color.G, color.B));
+        Monogram = string.IsNullOrWhiteSpace(config.Name) ? "?" : config.Name.Trim()[..1].ToUpperInvariant();
+    }
+
+    public string Id { get; }
+    public string Monogram { get; }
+    public IBrush AvatarForeground { get; }
+    public IBrush AvatarBackground { get; }
+
+    [ObservableProperty]
+    public partial string Name { get; set; }
+
+    [ObservableProperty]
+    public partial string Model { get; set; }
+
+    [ObservableProperty]
+    public partial string BaseUrl { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsActive { get; set; }
+
+    public string BaseUrlDisplay
+    {
+        get
+        {
+            if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri))
+                return BaseUrl;
+            var path = uri.AbsolutePath.TrimEnd('/');
+            return $"{uri.Host}{path}";
+        }
+    }
+}
+
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly AppServices _services;
+    private readonly LocalizationService _loc;
+    private bool _initializingSettings;
+    private bool _suppressProviderSelection;
+    private bool _loadingEditor;
+    private string _selectedTab = "general";
+
+    public SettingsViewModel(AppServices services)
+    {
+        _services = services;
+        _loc = services.Localization;
+
+        _initializingSettings = true;
+        AutoAnalyze = services.Settings.AutoAnalyzeAfterImport;
+        FetchPageMetadata = services.Settings.FetchPageMetadata;
+        GitHubTokenInput = services.Settings.GitHubToken;
+        HasSavedGitHubToken = !string.IsNullOrWhiteSpace(services.Settings.GitHubToken);
+        ProxyUrlInput = services.Settings.ProxyUrl;
+        ProxyBypassLocal = services.Settings.ProxyBypassLocal;
+        HasSavedProxy = !string.IsNullOrWhiteSpace(services.Settings.ProxyUrl);
+        _initializingSettings = false;
+
+        RefreshProviderCards(selectId: services.ActiveProvider?.Id);
+        if (SelectedProviderCard is not null)
+            LoadEditor(SelectedProviderCard);
+        RaiseEditorState();
+
+        _services.SettingsChanged += OnExternalSettingsChanged;
+    }
+
+    public LocalizationService Loc => _loc;
+    public ObservableCollection<ProviderCardViewModel> ProviderCards { get; } = [];
+
+    public Func<string, Task<bool>>? ConfirmDeleteAsync { get; set; }
+    public event EventHandler? CloseRequested;
+
+    // ---------------------------------------------------------------------
+    // Tabs
+    // ---------------------------------------------------------------------
+
+    public bool IsGeneralTab => _selectedTab == "general";
+    public bool IsProvidersTab => _selectedTab == "providers";
+    public bool IsNetworkTab => _selectedTab == "network";
+    public bool IsGitHubTab => _selectedTab == "github";
+    public bool IsAboutTab => _selectedTab == "about";
+
+    [RelayCommand]
+    private void SelectTab(string tab)
+    {
+        if (tab is not ("general" or "providers" or "network" or "github" or "about"))
+            return;
+        _selectedTab = tab;
+        OnPropertyChanged(nameof(IsGeneralTab));
+        OnPropertyChanged(nameof(IsProvidersTab));
+        OnPropertyChanged(nameof(IsNetworkTab));
+        OnPropertyChanged(nameof(IsGitHubTab));
+        OnPropertyChanged(nameof(IsAboutTab));
+    }
+
+    [RelayCommand]
+    private void Done() => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    // ---------------------------------------------------------------------
+    // General
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial bool AutoAnalyze { get; set; }
+
+    [ObservableProperty]
+    public partial bool FetchPageMetadata { get; set; }
+
+    public bool IsChinese => _loc.CurrentLanguage == LocalizationService.Chinese;
+    public bool IsEnglish => !IsChinese;
+
+    public bool IsThemeSystem => _services.Settings.Theme == "System";
+    public bool IsThemeLight => _services.Settings.Theme == "Light";
+    public bool IsThemeDark => _services.Settings.Theme == "Dark";
+
+    partial void OnAutoAnalyzeChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        UpdateSettingsSafely(s => s.AutoAnalyzeAfterImport = value);
+    }
+
+    partial void OnFetchPageMetadataChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        UpdateSettingsSafely(s => s.FetchPageMetadata = value);
+    }
+
+    [RelayCommand]
+    private void SetLanguage(string language)
+    {
+        if (language == _loc.CurrentLanguage)
+            return;
+        UpdateSettingsSafely(_ => _services.SetLanguage(language));
+    }
+
+    [RelayCommand]
+    private void SetTheme(string theme)
+    {
+        if (_services.Settings.Theme == theme)
+            return;
+        UpdateSettingsSafely(_ => _services.SetTheme(theme));
+    }
+
+    private void UpdateSettingsSafely(Action<SettingsModel> action)
+    {
+        try
+        {
+            _services.UpdateSettings(action);
+        }
+        catch (Exception ex)
+        {
+            ShowSettingsError(ex.Message);
+        }
+    }
+
+    private void ShowSettingsError(string detail)
+    {
+        GeneralStatusMessage = _loc.Format("ToastSettingsSaveFailed", detail);
+        GeneralStatusIsError = true;
+        HasGeneralStatus = true;
+    }
+
+    [ObservableProperty]
+    public partial string GeneralStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool GeneralStatusIsError { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasGeneralStatus { get; set; }
+
+    // ---------------------------------------------------------------------
+    // Provider cards & editor
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial ProviderCardViewModel? SelectedProviderCard { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAddingNew { get; set; }
+
+    [ObservableProperty]
+    public partial string EditorName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorBaseUrl { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorApiKey { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorModel { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorError { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasEditorError { get; set; }
+
+    [ObservableProperty]
+    public partial string EditorStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool EditorStatusIsError { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasEditorStatus { get; set; }
+
+    [ObservableProperty]
+    public partial string EditorTestMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasEditorTestResult { get; set; }
+
+    [ObservableProperty]
+    public partial bool EditorTestSucceeded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTestingProvider { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEditorVisible { get; set; }
+
+    public bool HasProviders => ProviderCards.Count > 0;
+    public bool HasNoProviders => ProviderCards.Count == 0;
+    public bool IsEditorHidden => !IsEditorVisible;
+    public bool EditorTestFailed => !EditorTestSucceeded;
+    public string EditorTitle => _loc.Get(IsAddingNew ? "ProviderNewTitle" : "ProviderEditTitle");
+    public bool CanDeleteProvider => !IsAddingNew && SelectedProviderCard is not null;
+    public bool CanSetActiveProvider => !IsAddingNew && SelectedProviderCard is { IsActive: false };
+    public bool ShowActiveBadge => !IsAddingNew && SelectedProviderCard is { IsActive: true };
+    public string ProviderCountText => ProviderCards.Count.ToString();
+    public string TestButtonText => _loc.Get(IsTestingProvider ? "ProviderTesting" : "ProviderTest");
+
+    partial void OnIsAddingNewChanged(bool value) => RaiseEditorState();
+    partial void OnIsTestingProviderChanged(bool value) => OnPropertyChanged(nameof(TestButtonText));
+    partial void OnIsEditorVisibleChanged(bool value) => OnPropertyChanged(nameof(IsEditorHidden));
+    partial void OnEditorTestSucceededChanged(bool value) => OnPropertyChanged(nameof(EditorTestFailed));
+
+    partial void OnSelectedProviderCardChanged(ProviderCardViewModel? value)
+    {
+        if (_suppressProviderSelection)
+            return;
+
+        if (value is not null)
+        {
+            IsAddingNew = false;
+            LoadEditor(value);
+            ClearEditorFeedback();
+        }
+        else if (!IsAddingNew)
+        {
+            LoadEditor(null);
+        }
+
+        RaiseEditorState();
+    }
+
+    partial void OnEditorNameChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorBaseUrlChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorApiKeyChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorModelChanged(string value) => OnEditorFieldChanged();
+
+    private void OnEditorFieldChanged()
+    {
+        if (_loadingEditor)
+            return;
+        if (HasEditorError)
+        {
+            EditorError = string.Empty;
+            HasEditorError = false;
+        }
+
+        if (HasEditorStatus)
+        {
+            EditorStatusMessage = string.Empty;
+            HasEditorStatus = false;
+        }
+
+        if (HasEditorTestResult)
+        {
+            EditorTestMessage = string.Empty;
+            HasEditorTestResult = false;
+        }
+    }
+
+    private void RaiseEditorState()
+    {
+        IsEditorVisible = IsAddingNew || SelectedProviderCard is not null;
+        OnPropertyChanged(nameof(IsEditorHidden));
+        OnPropertyChanged(nameof(EditorTitle));
+        OnPropertyChanged(nameof(CanDeleteProvider));
+        OnPropertyChanged(nameof(CanSetActiveProvider));
+        OnPropertyChanged(nameof(ShowActiveBadge));
+        OnPropertyChanged(nameof(HasProviders));
+        OnPropertyChanged(nameof(HasNoProviders));
+        OnPropertyChanged(nameof(ProviderCountText));
+    }
+
+    private void RefreshProviderCards(string? selectId)
+    {
+        _suppressProviderSelection = true;
+        ProviderCards.Clear();
+        foreach (var provider in _services.Providers.Providers)
+        {
+            ProviderCards.Add(new ProviderCardViewModel(provider, provider.Id == _services.Settings.ActiveProviderId));
+        }
+
+        SelectedProviderCard = ProviderCards.FirstOrDefault(c => c.Id == selectId) ?? ProviderCards.FirstOrDefault();
+        _suppressProviderSelection = false;
+        RaiseEditorState();
+    }
+
+    private void LoadEditor(ProviderCardViewModel? card)
+    {
+        _loadingEditor = true;
+        if (card is null)
+        {
+            EditorName = string.Empty;
+            EditorBaseUrl = string.Empty;
+            EditorApiKey = string.Empty;
+            EditorModel = string.Empty;
+        }
+        else
+        {
+            EditorName = card.Name;
+            EditorBaseUrl = card.BaseUrl;
+            EditorApiKey = _services.Providers.Providers.FirstOrDefault(p => p.Id == card.Id)?.ApiKey ?? string.Empty;
+            EditorModel = card.Model;
+        }
+
+        _loadingEditor = false;
+    }
+
+    private void ClearEditorFeedback()
+    {
+        EditorError = string.Empty;
+        HasEditorError = false;
+        EditorStatusMessage = string.Empty;
+        HasEditorStatus = false;
+        EditorTestMessage = string.Empty;
+        HasEditorTestResult = false;
+    }
+
+    [RelayCommand]
+    private void AddProvider()
+    {
+        _suppressProviderSelection = true;
+        SelectedProviderCard = null;
+        _suppressProviderSelection = false;
+
+        _loadingEditor = true;
+        EditorName = string.Empty;
+        EditorBaseUrl = string.Empty;
+        EditorApiKey = string.Empty;
+        EditorModel = string.Empty;
+        _loadingEditor = false;
+
+        IsAddingNew = true;
+        ClearEditorFeedback();
+        RaiseEditorState();
+    }
+
+    [RelayCommand]
+    private void SaveProvider()
+    {
+        var draft = BuildDraft();
+        if (!ValidateDraft(draft))
+            return;
+
+        var activeId = _services.Settings.ActiveProviderId;
+        if (IsAddingNew)
+        {
+            _services.Providers.Providers.Add(draft);
+            if (string.IsNullOrWhiteSpace(activeId) || !_services.Providers.Providers.Any(p => p.Id == activeId))
+                activeId = draft.Id;
+        }
+        else
+        {
+            var existing = _services.Providers.Providers.FirstOrDefault(p => p.Id == draft.Id);
+            if (existing is null)
+            {
+                _services.Providers.Providers.Add(draft);
+            }
+            else
+            {
+                existing.Name = draft.Name;
+                existing.BaseUrl = draft.BaseUrl;
+                existing.ApiKey = draft.ApiKey;
+                existing.Model = draft.Model;
+            }
+
+            if (string.IsNullOrWhiteSpace(activeId) || !_services.Providers.Providers.Any(p => p.Id == activeId))
+                activeId = draft.Id;
+        }
+
+        try
+        {
+            if (activeId != _services.Settings.ActiveProviderId)
+                _services.UpdateSettings(s => s.ActiveProviderId = activeId);
+            _services.SaveProviders();
+        }
+        catch (Exception ex)
+        {
+            EditorError = _loc.Format("ErrorSaveFailed", ex.Message);
+            HasEditorError = true;
+            return;
+        }
+
+        IsAddingNew = false;
+        RefreshProviderCards(draft.Id);
+        LoadEditor(SelectedProviderCard);
+        ClearEditorFeedback();
+        EditorStatusMessage = _loc.Get("ProviderSavedToast");
+        EditorStatusIsError = false;
+        HasEditorStatus = true;
+        RaiseEditorState();
+    }
+
+    [RelayCommand]
+    private void SetActiveProvider()
+    {
+        if (SelectedProviderCard is null || IsAddingNew)
+            return;
+
+        var id = SelectedProviderCard.Id;
+        try
+        {
+            _services.UpdateSettings(s => s.ActiveProviderId = id);
+        }
+        catch (Exception ex)
+        {
+            EditorError = _loc.Format("ErrorSaveFailed", ex.Message);
+            HasEditorError = true;
+            return;
+        }
+
+        foreach (var card in ProviderCards)
+            card.IsActive = card.Id == id;
+        EditorStatusMessage = _loc.Get("ProviderActiveSetToast");
+        EditorStatusIsError = false;
+        HasEditorStatus = true;
+        RaiseEditorState();
+    }
+
+    [RelayCommand]
+    private async Task DeleteProviderAsync()
+    {
+        if (SelectedProviderCard is null || IsAddingNew)
+            return;
+
+        var card = SelectedProviderCard;
+        if (ConfirmDeleteAsync is not null && !await ConfirmDeleteAsync(card.Name))
+            return;
+
+        var index = ProviderCards.IndexOf(card);
+        var wasActive = _services.Settings.ActiveProviderId == card.Id || card.IsActive;
+        _services.Providers.Providers.RemoveAll(p => p.Id == card.Id);
+
+        string? nextActiveId = null;
+        if (wasActive)
+        {
+            var next = _services.Providers.Providers.FirstOrDefault();
+            nextActiveId = next?.Id ?? string.Empty;
+        }
+
+        try
+        {
+            if (nextActiveId is not null)
+                _services.UpdateSettings(s => s.ActiveProviderId = nextActiveId);
+            _services.SaveProviders();
+        }
+        catch (Exception ex)
+        {
+            EditorError = _loc.Format("ErrorSaveFailed", ex.Message);
+            HasEditorError = true;
+            return;
+        }
+
+        var nextSelection = _services.Providers.Providers.Count == 0
+            ? null
+            : _services.Providers.Providers[Math.Clamp(index, 0, _services.Providers.Providers.Count - 1)].Id;
+        IsAddingNew = false;
+        RefreshProviderCards(nextSelection);
+        LoadEditor(SelectedProviderCard);
+        ClearEditorFeedback();
+        EditorStatusMessage = _loc.Get("ProviderDeletedToast");
+        EditorStatusIsError = false;
+        HasEditorStatus = true;
+        RaiseEditorState();
+    }
+
+    [RelayCommand]
+    private async Task TestProviderAsync()
+    {
+        var draft = BuildDraft();
+        if (!ValidateDraft(draft))
+            return;
+
+        IsTestingProvider = true;
+        HasEditorTestResult = false;
+        EditorTestMessage = string.Empty;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var result = await _services.Analyzer.TestAsync(draft, _services.NetworkProxy, _loc.IsChinese, timeout.Token);
+            EditorTestSucceeded = result.Success;
+            if (result.Success)
+            {
+                var message = _loc.Format("ProviderTestSuccessFormat", (long)result.Elapsed.TotalMilliseconds);
+                var reply = result.Reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (reply.Length > 60)
+                    reply = reply[..60] + "…";
+                if (reply.Length > 0)
+                    message += " · " + _loc.Format("ProviderTestReplyFormat", reply);
+                EditorTestMessage = message;
+            }
+            else
+            {
+                EditorTestMessage = result.Message;
+            }
+
+            HasEditorTestResult = true;
+        }
+        catch (OperationCanceledException)
+        {
+            EditorTestSucceeded = false;
+            EditorTestMessage = LlmErrors.Describe(new LlmRequestException(LlmErrorKind.Timeout, "timeout"), _loc.IsChinese);
+            HasEditorTestResult = true;
+        }
+        catch (Exception ex)
+        {
+            EditorTestSucceeded = false;
+            EditorTestMessage = LlmErrors.Describe(LlmErrors.Wrap(ex, draft.ApiKey), _loc.IsChinese);
+            HasEditorTestResult = true;
+        }
+        finally
+        {
+            IsTestingProvider = false;
+        }
+    }
+
+    private LlmProviderConfig BuildDraft() => new()
+    {
+        Id = !IsAddingNew && SelectedProviderCard is not null ? SelectedProviderCard.Id : Guid.NewGuid().ToString("N"),
+        Name = EditorName.Trim(),
+        BaseUrl = EditorBaseUrl.Trim(),
+        ApiKey = EditorApiKey.Trim(),
+        Model = EditorModel.Trim(),
+    };
+
+    private bool ValidateDraft(LlmProviderConfig draft)
+    {
+        var error = LlmEndpoint.Validate(draft);
+        if (error == LlmValidationError.None)
+        {
+            try
+            {
+                draft.BaseUrl = LlmEndpoint.NormalizeBaseUrl(draft.BaseUrl);
+            }
+            catch (ArgumentException)
+            {
+                error = LlmValidationError.BaseUrlInvalid;
+            }
+        }
+
+        if (error == LlmValidationError.None)
+            return true;
+
+        EditorError = _loc.Get(error switch
+        {
+            LlmValidationError.NameRequired => "ValidationNameRequired",
+            LlmValidationError.BaseUrlInvalid => "ValidationBaseUrlInvalid",
+            LlmValidationError.ApiKeyRequired => "ValidationApiKeyRequired",
+            _ => "ValidationModelRequired",
+        });
+        HasEditorError = true;
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Network proxy
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial string ProxyUrlInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ProxyBypassLocal { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasSavedProxy { get; set; }
+
+    [ObservableProperty]
+    public partial string ProxyStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ProxyStatusIsError { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasProxyStatus { get; set; }
+
+    public bool ProxyConfigured => HasSavedProxy;
+    public bool ProxyNotConfigured => !HasSavedProxy;
+
+    public string ProxyCurrentStatusText => HasSavedProxy
+        ? _loc.Format("ProxyEnabledStatusFormat", _services.Settings.ProxyUrl)
+        : _loc.Get("ProxyDisabledStatus");
+
+    partial void OnHasSavedProxyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ProxyCurrentStatusText));
+        OnPropertyChanged(nameof(ProxyConfigured));
+        OnPropertyChanged(nameof(ProxyNotConfigured));
+    }
+
+    partial void OnProxyUrlInputChanged(string value)
+    {
+        if (HasProxyStatus)
+        {
+            ProxyStatusMessage = string.Empty;
+            HasProxyStatus = false;
+        }
+    }
+
+    partial void OnProxyBypassLocalChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        if (string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl))
+            return;
+        UpdateSettingsSafely(s => s.ProxyBypassLocal = value);
+    }
+
+    private void RefreshProxyState()
+    {
+        _initializingSettings = true;
+        ProxyBypassLocal = _services.Settings.ProxyBypassLocal;
+        _initializingSettings = false;
+        HasSavedProxy = !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl);
+        OnPropertyChanged(nameof(ProxyCurrentStatusText));
+        OnPropertyChanged(nameof(ProxyConfigured));
+        OnPropertyChanged(nameof(ProxyNotConfigured));
+    }
+
+    [RelayCommand]
+    private void SaveProxySettings()
+    {
+        var raw = ProxyUrlInput.Trim();
+        var normalized = string.Empty;
+        if (raw.Length > 0 && !ProxySettingsValidator.TryNormalize(raw, out normalized, out _))
+        {
+            ProxyStatusMessage = _loc.Get("ProxyUrlInvalid");
+            ProxyStatusIsError = true;
+            HasProxyStatus = true;
+            return;
+        }
+
+        try
+        {
+            _services.UpdateSettings(s =>
+            {
+                s.ProxyUrl = normalized;
+                s.ProxyBypassLocal = ProxyBypassLocal;
+            });
+        }
+        catch (Exception ex)
+        {
+            ProxyStatusMessage = _loc.Format("ToastSettingsSaveFailed", ex.Message);
+            ProxyStatusIsError = true;
+            HasProxyStatus = true;
+            return;
+        }
+
+        ProxyUrlInput = normalized;
+        HasSavedProxy = normalized.Length > 0;
+        ProxyStatusMessage = _loc.Get(normalized.Length > 0 ? "ProxySaved" : "ProxyCleared");
+        ProxyStatusIsError = false;
+        HasProxyStatus = true;
+    }
+
+    [RelayCommand]
+    private void ClearProxySettings()
+    {
+        ProxyUrlInput = string.Empty;
+        try
+        {
+            _services.UpdateSettings(s => s.ProxyUrl = string.Empty);
+        }
+        catch (Exception ex)
+        {
+            ProxyStatusMessage = _loc.Format("ToastSettingsSaveFailed", ex.Message);
+            ProxyStatusIsError = true;
+            HasProxyStatus = true;
+            return;
+        }
+
+        HasSavedProxy = false;
+        ProxyStatusMessage = _loc.Get("ProxyCleared");
+        ProxyStatusIsError = false;
+        HasProxyStatus = true;
+    }
+
+    // ---------------------------------------------------------------------
+    // GitHub
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial string GitHubTokenInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasSavedGitHubToken { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTestingGitHub { get; set; }
+
+    [ObservableProperty]
+    public partial string GitHubStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool GitHubStatusIsError { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasGitHubStatus { get; set; }
+
+    public string GitHubTokenStatusText => HasSavedGitHubToken ? _loc.Get("GitHubTokenConfigured") : _loc.Get("GitHubNoToken");
+    public bool GitHubTokenIsConfigured => HasSavedGitHubToken;
+    public bool GitHubTokenIsNotConfigured => !HasSavedGitHubToken;
+    public string GitHubTestButtonText => _loc.Get(IsTestingGitHub ? "GitHubTesting" : "GitHubTest");
+
+    partial void OnHasSavedGitHubTokenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(GitHubTokenStatusText));
+        OnPropertyChanged(nameof(GitHubTokenIsConfigured));
+        OnPropertyChanged(nameof(GitHubTokenIsNotConfigured));
+    }
+
+    partial void OnIsTestingGitHubChanged(bool value) => OnPropertyChanged(nameof(GitHubTestButtonText));
+
+    private void RefreshGitHubState()
+    {
+        HasSavedGitHubToken = !string.IsNullOrWhiteSpace(_services.Settings.GitHubToken);
+    }
+
+    [RelayCommand]
+    private void SaveGitHubToken()
+    {
+        var token = GitHubTokenInput.Trim();
+        try
+        {
+            _services.UpdateSettings(s => s.GitHubToken = token);
+        }
+        catch (Exception ex)
+        {
+            GitHubStatusMessage = _loc.Format("ToastSettingsSaveFailed", ex.Message);
+            GitHubStatusIsError = true;
+            HasGitHubStatus = true;
+            return;
+        }
+
+        GitHubTokenInput = token;
+        HasSavedGitHubToken = token.Length > 0;
+        GitHubStatusMessage = _loc.Get(token.Length > 0 ? "GitHubSaved" : "GitHubCleared");
+        GitHubStatusIsError = false;
+        HasGitHubStatus = true;
+    }
+
+    [RelayCommand]
+    private void ClearGitHubToken()
+    {
+        GitHubTokenInput = string.Empty;
+        try
+        {
+            _services.UpdateSettings(s => s.GitHubToken = string.Empty);
+        }
+        catch (Exception ex)
+        {
+            GitHubStatusMessage = _loc.Format("ToastSettingsSaveFailed", ex.Message);
+            GitHubStatusIsError = true;
+            HasGitHubStatus = true;
+            return;
+        }
+
+        HasSavedGitHubToken = false;
+        GitHubStatusMessage = _loc.Get("GitHubCleared");
+        GitHubStatusIsError = false;
+        HasGitHubStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task TestGitHubTokenAsync()
+    {
+        var token = GitHubTokenInput.Trim();
+        if (token.Length == 0)
+            token = _services.Settings.GitHubToken;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            GitHubStatusMessage = _loc.Get("GitHubNoToken");
+            GitHubStatusIsError = true;
+            HasGitHubStatus = true;
+            return;
+        }
+
+        IsTestingGitHub = true;
+        HasGitHubStatus = false;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            var account = await _services.GitHub.TestTokenAsync(token, timeout.Token);
+            var login = string.IsNullOrWhiteSpace(account.Name) ? account.Login : $"{account.Name} (@{account.Login})";
+            var rate = account.RateLimitRemaining is int remaining && account.RateLimitLimit is int limit
+                ? _loc.Format("GitHubRateSuffix", remaining, limit)
+                : string.Empty;
+            GitHubStatusMessage = _loc.Format("GitHubTestSuccess", login, rate);
+            GitHubStatusIsError = false;
+            HasGitHubStatus = true;
+        }
+        catch (OperationCanceledException)
+        {
+            GitHubStatusMessage = _loc.Format("GitHubTestFailed", GitHubErrors.Describe(new TimeoutException(), _loc.IsChinese));
+            GitHubStatusIsError = true;
+            HasGitHubStatus = true;
+        }
+        catch (Exception ex)
+        {
+            GitHubStatusMessage = _loc.Format("GitHubTestFailed", GitHubErrors.Describe(ex, _loc.IsChinese));
+            GitHubStatusIsError = true;
+            HasGitHubStatus = true;
+        }
+        finally
+        {
+            IsTestingGitHub = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // About
+    // ---------------------------------------------------------------------
+
+    public string VersionText
+    {
+        get
+        {
+            var version = Assembly.GetExecutingAssembly()
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
+                ?? "1.0.0";
+            var plus = version.IndexOf('+');
+            return plus >= 0 ? version[..plus] : version;
+        }
+    }
+
+    public string DataDirectoryPath => _services.Paths.RootDirectory;
+
+    [RelayCommand]
+    private void OpenDataFolder()
+    {
+        try
+        {
+            var path = _services.Paths.RootDirectory;
+            Directory.CreateDirectory(path);
+            var startInfo = OperatingSystem.IsMacOS()
+                ? new ProcessStartInfo("open", [path])
+                : OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo("explorer.exe", [path])
+                    : new ProcessStartInfo("xdg-open", [path]);
+            startInfo.UseShellExecute = true;
+            Process.Start(startInfo);
+        }
+        catch (Exception ex)
+        {
+            ShowSettingsError(ex.Message);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // External changes
+    // ---------------------------------------------------------------------
+
+    private void OnExternalSettingsChanged(object? sender, EventArgs e)
+    {
+        RefreshGitHubState();
+        RefreshProxyState();
+        OnPropertyChanged(nameof(IsChinese));
+        OnPropertyChanged(nameof(IsEnglish));
+        OnPropertyChanged(nameof(IsThemeSystem));
+        OnPropertyChanged(nameof(IsThemeLight));
+        OnPropertyChanged(nameof(IsThemeDark));
+        OnPropertyChanged(nameof(EditorTitle));
+        OnPropertyChanged(nameof(CanSetActiveProvider));
+        OnPropertyChanged(nameof(ShowActiveBadge));
+        OnPropertyChanged(nameof(GitHubTestButtonText));
+    }
+}

@@ -1,0 +1,970 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Kumoa.Core.Llm;
+using Kumoa.Core.Models;
+using Kumoa.Core.Parsing;
+using Kumoa.Core.Utilities;
+using Kumoa.Services;
+
+namespace Kumoa.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly AppServices _services;
+    private readonly LocalizationService _loc;
+    private readonly List<LinkRecord> _allLinks = [];
+    private readonly HashSet<string> _checkedIds = new(StringComparer.Ordinal);
+
+    private string? _currentLinkId;
+    private string _filterKind = "all";
+    private string? _folderFilter;
+    private string? _tagFilter;
+    private bool _suppressViewRefresh;
+
+    private CancellationTokenSource? _analysisCts;
+    private CancellationTokenSource? _toastCts;
+    private int _batchTotal;
+    private int _batchCompleted;
+    private int _batchSucceeded;
+    private int _batchFailed;
+    private string? _batchLastError;
+    private string? _batchWarning;
+
+    public MainViewModel(AppServices services, IReadOnlyList<LinkRecord> initialLinks)
+    {
+        _services = services;
+        _loc = services.Localization;
+        _allLinks.AddRange(initialLinks);
+
+        _services.SettingsChanged += OnSettingsChanged;
+        _services.ProvidersChanged += OnProvidersChanged;
+
+        RefreshSortOptions();
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    /// <summary>Set by the main window so the view model can open the settings dialog.</summary>
+    public Action? RequestOpenSettings { get; set; }
+
+    /// <summary>Set by the main window; shows a confirmation dialog and returns the user's choice.</summary>
+    public Func<int, Task<bool>>? ConfirmDeleteAsync { get; set; }
+
+    public ObservableCollection<LinkItemViewModel> Links { get; } = [];
+    public ObservableCollection<FilterOptionViewModel> Folders { get; } = [];
+    public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
+    public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
+
+    [ObservableProperty]
+    public partial string SearchQuery { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial LinkItemViewModel? SelectedLink { get; set; }
+
+    [ObservableProperty]
+    public partial SortOptionViewModel? SelectedSort { get; set; }
+
+    [ObservableProperty]
+    public partial int SelectedCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAnalyzing { get; set; }
+
+    [ObservableProperty]
+    public partial string AnalyzingProgressText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial double ProgressValue { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSyncingGitHub { get; set; }
+
+    [ObservableProperty]
+    public partial string ToastMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsToastVisible { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsToastError { get; set; }
+
+    // ---------------------------------------------------------------------
+    // Selection & computed bindings
+    // ---------------------------------------------------------------------
+
+    public LinkItemViewModel? SelectedItem => SelectedLink;
+    public bool HasSelection => SelectedLink is not null;
+    public bool NoSelection => SelectedLink is null;
+
+    public bool IsAllSelected => _filterKind == "all";
+    public bool IsPendingSelected => _filterKind == "pending";
+    public bool IsFavoritesSelected => _filterKind == "favorites";
+    public bool IsGitHubSelected => _filterKind == "github";
+
+    public int AllCount => _allLinks.Count;
+    public int PendingCount => _allLinks.Count(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
+    public int AnalyzedCount => _allLinks.Count(l => l.AnalysisStatus == AnalysisStatus.Done);
+    public int FavoriteCount => _allLinks.Count(l => l.IsFavorite);
+    public int GitHubCount => _allLinks.Count(l => l.IsGitHub);
+    public int FilteredCount => Links.Count;
+
+    public bool IsLibraryEmpty => _allLinks.Count == 0;
+    public bool IsFilteredEmpty => _allLinks.Count > 0 && Links.Count == 0;
+    public bool HasLinks => Links.Count > 0;
+    public bool HasChecked => SelectedCount > 0;
+    public bool ShowCancel => IsAnalyzing;
+
+    public bool HasFolders => Folders.Count > 0;
+    public bool HasNoFolders => Folders.Count == 0;
+    public bool HasTags => Tags.Count > 0;
+    public bool HasNoTags => Tags.Count == 0;
+
+    public bool HasFolderFilter => _folderFilter is not null;
+    public bool HasTagFilter => _tagFilter is not null;
+    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter;
+    public string FolderFilterText => _folderFilter ?? string.Empty;
+    public string TagFilterText => _tagFilter ?? string.Empty;
+
+    public string HeaderTitle => _filterKind switch
+    {
+        "pending" => _loc.Get("HeaderPendingTitle"),
+        "favorites" => _loc.Get("HeaderFavoritesTitle"),
+        "github" => _loc.Get("HeaderGitHubTitle"),
+        _ => _loc.Get("HeaderAllTitle"),
+    };
+
+    public string HeaderSubtitle => _loc.Format("HeaderSubtitleFormat", AnalyzedCount, PendingCount);
+    public string HeaderCountText => _loc.Format("HeaderCountFormat", FilteredCount);
+    public string SelectedCountText => _loc.Format("SelectedCountFormat", SelectedCount);
+
+    public string CurrentModelText
+    {
+        get
+        {
+            var provider = _services.ActiveProvider;
+            return provider is null
+                ? _loc.Get("NoProvider")
+                : _loc.Format("CurrentModelLabel", $"{provider.Name} · {provider.Model}");
+        }
+    }
+
+    public bool HasActiveProvider => _services.ActiveProvider is not null;
+    public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || PendingCount > 0);
+
+    public string AnalyzePrimaryLabel
+    {
+        get
+        {
+            if (SelectedCount > 0)
+                return _loc.Format("AnalyzeSelectedFormat", SelectedCount);
+            if (PendingCount > 0)
+                return _loc.Format("AnalyzePendingFormat", PendingCount);
+            return _loc.Get("AllAnalyzed");
+        }
+    }
+
+    public bool IsDetailAnalyzeEnabled => !IsAnalyzing && SelectedLink is not null;
+    public bool CanSyncGitHub => !IsSyncingGitHub && SelectedLink is { HasGitHubRepo: true };
+
+    // ---------------------------------------------------------------------
+    // Property change hooks
+    // ---------------------------------------------------------------------
+
+    partial void OnSearchQueryChanged(string value)
+    {
+        if (!_suppressViewRefresh)
+            RebuildView();
+    }
+
+    partial void OnSelectedSortChanged(SortOptionViewModel? value)
+    {
+        if (!_suppressViewRefresh)
+            RebuildView();
+    }
+
+    partial void OnSelectedLinkChanged(LinkItemViewModel? value)
+    {
+        if (_suppressViewRefresh)
+            return;
+
+        foreach (var item in Links)
+            item.IsCurrent = ReferenceEquals(item, value);
+        _currentLinkId = value?.Id;
+        NotifySelectedChanged();
+    }
+
+    partial void OnIsAnalyzingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowCancel));
+        OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
+        OnPropertyChanged(nameof(PrimaryButtonEnabled));
+        OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+    }
+
+    partial void OnIsSyncingGitHubChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSyncGitHub));
+    }
+
+    private void NotifySelectedChanged()
+    {
+        OnPropertyChanged(nameof(SelectedItem));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(NoSelection));
+        OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
+        OnPropertyChanged(nameof(CanSyncGitHub));
+    }
+
+    private void NotifyFilterFlags()
+    {
+        OnPropertyChanged(nameof(IsAllSelected));
+        OnPropertyChanged(nameof(IsPendingSelected));
+        OnPropertyChanged(nameof(IsFavoritesSelected));
+        OnPropertyChanged(nameof(IsGitHubSelected));
+    }
+
+    private void NotifyComputedState()
+    {
+        OnPropertyChanged(nameof(AllCount));
+        OnPropertyChanged(nameof(PendingCount));
+        OnPropertyChanged(nameof(AnalyzedCount));
+        OnPropertyChanged(nameof(FavoriteCount));
+        OnPropertyChanged(nameof(GitHubCount));
+        OnPropertyChanged(nameof(FilteredCount));
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(HeaderSubtitle));
+        OnPropertyChanged(nameof(HeaderCountText));
+        OnPropertyChanged(nameof(CurrentModelText));
+        OnPropertyChanged(nameof(HasActiveProvider));
+        OnPropertyChanged(nameof(PrimaryButtonEnabled));
+        OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        OnPropertyChanged(nameof(IsLibraryEmpty));
+        OnPropertyChanged(nameof(IsFilteredEmpty));
+        OnPropertyChanged(nameof(HasLinks));
+        OnPropertyChanged(nameof(HasChecked));
+        OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(HasFolders));
+        OnPropertyChanged(nameof(HasNoFolders));
+        OnPropertyChanged(nameof(HasTags));
+        OnPropertyChanged(nameof(HasNoTags));
+        OnPropertyChanged(nameof(HasFolderFilter));
+        OnPropertyChanged(nameof(HasTagFilter));
+        OnPropertyChanged(nameof(HasAnyExtraFilters));
+        OnPropertyChanged(nameof(FolderFilterText));
+        OnPropertyChanged(nameof(TagFilterText));
+        OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
+        OnPropertyChanged(nameof(CanSyncGitHub));
+    }
+
+    // ---------------------------------------------------------------------
+    // Filtering, sorting & options
+    // ---------------------------------------------------------------------
+
+    private void RefreshSortOptions()
+    {
+        var activeKey = SelectedSort?.Key ?? "recent";
+        _suppressViewRefresh = true;
+        SortOptions.Clear();
+        SortOptions.Add(new SortOptionViewModel("recent", _loc.Get("SortRecent")));
+        SortOptions.Add(new SortOptionViewModel("title", _loc.Get("SortTitle")));
+        SortOptions.Add(new SortOptionViewModel("stars", _loc.Get("SortStars")));
+        SelectedSort = SortOptions.FirstOrDefault(o => o.Key == activeKey) ?? SortOptions[0];
+        _suppressViewRefresh = false;
+    }
+
+    private void RefreshFilterOptions()
+    {
+        Folders.Clear();
+        foreach (var group in _allLinks
+                     .Where(l => !string.IsNullOrWhiteSpace(l.FolderPath))
+                     .GroupBy(l => l.FolderPath, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var parts = group.Key.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var leaf = parts.Length > 0 ? parts[^1] : group.Key;
+            Folders.Add(new FilterOptionViewModel(
+                group.Key,
+                leaf,
+                group.Count(),
+                string.Equals(_folderFilter, group.Key, StringComparison.OrdinalIgnoreCase),
+                group.Key,
+                ToggleFolder));
+        }
+
+        Tags.Clear();
+        foreach (var group in _allLinks
+                     .SelectMany(l => l.Tags)
+                     .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+                     .OrderByDescending(g => g.Count())
+                     .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var name = group.Key;
+            Tags.Add(new FilterOptionViewModel(
+                name,
+                "#" + name,
+                group.Count(),
+                string.Equals(_tagFilter, name, StringComparison.OrdinalIgnoreCase),
+                "#" + name,
+                ToggleTag));
+        }
+    }
+
+    private void ToggleFolder(string key)
+    {
+        _folderFilter = string.Equals(_folderFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    private void ToggleTag(string key)
+    {
+        _tagFilter = string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    [RelayCommand]
+    private void SetFilter(string kind)
+    {
+        if (kind is not ("all" or "pending" or "favorites" or "github"))
+            return;
+        if (_filterKind == kind)
+            return;
+        _filterKind = kind;
+        NotifyFilterFlags();
+        RebuildView();
+    }
+
+    [RelayCommand]
+    private void ClearExtraFilters()
+    {
+        if (_folderFilter is null && _tagFilter is null)
+            return;
+        _folderFilter = null;
+        _tagFilter = null;
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    [RelayCommand]
+    private void ClearAllFilters()
+    {
+        _suppressViewRefresh = true;
+        SearchQuery = string.Empty;
+        _suppressViewRefresh = false;
+        _filterKind = "all";
+        _folderFilter = null;
+        _tagFilter = null;
+        NotifyFilterFlags();
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    private static string BuildHaystack(LinkRecord link)
+    {
+        var tags = link.Tags.Count > 0 ? string.Join(' ', link.Tags) : string.Empty;
+        return string.Join('\n',
+            link.DisplayTitle, link.Url, link.Summary, link.Description, link.Category,
+            link.FolderPath, link.Domain, tags, link.SourceBrowser,
+            link.GitHubOwner, link.GitHubRepo, link.GitHubDescription, link.GitHubLanguage,
+            string.Join(' ', link.GitHubTopics));
+    }
+
+    private void RebuildView()
+    {
+        if (_suppressViewRefresh)
+            return;
+
+        var idToKeep = _currentLinkId;
+        IEnumerable<LinkRecord> query = _allLinks;
+
+        query = _filterKind switch
+        {
+            "pending" => query.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
+            "favorites" => query.Where(l => l.IsFavorite),
+            "github" => query.Where(l => l.IsGitHub),
+            _ => query,
+        };
+
+        if (_folderFilter is not null)
+            query = query.Where(l => string.Equals(l.FolderPath, _folderFilter, StringComparison.OrdinalIgnoreCase));
+        if (_tagFilter is not null)
+            query = query.Where(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase)));
+
+        var term = SearchQuery.Trim();
+        if (term.Length > 0)
+            query = query.Where(l => BuildHaystack(l).Contains(term, StringComparison.OrdinalIgnoreCase));
+
+        query = SelectedSort?.Key switch
+        {
+            "title" => query.OrderBy(l => l.DisplayTitle, StringComparer.CurrentCultureIgnoreCase)
+                             .ThenByDescending(l => l.ImportedAtUtc),
+            "stars" => query.OrderByDescending(l => l.GitHubStars)
+                            .ThenByDescending(l => l.ImportedAtUtc),
+            _ => query.OrderByDescending(l => l.ImportedAtUtc).ThenByDescending(l => l.CreatedAtUtc),
+        };
+
+        var filtered = query.ToList();
+        _suppressViewRefresh = true;
+        Links.Clear();
+        LinkItemViewModel? toSelect = null;
+        foreach (var record in filtered)
+        {
+            var item = new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
+            {
+                IsChecked = _checkedIds.Contains(record.Id),
+                IsCurrent = record.Id == idToKeep,
+            };
+            Links.Add(item);
+            if (record.Id == idToKeep)
+                toSelect = item;
+        }
+
+        toSelect ??= Links.FirstOrDefault();
+        _suppressViewRefresh = false;
+        _currentLinkId = toSelect?.Id;
+        if (toSelect is not null)
+        {
+            SelectedLink = toSelect;
+        }
+        else
+        {
+            SelectedLink = null;
+        }
+
+        foreach (var item in Links)
+            item.IsCurrent = ReferenceEquals(item, toSelect);
+
+        NotifySelectedChanged();
+        NotifyComputedState();
+    }
+
+    // ---------------------------------------------------------------------
+    // Selection checkboxes & favorites
+    // ---------------------------------------------------------------------
+
+    private void OnItemCheckedChanged(LinkItemViewModel item)
+    {
+        if (_suppressViewRefresh)
+            return;
+
+        if (item.IsChecked)
+            _checkedIds.Add(item.Id);
+        else
+            _checkedIds.Remove(item.Id);
+
+        SelectedCount = _checkedIds.Count;
+        OnPropertyChanged(nameof(HasChecked));
+        OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        OnPropertyChanged(nameof(PrimaryButtonEnabled));
+    }
+
+    [RelayCommand]
+    private void DeselectAll()
+    {
+        if (_checkedIds.Count == 0)
+            return;
+
+        _suppressViewRefresh = true;
+        foreach (var item in Links)
+            item.IsChecked = false;
+        _suppressViewRefresh = false;
+
+        _checkedIds.Clear();
+        SelectedCount = 0;
+        OnPropertyChanged(nameof(HasChecked));
+        OnPropertyChanged(nameof(SelectedCountText));
+        OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        OnPropertyChanged(nameof(PrimaryButtonEnabled));
+    }
+
+    [RelayCommand]
+    private Task ToggleFavoriteSelectedAsync()
+        => SelectedLink is null ? Task.CompletedTask : ToggleFavoriteAsync(SelectedLink);
+
+    private async Task ToggleFavoriteAsync(LinkItemViewModel item)
+    {
+        var newValue = !item.Model.IsFavorite;
+        try
+        {
+            await _services.Repository.SetFavoriteAsync(item.Id, newValue);
+            var record = _allLinks.FirstOrDefault(l => l.Id == item.Id);
+            if (record is not null)
+                record.IsFavorite = newValue;
+            await ReloadLinksAsync(item.Id);
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Data loading, imports & deletion
+    // ---------------------------------------------------------------------
+
+    public async Task ReloadLinksAsync(string? selectId = null)
+    {
+        var links = await _services.Repository.GetLinksAsync();
+        _allLinks.Clear();
+        _allLinks.AddRange(links);
+
+        var validIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        _checkedIds.RemoveWhere(id => !validIds.Contains(id));
+        SelectedCount = _checkedIds.Count;
+
+        if (selectId is not null)
+            _currentLinkId = selectId;
+
+        RefreshFilterOptions();
+        RebuildView();
+    }
+
+    /// <summary>Clears active filters and focuses a specific link (used after adding or editing).</summary>
+    public async Task ShowLinkAsync(string linkId)
+    {
+        _suppressViewRefresh = true;
+        SearchQuery = string.Empty;
+        _suppressViewRefresh = false;
+        _filterKind = "all";
+        _folderFilter = null;
+        _tagFilter = null;
+        _currentLinkId = linkId;
+        NotifyFilterFlags();
+        RefreshFilterOptions();
+        await ReloadLinksAsync(linkId);
+    }
+
+    public async Task ImportFilesAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0)
+            return;
+
+        var pending = new List<BookmarkEntry>();
+        var errors = new List<string>();
+        foreach (var path in paths)
+        {
+            try
+            {
+                var parsed = await BookmarkParser.ParseFileAsync(path);
+                if (parsed.Entries.Count == 0)
+                    errors.Add($"{Path.GetFileName(path)}: {_loc.Get("ToastImportEmpty")}");
+                else
+                    pending.AddRange(parsed.Entries);
+            }
+            catch (Exception ex) when (ex is BookmarkFormatException or IOException or UnauthorizedAccessException)
+            {
+                errors.Add($"{Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+
+        ImportResult importResult;
+        try
+        {
+            importResult = await _services.Repository.ImportAsync(pending);
+        }
+        catch (Exception ex)
+        {
+            ShowToast(_loc.Format("ToastImportFailed", ex.Message), isError: true);
+            return;
+        }
+
+        await ReloadLinksAsync();
+        if (importResult.Added > 0)
+            ShowToast(_loc.Format("ToastImportedFormat", importResult.Added, importResult.Skipped));
+        else if (errors.Count > 0)
+            ShowToast(string.Join("  ", errors.Take(2)), isError: true);
+        else if (importResult.Skipped > 0)
+            ShowToast(_loc.Format("ToastImportNone", importResult.Skipped));
+        else
+            ShowToast(_loc.Get("ToastImportEmpty"), isError: true);
+
+        if (importResult.Added > 0 &&
+            _services.Settings.AutoAnalyzeAfterImport &&
+            _services.ActiveProvider is not null)
+        {
+            var newTargets = _allLinks.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
+            if (newTargets.Count > 0)
+                await RunAnalysisAsync(newTargets);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteSelectedAsync()
+    {
+        if (SelectedLink is null)
+            return;
+        await DeleteWithConfirmationAsync([SelectedLink.Id]);
+    }
+
+    [RelayCommand]
+    private async Task DeleteCheckedAsync()
+    {
+        var ids = _checkedIds.ToList();
+        if (ids.Count == 0)
+            return;
+        await DeleteWithConfirmationAsync(ids);
+    }
+
+    private async Task DeleteWithConfirmationAsync(IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0)
+            return;
+        if (ConfirmDeleteAsync is not null && !await ConfirmDeleteAsync(ids.Count))
+            return;
+
+        try
+        {
+            await _services.Repository.DeleteLinksAsync(ids);
+            foreach (var id in ids)
+            {
+                _checkedIds.Remove(id);
+                if (_currentLinkId == id)
+                    _currentLinkId = null;
+            }
+
+            SelectedCount = _checkedIds.Count;
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastDeletedFormat", ids.Count));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // AI analysis batch
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task AnalyzePrimaryAsync()
+    {
+        if (IsAnalyzing)
+            return;
+        if (_services.ActiveProvider is null)
+        {
+            ShowToast(_loc.Get("ToastNoProvider"), isError: true);
+            RequestOpenSettings?.Invoke();
+            return;
+        }
+
+        List<LinkRecord> targets;
+        if (_checkedIds.Count > 0)
+            targets = _allLinks.Where(l => _checkedIds.Contains(l.Id)).ToList();
+        else
+            targets = _allLinks.Where(l => l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed).ToList();
+
+        if (targets.Count == 0)
+        {
+            ShowToast(_loc.Get("ToastAnalysisNothing"));
+            return;
+        }
+
+        await RunAnalysisAsync(targets);
+    }
+
+    [RelayCommand]
+    private async Task AnalyzeSelectedOneAsync()
+    {
+        if (SelectedLink is null || IsAnalyzing)
+            return;
+        if (_services.ActiveProvider is null)
+        {
+            ShowToast(_loc.Get("ToastNoProvider"), isError: true);
+            RequestOpenSettings?.Invoke();
+            return;
+        }
+
+        var record = _allLinks.FirstOrDefault(l => l.Id == SelectedLink.Id);
+        if (record is null)
+            return;
+        await RunAnalysisAsync([record]);
+    }
+
+    [RelayCommand]
+    private void CancelAnalysis() => _analysisCts?.Cancel();
+
+    private async Task RunAnalysisAsync(IReadOnlyList<LinkRecord> rawTargets)
+    {
+        var provider = _services.ActiveProvider;
+        if (provider is null || rawTargets.Count == 0 || IsAnalyzing)
+            return;
+
+        // Hand independent copies to background workers so UI-bound records never mutate off-thread.
+        var targets = rawTargets.Select(l => l.Clone()).ToList();
+
+        _batchTotal = targets.Count;
+        _batchCompleted = 0;
+        _batchSucceeded = 0;
+        _batchFailed = 0;
+        _batchLastError = null;
+        _batchWarning = null;
+
+        foreach (var target in rawTargets)
+        {
+            var record = _allLinks.FirstOrDefault(l => l.Id == target.Id);
+            if (record is not null)
+            {
+                record.AnalysisStatus = AnalysisStatus.Analyzing;
+                record.AnalysisError = string.Empty;
+            }
+        }
+
+        using var cts = new CancellationTokenSource();
+        _analysisCts = cts;
+        IsAnalyzing = true;
+        UpdateAnalysisProgress();
+        RebuildView();
+
+        var context = new AnalysisContext(_loc.CurrentLanguage, _services.Settings.GitHubToken, _services.Settings.FetchPageMetadata, _services.NetworkProxy);
+        var analysisService = _services.Analysis;
+        using var gate = new SemaphoreSlim(3, 3);
+        var canceled = false;
+        string? unexpectedError = null;
+
+        try
+        {
+            var workers = targets.Select(async target =>
+            {
+                await gate.WaitAsync(cts.Token).ConfigureAwait(false);
+                try
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    AnalysisOutcome? outcome = null;
+                    string? error = null;
+                    try
+                    {
+                        outcome = await analysisService.AnalyzeAsync(target, provider, context, cts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex.Message;
+                    }
+
+                    // Fetch the persisted record on the worker, then apply all UI changes on the UI thread.
+                    var fresh = await _services.Repository.GetLinkAsync(target.Id, CancellationToken.None).ConfigureAwait(false);
+                    fresh ??= target;
+                    await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemFinished(fresh, outcome, error));
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+
+            await Task.WhenAll(workers);
+        }
+        catch (OperationCanceledException)
+        {
+            canceled = true;
+        }
+        catch (Exception ex)
+        {
+            unexpectedError = ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_analysisCts, cts))
+                _analysisCts = null;
+            IsAnalyzing = false;
+            await ReloadLinksAsync();
+        }
+
+        if (canceled)
+        {
+            ShowToast(_loc.Get("ToastAnalysisCanceled"));
+            return;
+        }
+
+        if (unexpectedError is not null)
+        {
+            ShowToast(_loc.Format("ToastAnalysisDoneFormat", _batchSucceeded, _batchFailed) + " " + unexpectedError, isError: true);
+            return;
+        }
+
+        if (_batchTotal == 1)
+        {
+            if (_batchFailed > 0)
+            {
+                ShowToast(_batchLastError ?? _loc.Format("ToastAnalysisDoneFormat", 0, 1), isError: true);
+            }
+            else if (!string.IsNullOrWhiteSpace(_batchWarning))
+            {
+                ShowToast(_loc.Format("ToastAnalysisDoneFormat", 1, 0) + " " + _batchWarning, isError: true);
+            }
+            else
+            {
+                ShowToast(_loc.Format("ToastAnalysisDoneFormat", 1, 0));
+            }
+
+            return;
+        }
+
+        var message = _loc.Format("ToastAnalysisDoneFormat", _batchSucceeded, _batchFailed);
+        if (_batchFailed > 0 && !string.IsNullOrWhiteSpace(_batchLastError))
+            message += " " + _batchLastError;
+        ShowToast(message, isError: _batchFailed > 0 && _batchSucceeded == 0);
+    }
+
+    private void OnAnalysisItemFinished(LinkRecord fresh, AnalysisOutcome? outcome, string? error)
+    {
+        var index = _allLinks.FindIndex(l => l.Id == fresh.Id);
+        if (index >= 0)
+            _allLinks[index] = fresh;
+
+        _batchCompleted++;
+        if (outcome is not null)
+            _batchSucceeded++;
+        else
+            _batchFailed++;
+
+        if (!string.IsNullOrWhiteSpace(outcome?.Warning))
+            _batchWarning = outcome.Warning;
+        if (!string.IsNullOrWhiteSpace(error))
+            _batchLastError = error;
+
+        RebuildView();
+        UpdateAnalysisProgress();
+    }
+
+    private void UpdateAnalysisProgress()
+    {
+        var total = Math.Max(1, _batchTotal);
+        ProgressValue = Math.Clamp(_batchCompleted * 100d / total, 0, 100);
+        AnalyzingProgressText = _batchTotal > 0
+            ? _loc.Format("AnalyzingProgressFormat", Math.Min(_batchCompleted, _batchTotal), _batchTotal)
+            : _loc.Get("AnalysisQueued");
+    }
+
+    // ---------------------------------------------------------------------
+    // Detail actions: open, copy, sync GitHub
+    // ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private void OpenSelected()
+    {
+        if (SelectedLink is null)
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(SelectedLink.Url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopySelectedUrlAsync()
+    {
+        if (SelectedLink is null)
+            return;
+        try
+        {
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+                desktop.MainWindow?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetValueAsync(DataFormat.Text, SelectedLink.Url);
+                ShowToast(_loc.Get("ToastCopied"));
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SyncGitHubSelectedAsync()
+    {
+        if (SelectedLink is null || IsSyncingGitHub || !SelectedLink.HasGitHubRepo)
+            return;
+
+        var linkId = SelectedLink.Id;
+        var clone = SelectedLink.Model.Clone();
+        IsSyncingGitHub = true;
+        try
+        {
+            await _services.Analysis.SyncGitHubAsync(clone, _services.Settings.GitHubToken, _loc.IsChinese);
+            await ReloadLinksAsync(linkId);
+            ShowToast(_loc.Get("ToastGitHubSynced"));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            await ReloadLinksAsync(linkId);
+            ShowToast(_loc.Format("ToastGitHubSyncFailed", ex.Message), isError: true);
+        }
+        finally
+        {
+            IsSyncingGitHub = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Toasts & service events
+    // ---------------------------------------------------------------------
+
+    public void ShowToast(string message, bool isError = false)
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _toastCts = cts;
+        ToastMessage = message;
+        IsToastError = isError;
+        IsToastVisible = true;
+        _ = HideToastLaterAsync(cts, isError ? 6500 : 4000);
+    }
+
+    private async Task HideToastLaterAsync(CancellationTokenSource cts, int delayMilliseconds)
+    {
+        try
+        {
+            await Task.Delay(delayMilliseconds, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(_toastCts, cts))
+            IsToastVisible = false;
+    }
+
+    [RelayCommand]
+    private void DismissToast()
+    {
+        _toastCts?.Cancel();
+        IsToastVisible = false;
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        RefreshSortOptions();
+        RefreshFilterOptions();
+        RebuildView();
+        NotifyComputedState();
+    }
+
+    private void OnProvidersChanged(object? sender, EventArgs e)
+    {
+        NotifyComputedState();
+    }
+}

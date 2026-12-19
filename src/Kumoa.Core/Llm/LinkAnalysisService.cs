@@ -1,0 +1,229 @@
+using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
+using Kumoa.Core.Services;
+using Kumoa.Core.Storage;
+using Kumoa.Core.Utilities;
+
+namespace Kumoa.Core.Llm;
+
+public sealed record AnalysisContext(string Language, string GitHubToken, bool FetchPageMetadata, ProxyOptions Proxy)
+{
+    public bool Chinese => Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class AnalysisFailedException : Exception
+{
+    public AnalysisFailedException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
+/// <summary>
+/// Orchestrates bookmark analysis: GitHub enrichment and page metadata first, then a
+/// structured summary/tags/category pass through the MAF-powered analyzer.
+/// </summary>
+public sealed class LinkAnalysisService
+{
+    private readonly LinkRepository _repository;
+    private readonly GitHubService _github;
+    private readonly PageMetadataService _pages;
+    private readonly ILinkAnalyzer _analyzer;
+
+    public LinkAnalysisService(
+        LinkRepository repository,
+        GitHubService github,
+        PageMetadataService pages,
+        ILinkAnalyzer analyzer)
+    {
+        _repository = repository;
+        _github = github;
+        _pages = pages;
+        _analyzer = analyzer;
+    }
+
+    public async Task<AnalysisOutcome> AnalyzeAsync(
+        LinkRecord link,
+        LlmProviderConfig provider,
+        AnalysisContext context,
+        CancellationToken ct = default)
+    {
+        var chinese = context.Chinese;
+        var warnings = new List<string>();
+        GitHubRepoInfo? repoInfo = null;
+        string? readme = null;
+        PageMetadata? page = null;
+
+        link.AnalysisStatus = AnalysisStatus.Analyzing;
+        link.AnalysisError = string.Empty;
+        await _repository.SetAnalysisStateAsync(link.Id, AnalysisStatus.Analyzing, string.Empty, ct).ConfigureAwait(false);
+
+        try
+        {
+            var hasGitHubRepo = GitHubUrl.TryParseRepo(link.Url, out var owner, out var repo);
+            if (hasGitHubRepo)
+            {
+                try
+                {
+                    repoInfo = await _github.GetRepositoryAsync(owner, repo, context.GitHubToken, ct).ConfigureAwait(false);
+                    readme = await _github.GetReadmeExcerptAsync(owner, repo, context.GitHubToken, 3600, ct).ConfigureAwait(false);
+
+                    LinkFactory.ApplyGitHubInfo(link, repoInfo);
+                    await _repository.UpdateGitHubAsync(link.Id, repoInfo, ct: ct).ConfigureAwait(false);
+                    var refreshed = await _repository.GetLinkAsync(link.Id, ct).ConfigureAwait(false);
+                    if (refreshed is not null)
+                        link.Tags = refreshed.Tags;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
+                {
+                    warnings.Add(GitHubErrors.Describe(ex, chinese));
+                }
+            }
+            else if (context.FetchPageMetadata &&
+                     UrlNormalizer.TryNormalize(link.Url, out _, out var pageUri) && pageUri is not null)
+            {
+                try
+                {
+                    page = await _pages.FetchAsync(pageUri, ct).ConfigureAwait(false);
+                    if (page is not null && string.IsNullOrWhiteSpace(link.Description) && !string.IsNullOrWhiteSpace(page.Description))
+                    {
+                        link.Description = page.Description;
+                        await _repository.UpdateDescriptionIfEmptyAsync(link.Id, page.Description, ct).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+                {
+                    // Page metadata is best-effort; continue with the bookmark data alone.
+                }
+            }
+
+            var instructions = LinkAnalysisPromptBuilder.BuildInstructions(context.Language);
+            var userInput = LinkAnalysisPromptBuilder.BuildInput(link, page, repoInfo, readme, context.Language);
+
+            AnalysisResult result;
+            try
+            {
+                var raw = await _analyzer.CompleteAsync(provider, context.Proxy, instructions, userInput, ct).ConfigureAwait(false);
+                try
+                {
+                    result = AnalysisResponseParser.Parse(raw);
+                }
+                catch (AnalysisParseException)
+                {
+                    // One repair attempt: ask the model to reformat its previous answer as strict JSON.
+                    var repaired = await _analyzer.CompleteAsync(
+                        provider,
+                        context.Proxy,
+                        instructions,
+                        LinkAnalysisPromptBuilder.BuildRepairInput(raw),
+                        ct).ConfigureAwait(false);
+                    try
+                    {
+                        result = AnalysisResponseParser.Parse(repaired);
+                    }
+                    catch (AnalysisParseException ex)
+                    {
+                        throw new LlmRequestException(LlmErrorKind.InvalidResponse, ex.Message, inner: ex);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (LlmRequestException ex)
+            {
+                throw new AnalysisFailedException(LlmErrors.Describe(ex, chinese), ex);
+            }
+
+            if (string.IsNullOrWhiteSpace(result.Summary))
+                throw new AnalysisFailedException(LlmErrors.Describe(
+                    new LlmRequestException(LlmErrorKind.InvalidResponse, "Empty summary."), chinese));
+
+            await _repository.UpdateAnalysisSuccessAsync(
+                link.Id,
+                result.Summary,
+                result.Category,
+                result.Tags,
+                provider.Name,
+                provider.Model,
+                ct).ConfigureAwait(false);
+
+            return new AnalysisOutcome(
+                link.Id,
+                result.Summary,
+                result.Category,
+                result.Tags,
+                GitHubSynced: repoInfo is not null,
+                Warning: string.Join(" ", warnings));
+        }
+        catch (OperationCanceledException)
+        {
+            await SafeSetStateAsync(link.Id, AnalysisStatus.New, string.Empty).ConfigureAwait(false);
+            link.AnalysisStatus = AnalysisStatus.New;
+            throw;
+        }
+        catch (AnalysisFailedException ex)
+        {
+            await PersistFailureAsync(link, ex.Message).ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var message = chinese
+                ? $"分析失败：{LlmErrors.Sanitize(ex.Message, provider.ApiKey)}"
+                : $"Analysis failed: {LlmErrors.Sanitize(ex.Message, provider.ApiKey)}";
+            var wrapped = new AnalysisFailedException(message, ex);
+            await PersistFailureAsync(link, message).ConfigureAwait(false);
+            throw wrapped;
+        }
+    }
+
+    /// <summary>Refreshes GitHub metadata and deterministic GitHub tags without invoking the LLM.</summary>
+    public async Task<string> SyncGitHubAsync(LinkRecord link, string? token, bool chinese, CancellationToken ct = default)
+    {
+        if (!GitHubUrl.TryParseRepo(link.Url, out var owner, out var repo))
+            throw new InvalidOperationException(chinese ? "该链接不是 GitHub 仓库地址。" : "This link is not a GitHub repository URL.");
+
+        try
+        {
+            var info = await _github.GetRepositoryAsync(owner, repo, token, ct).ConfigureAwait(false);
+            LinkFactory.ApplyGitHubInfo(link, info);
+            await _repository.UpdateGitHubAsync(link.Id, info, ct: ct).ConfigureAwait(false);
+            return string.Empty;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
+        {
+            var message = GitHubErrors.Describe(ex, chinese);
+            throw new AnalysisFailedException(message, ex);
+        }
+    }
+
+    private async Task PersistFailureAsync(LinkRecord link, string message)
+    {
+        link.AnalysisStatus = AnalysisStatus.Failed;
+        link.AnalysisError = message;
+        await SafeSetStateAsync(link.Id, AnalysisStatus.Failed, message).ConfigureAwait(false);
+    }
+
+    private async Task SafeSetStateAsync(string linkId, AnalysisStatus status, string error)
+    {
+        try
+        {
+            await _repository.SetAnalysisStateAsync(linkId, status, error, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Never mask the original analysis error with a secondary persistence error.
+        }
+    }
+}

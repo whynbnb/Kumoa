@@ -1,0 +1,64 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Kumoa.Services;
+using Kumoa.ViewModels;
+using Kumoa.Views;
+
+namespace Kumoa;
+
+public partial class App : Application
+{
+    /// <summary>Command line arguments captured before Avalonia starts.</summary>
+    public static string[] StartupArgs { get; set; } = [];
+
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var services = new AppServices(this);
+            services.Initialize();
+
+            var initialLinks = services.Repository.GetLinksAsync().GetAwaiter().GetResult();
+            var viewModel = new MainViewModel(services, initialLinks);
+            var window = new MainWindow(services, viewModel);
+            desktop.MainWindow = window;
+
+            // Optional shortcuts:
+            //   Kumoa --settings [general|providers|network|github|about]  opens a settings tab
+            //   Kumoa --add-link                                            opens the add-link dialog
+            var settingsTab = ResolveSettingsTab(StartupArgs);
+            var addLink = StartupArgs.Contains("--add-link", StringComparer.OrdinalIgnoreCase);
+            if (settingsTab is not null || addLink)
+            {
+                window.Opened += async (_, _) =>
+                {
+                    if (settingsTab is not null)
+                    {
+                        var dialog = new SettingsWindow(services, settingsTab);
+                        await dialog.ShowDialog(window);
+                    }
+
+                    if (addLink)
+                        await window.ShowAddLinkDialogAsync();
+                };
+            }
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private static string? ResolveSettingsTab(string[] args)
+    {
+        var index = Array.IndexOf(args, "--settings");
+        if (index < 0)
+            return null;
+        var candidate = index + 1 < args.Length ? args[index + 1].ToLowerInvariant() : "providers";
+        return candidate is "general" or "providers" or "network" or "github" or "about" ? candidate : "providers";
+    }
+}

@@ -1,0 +1,391 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using Kumoa.Core.Configuration;
+using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
+using Kumoa.Core.Services;
+
+namespace Kumoa.Core.Tests;
+
+public class ProxySettingsTests
+{
+    [Theory]
+    [InlineData("http://127.0.0.1:7890", "http://127.0.0.1:7890")]
+    [InlineData("socks5://127.0.0.1:1080", "socks5://127.0.0.1:1080")]
+    [InlineData("socks5h://proxy.local:1080", "socks5://proxy.local:1080")]
+    [InlineData("socks://proxy.local:1081", "socks5://proxy.local:1081")]
+    [InlineData("  HTTP://Proxy.Example:8080/  ", "http://proxy.example:8080")]
+    public void TryNormalize_AcceptsHttpAndSocks5Schemes(string raw, string expected)
+    {
+        Assert.True(ProxySettingsValidator.TryNormalize(raw, out var normalized, out var uri));
+        Assert.Equal(expected, normalized);
+        Assert.NotNull(uri);
+    }
+
+    [Fact]
+    public void TryNormalize_AppliesDefaultPortsPerScheme()
+    {
+        Assert.True(ProxySettingsValidator.TryNormalize("http://proxy.example", out var http, out _));
+        Assert.Equal(80, new Uri(http).Port);
+        Assert.True(ProxySettingsValidator.TryNormalize("https://proxy.example", out var https, out _));
+        Assert.Equal(443, new Uri(https).Port);
+        Assert.True(ProxySettingsValidator.TryNormalize("socks5://proxy.example", out var socks, out _));
+        Assert.Equal(1080, new Uri(socks).Port);
+    }
+
+    [Fact]
+    public void TryNormalize_PreservesCredentialsAndStripsPathAndQuery()
+    {
+        Assert.True(ProxySettingsValidator.TryNormalize("http://alice:p%40ss@proxy.example:8080/some/path?x=1#frag", out var normalized, out var uri));
+
+        Assert.Equal("http", uri!.Scheme);
+        Assert.Equal("proxy.example", uri.Host);
+        Assert.Equal(8080, uri.Port);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        Assert.Equal("alice", Uri.UnescapeDataString(userInfo[0]));
+        Assert.Equal("p@ss", Uri.UnescapeDataString(userInfo[1]));
+        Assert.StartsWith("http://alice:", normalized, StringComparison.Ordinal);
+        Assert.Contains("@proxy.example:8080", normalized, StringComparison.Ordinal);
+        Assert.DoesNotContain("some/path", normalized, StringComparison.Ordinal);
+
+        var proxy = Assert.IsType<WebProxy>(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions(normalized, BypassLocal: false)));
+        var credential = Assert.IsType<NetworkCredential>(proxy.Credentials);
+        Assert.Equal("alice", credential.UserName);
+        Assert.Equal("p@ss", credential.Password);
+        var address = proxy.GetProxy(new Uri("https://github.com/"));
+        Assert.Equal("proxy.example", address!.Host);
+        Assert.Equal(8080, address.Port);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("127.0.0.1:7890")]
+    [InlineData("ftp://127.0.0.1:21")]
+    [InlineData("socks4://127.0.0.1:1080")]
+    [InlineData("http://")]
+    [InlineData("http://:8080")]
+    [InlineData("not a proxy")]
+    public void TryNormalize_RejectsUnsupportedOrMalformedValues(string raw)
+    {
+        Assert.False(ProxySettingsValidator.TryNormalize(raw, out var normalized, out var uri));
+        Assert.Equal(string.Empty, normalized);
+        Assert.Null(uri);
+    }
+
+    [Fact]
+    public void ResolveProxy_UsesSystemProxyWhenDisabled_AndExplicitProxyOtherwise()
+    {
+        Assert.Same(HttpClient.DefaultProxy, ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("", true)));
+        Assert.IsType<WebProxy>(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("socks5://127.0.0.1:1080", BypassLocal: false)));
+        Assert.IsType<BypassLocalWebProxy>(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("http://127.0.0.1:7890", BypassLocal: true)));
+    }
+
+    [Fact]
+    public void BypassLocalWebProxy_BypassesLoopbackAndPrivateNetworks()
+    {
+        var inner = new WebProxy("http://127.0.0.1:7890");
+        var proxy = new BypassLocalWebProxy(inner);
+
+        var bypassed = new[]
+        {
+            "http://localhost:11434/", "http://127.0.0.1:3425/v1", "http://192.168.1.50:3425/v1",
+            "http://10.1.2.3/", "http://172.16.0.1/", "http://172.31.255.254/", "http://169.254.1.1/",
+            "http://[::1]:8080/", "http://[fd12:3456::1]/", "http://my-mac.local/",
+        };
+        foreach (var url in bypassed)
+            Assert.True(proxy.IsBypassed(new Uri(url)), $"Expected {url} to bypass the proxy");
+
+        var proxied = new[]
+        {
+            "https://api.github.com/", "https://api.openai.com/v1", "https://8.8.8.8/",
+            "http://172.15.0.1/", "http://172.32.0.1/", "http://192.169.1.1/", "http://11.0.0.1/",
+        };
+        foreach (var url in proxied)
+        {
+            var uri = new Uri(url);
+            Assert.False(proxy.IsBypassed(uri), $"Expected {url} to use the proxy");
+            Assert.Equal(7890, proxy.GetProxy(uri)!.Port);
+        }
+    }
+
+    [Theory]
+    [InlineData("localhost", true)]
+    [InlineData("printer.local", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("::1", true)]
+    [InlineData("192.168.0.10", true)]
+    [InlineData("172.20.1.1", true)]
+    [InlineData("10.0.0.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("github.com", false)]
+    [InlineData("172.40.0.1", false)]
+    public void IsLocalOrPrivateHost_ClassifiesAddresses(string host, bool expected)
+        => Assert.Equal(expected, ProxyHttpClientFactory.IsLocalOrPrivateHost(host));
+
+    [Fact]
+    public void CreateHttpClient_ReturnsUsableClientWithTimeout()
+    {
+        using var client = ProxyHttpClientFactory.CreateHttpClient(new ProxyOptions("", true), TimeSpan.FromSeconds(12));
+        Assert.Equal(TimeSpan.FromSeconds(12), client.Timeout);
+    }
+}
+
+public class SettingsStoreTests
+{
+    [Fact]
+    public void Settings_RoundTripIncludingProxyAndGitHubFields()
+    {
+        using var temp = new TempDirectory();
+        var store = new SettingsStore(new AppPaths(temp.Path));
+
+        var settings = new SettingsModel
+        {
+            Language = "en-US",
+            Theme = "Dark",
+            ActiveProviderId = "p1",
+            FetchPageMetadata = false,
+            AutoAnalyzeAfterImport = true,
+            GitHubToken = "ghp_secret",
+            ProxyUrl = "socks5://127.0.0.1:1080",
+            ProxyBypassLocal = false,
+        };
+        store.SaveSettings(settings);
+
+        var loaded = store.LoadSettings();
+        Assert.Equal("en-US", loaded.Language);
+        Assert.Equal("Dark", loaded.Theme);
+        Assert.Equal("p1", loaded.ActiveProviderId);
+        Assert.False(loaded.FetchPageMetadata);
+        Assert.True(loaded.AutoAnalyzeAfterImport);
+        Assert.Equal("ghp_secret", loaded.GitHubToken);
+        Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);
+        Assert.False(loaded.ProxyBypassLocal);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(temp.Path, "settings.json")));
+        }
+    }
+
+    [Fact]
+    public void Providers_RoundTripAndKeepIdsAndKeys()
+    {
+        using var temp = new TempDirectory();
+        var store = new SettingsStore(new AppPaths(temp.Path));
+        var config = new LlmProviderConfig { Id = "fixed-id", Name = "Local", BaseUrl = "http://localhost:11434/v1", ApiKey = "k", Model = "qwen" };
+        store.SaveProviders(new ProviderStore { Providers = [config] });
+
+        var loaded = store.LoadProviders();
+        var provider = Assert.Single(loaded.Providers);
+        Assert.Equal("fixed-id", provider.Id);
+        Assert.Equal("Local", provider.Name);
+        Assert.Equal("http://localhost:11434/v1", provider.BaseUrl);
+        Assert.Equal("k", provider.ApiKey);
+        Assert.Equal("qwen", provider.Model);
+    }
+
+    [Fact]
+    public void InvalidJsonOrUnknownValues_FallBackToSafeDefaults()
+    {
+        using var temp = new TempDirectory();
+        Directory.CreateDirectory(temp.Path);
+        File.WriteAllText(Path.Combine(temp.Path, "settings.json"), "{ not valid json");
+        File.WriteAllText(Path.Combine(temp.Path, "providers.json"), "[ broken");
+        var store = new SettingsStore(new AppPaths(temp.Path));
+
+        var settings = store.LoadSettings();
+        Assert.Equal(AppPaths.DefaultLanguage(), settings.Language);
+        Assert.Equal("System", settings.Theme);
+        Assert.Equal(string.Empty, settings.ProxyUrl);
+        Assert.True(settings.ProxyBypassLocal);
+        Assert.Empty(store.LoadProviders().Providers);
+
+        File.WriteAllText(Path.Combine(temp.Path, "settings.json"), """{"language":"fr-FR","theme":"Neon"}""");
+        var sanitized = store.LoadSettings();
+        Assert.Equal(AppPaths.DefaultLanguage(), sanitized.Language);
+        Assert.Equal("System", sanitized.Theme);
+    }
+}
+
+public class PageMetadataServiceTests
+{
+    [Fact]
+    public void Extract_PrefersOpenGraphDescriptionAndStripsMarkupAndScripts()
+    {
+        const string html = """
+            <html><head>
+              <title> Fallback &amp; Title </title>
+              <meta name="description" content="Plain meta description">
+              <meta property="og:title" content="OG title">
+              <meta property="og:description" content="OG description &amp; more">
+              <meta property="og:site_name" content="Example Site">
+            </head><body>
+              <script>console.log('do not include')</script>
+              <style>.hidden { display: none; }</style>
+              <h1>Heading</h1><p>Hello <b>world</b>, this is the visible text.</p>
+            </body></html>
+            """;
+
+        var metadata = PageMetadataService.Extract(html);
+
+        Assert.Equal("Fallback & Title", metadata.Title);
+        Assert.Equal("OG description & more", metadata.Description);
+        Assert.Equal("Example Site", metadata.SiteName);
+        Assert.Contains("Hello world", metadata.Excerpt);
+        Assert.DoesNotContain("do not include", metadata.Excerpt);
+        Assert.DoesNotContain("display: none", metadata.Excerpt);
+        Assert.DoesNotContain("<b>", metadata.Excerpt);
+    }
+
+    [Fact]
+    public async Task FetchAsync_ReadsHtmlAndRejectsNonHtmlContent()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/html")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<html><head><title>Fetched</title><meta name=\"description\" content=\"From HTTP\"></head><body>Body text</body></html>", Encoding.UTF8, "text/html"),
+                };
+            }
+
+            if (request.RequestUri.AbsolutePath == "/json")
+                return StubHttpMessageHandler.Json("""{"ok":true}""");
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var service = new PageMetadataService(new HttpClient(handler));
+
+        var metadata = await service.FetchAsync(new Uri("https://example.com/html"));
+        Assert.NotNull(metadata);
+        Assert.Equal("Fetched", metadata!.Title);
+        Assert.Equal("From HTTP", metadata.Description);
+        Assert.Contains("Body text", metadata.Excerpt);
+
+        Assert.Null(await service.FetchAsync(new Uri("https://example.com/json")));
+        Assert.Null(await service.FetchAsync(new Uri("https://example.com/missing")));
+    }
+
+    [Fact]
+    public void Extract_HandlesEmptyInput()
+    {
+        var metadata = PageMetadataService.Extract("");
+        Assert.Equal(string.Empty, metadata.Title);
+        Assert.Equal(string.Empty, metadata.Description);
+        Assert.Equal(string.Empty, metadata.Excerpt);
+    }
+}
+
+public class GitHubServiceTests
+{
+    private const string RepoJson = """
+        {
+          "name": "hello", "full_name": "octo/hello", "description": "A friendly greeting tool",
+          "stargazers_count": 4321, "forks_count": 99, "language": "TypeScript",
+          "topics": ["cli", "demo", ""], "license": { "spdx_id": "Apache-2.0" },
+          "homepage": "https://hello.example.com", "default_branch": "main",
+          "html_url": "https://github.com/octo/hello", "archived": true,
+          "owner": { "login": "octo" }
+        }
+        """;
+
+    [Fact]
+    public async Task GetRepositoryAsync_ParsesMetadataAndSendsTokenAndHeaders()
+    {
+        var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(RepoJson));
+        var service = new GitHubService(new HttpClient(handler));
+
+        var info = await service.GetRepositoryAsync("octo", "hello", "ghp_token");
+
+        Assert.Equal("octo", info.Owner);
+        Assert.Equal("hello", info.Name);
+        Assert.Equal("octo/hello", info.FullName);
+        Assert.Equal("A friendly greeting tool", info.Description);
+        Assert.Equal(4321, info.Stars);
+        Assert.Equal(99, info.Forks);
+        Assert.Equal("TypeScript", info.Language);
+        Assert.Equal(["cli", "demo"], info.Topics);
+        Assert.Equal("Apache-2.0", info.License);
+        Assert.Equal("https://hello.example.com", info.Homepage);
+        Assert.Equal("main", info.DefaultBranch);
+        Assert.Equal("https://github.com/octo/hello", info.HtmlUrl);
+        Assert.True(info.Archived);
+
+        var request = Assert.Single(handler.RequestLog);
+        Assert.Equal("https://api.github.com/repos/octo/hello", request.Uri!.ToString());
+        Assert.Equal("Bearer", request.AuthorizationScheme);
+        Assert.Equal("ghp_token", request.AuthorizationParameter);
+        Assert.Contains("github", request.Accept, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetReadmeExcerptAsync_StripsMarkupAndBadges_AndReturnsNullWhenMissing()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/repos/octo/hello/readme")
+            {
+                return StubHttpMessageHandler.Text(
+                    "# Hello\n[![Build](https://img.shields.io/badge.svg)](https://ci)\n<img src=\"logo.png\">\nUse [the docs](https://docs.example.com) to **get started** with `hello`.\n<!-- hidden -->");
+            }
+
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var excerpt = await service.GetReadmeExcerptAsync("octo", "hello", null);
+
+        Assert.NotNull(excerpt);
+        Assert.DoesNotContain("[![Build]", excerpt);
+        Assert.DoesNotContain("<img", excerpt);
+        Assert.DoesNotContain("hidden", excerpt);
+        Assert.DoesNotContain("```", excerpt);
+        Assert.Contains("Use the docs to **get started** with `hello`.", excerpt);
+
+        Assert.Null(await service.GetReadmeExcerptAsync("octo", "missing", null));
+    }
+
+    [Fact]
+    public async Task TestTokenAsync_ReturnsLoginAndRateLimit()
+    {
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            var response = StubHttpMessageHandler.Json("""{"login":"octocat","name":"The Octocat"}""");
+            response.Headers.TryAddWithoutValidation("x-ratelimit-remaining", "4987");
+            response.Headers.TryAddWithoutValidation("x-ratelimit-limit", "5000");
+            return response;
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var account = await service.TestTokenAsync("ghp_token");
+
+        Assert.Equal("octocat", account.Login);
+        Assert.Equal("The Octocat", account.Name);
+        Assert.Equal(4987, account.RateLimitRemaining);
+        Assert.Equal(5000, account.RateLimitLimit);
+        var request = Assert.Single(handler.RequestLog);
+        Assert.Equal("https://api.github.com/user", request.Uri!.ToString());
+    }
+
+    [Fact]
+    public async Task ApiErrors_AreMappedToTypedExceptions()
+    {
+        var notFound = new GitHubService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound))));
+        var ex404 = await Assert.ThrowsAsync<GitHubApiException>(() => notFound.GetRepositoryAsync("octo", "missing", null));
+        Assert.True(ex404.IsNotFound);
+        Assert.Contains("Repository not found", ex404.Message);
+
+        var limited = new GitHubService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"message":"API rate limit exceeded for 1.2.3.4"}""", HttpStatusCode.Forbidden))));
+        var ex403 = await Assert.ThrowsAsync<GitHubApiException>(() => limited.GetRepositoryAsync("octo", "hello", null));
+        Assert.True(ex403.IsRateLimited);
+        Assert.Contains("rate limit", ex403.Message, StringComparison.OrdinalIgnoreCase);
+
+        var unauthorized = new GitHubService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"message":"Bad credentials"}""", HttpStatusCode.Unauthorized))));
+        var ex401 = await Assert.ThrowsAsync<GitHubApiException>(() => unauthorized.TestTokenAsync("bad"));
+        Assert.True(ex401.IsUnauthorized);
+    }
+}

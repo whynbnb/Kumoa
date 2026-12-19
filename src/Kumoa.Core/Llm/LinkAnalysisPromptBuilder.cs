@@ -1,0 +1,110 @@
+using System.Text;
+using Kumoa.Core.Models;
+
+namespace Kumoa.Core.Llm;
+
+public static class LinkAnalysisPromptBuilder
+{
+    public static string BuildInstructions(string languageCode)
+    {
+        var language = LanguageName(languageCode);
+        return $$"""
+            You are Kumoa's link librarian. You analyse saved web bookmarks and produce concise, useful catalogue entries for a personal knowledge library.
+
+            Return ONLY one valid JSON object. Do not wrap it in Markdown code fences. Do not add explanations before or after the JSON.
+            The object must have exactly these fields:
+            {"summary": "<string>", "tags": ["<string>", "..."], "category": "<string>"}
+
+            Rules:
+            1. summary: 1–2 sentences (at most 55 words / 100 Chinese characters) explaining what the link is and why it is useful. Use only facts present in the supplied data; never invent features, numbers or claims. Write the summary in {{language}}.
+            2. tags: 3 to 6 short tags. Lowercase, no leading '#', no punctuation at the start, use hyphens instead of spaces, maximum 24 characters per tag. Prefer concrete topics and technologies. Write tags in {{language}}, except proper nouns and technical names which stay in their usual form (for example "github", "llm", "rust").
+            3. category: one short category label in {{language}} (for example "开发工具", "学习资源", "设计灵感" or "Developer Tools", "Learning", "Design Inspiration").
+            4. For GitHub repositories, base the summary on the repository description, language, topics and README excerpt when available. Mention what the project does and who it is for.
+            5. If the supplied data is sparse, stay high-level and describe the apparent topic from the URL, site and title rather than guessing specifics.
+            """;
+    }
+
+    public static string BuildInput(LinkRecord link, PageMetadata? page, GitHubRepoInfo? repo, string? readme, string languageCode)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("Analyse this saved link and return the JSON object.");
+        builder.AppendLine();
+        builder.AppendLine($"Output language: {LanguageName(languageCode)}");
+        builder.AppendLine($"URL: {link.Url}");
+        builder.AppendLine($"Title: {Clip(link.Title, 300)}");
+        if (!string.IsNullOrWhiteSpace(link.FolderPath))
+            builder.AppendLine($"Bookmark folder: {Clip(link.FolderPath, 240)}");
+        if (!string.IsNullOrWhiteSpace(link.Description))
+            builder.AppendLine($"Existing description / notes: {Clip(link.Description, 700)}");
+        if (link.Tags.Count > 0)
+            builder.AppendLine($"Existing tags: {string.Join(", ", link.Tags.Take(12))}");
+
+        if (repo is not null)
+        {
+            builder.AppendLine();
+            builder.AppendLine("GitHub repository metadata (from the GitHub API):");
+            builder.AppendLine($"- Full name: {repo.FullName}");
+            if (!string.IsNullOrWhiteSpace(repo.Description))
+                builder.AppendLine($"- Description: {Clip(repo.Description, 600)}");
+            if (!string.IsNullOrWhiteSpace(repo.Language))
+                builder.AppendLine($"- Primary language: {repo.Language}");
+            builder.AppendLine($"- Stars: {repo.Stars}; Forks: {repo.Forks}");
+            if (repo.Topics.Count > 0)
+                builder.AppendLine($"- Topics: {string.Join(", ", repo.Topics.Take(16))}");
+            if (!string.IsNullOrWhiteSpace(repo.License))
+                builder.AppendLine($"- License: {repo.License}");
+            if (!string.IsNullOrWhiteSpace(repo.Homepage))
+                builder.AppendLine($"- Homepage: {Clip(repo.Homepage, 200)}");
+            if (repo.Archived)
+                builder.AppendLine("- Status: archived by the owner");
+            if (!string.IsNullOrWhiteSpace(readme))
+            {
+                builder.AppendLine();
+                builder.AppendLine("README excerpt:");
+                builder.AppendLine(Clip(readme, 3600));
+            }
+        }
+        else if (page is not null)
+        {
+            builder.AppendLine();
+            builder.AppendLine("Page metadata (fetched from the public web page):");
+            if (!string.IsNullOrWhiteSpace(page.Title))
+                builder.AppendLine($"- Page title: {Clip(page.Title, 300)}");
+            if (!string.IsNullOrWhiteSpace(page.SiteName))
+                builder.AppendLine($"- Site name: {Clip(page.SiteName, 160)}");
+            if (!string.IsNullOrWhiteSpace(page.Description))
+                builder.AppendLine($"- Meta description: {Clip(page.Description, 700)}");
+            if (!string.IsNullOrWhiteSpace(page.Excerpt))
+            {
+                builder.AppendLine("- Visible text excerpt:");
+                builder.AppendLine(Clip(page.Excerpt, 1400));
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    public static string BuildRepairInput(string previousAnswer)
+    {
+        return $"""
+            Your previous reply could not be parsed. Convert it into the required JSON object with the fields "summary", "tags" and "category".
+            Return ONLY the JSON object, with no Markdown fences or commentary.
+
+            Previous reply:
+            {Clip(previousAnswer, 3000)}
+            """;
+    }
+
+    private static string LanguageName(string languageCode)
+        => languageCode.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+            ? "Simplified Chinese (简体中文)"
+            : "English";
+
+    private static string Clip(string? value, int max)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+        var singleLine = value.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        return singleLine.Length <= max ? singleLine : singleLine[..max] + "…";
+    }
+}

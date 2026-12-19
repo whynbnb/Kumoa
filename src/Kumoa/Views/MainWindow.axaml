@@ -1,0 +1,688 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        xmlns:sys="using:System"
+        x:Class="Kumoa.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Kumoa"
+        Icon="/Assets/icon.ico"
+        Width="1480" Height="940"
+        MinWidth="1200" MinHeight="720"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+
+  <Grid ColumnDefinitions="236,*,408">
+
+    <!-- ============================== Sidebar ============================== -->
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="14,20,14,14">
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="11" Margin="6,0,0,18">
+          <Image Source="/Assets/icon.png" Width="42" Height="42" VerticalAlignment="Center" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{DynamicResource AppName}" FontSize="20" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" LetterSpacing="-0.3" />
+            <TextBlock Text="{DynamicResource BrandTagline}" Classes="caption" Margin="0,1,0,0" />
+          </StackPanel>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,4,12">
+
+            <TextBlock Text="{DynamicResource NavLibrary}" Classes="sectionLabel" Margin="11,0,0,8" />
+
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="all"
+                         IsChecked="{Binding IsAllSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconAll}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavAll}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding AllCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="pending"
+                         IsChecked="{Binding IsPendingSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconInbox}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavPending}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding PendingCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="favorites"
+                         IsChecked="{Binding IsFavoritesSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconStar}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavFavorites}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding FavoriteCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
+            <RadioButton Classes="nav" GroupName="LibraryFilter"
+                         Command="{Binding SetFilterCommand}" CommandParameter="github"
+                         IsChecked="{Binding IsGitHubSelected, Mode=OneWay}">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{DynamicResource NavGitHub}" FontSize="13" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="badge" Padding="7,1">
+                  <TextBlock Text="{Binding GitHubCount}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" />
+                </Border>
+              </Grid>
+            </RadioButton>
+
+            <Border Classes="divider" Margin="8,16,8,16" />
+
+            <TextBlock Text="{DynamicResource NavCollections}" Classes="sectionLabel" Margin="11,0,0,8" />
+
+            <ItemsControl ItemsSource="{Binding Folders}" IsVisible="{Binding HasFolders}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FilterOptionViewModel">
+                  <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
+                          Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}">
+                    <Grid ColumnDefinitions="22,*,Auto">
+                      <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="11" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{DynamicResource NavNoFolders}" Classes="caption" Margin="11,4,0,0"
+                       TextWrapping="Wrap" IsVisible="{Binding HasNoFolders}" />
+
+            <Border Classes="divider" Margin="8,16,8,16" />
+
+            <TextBlock Text="{DynamicResource NavTags}" Classes="sectionLabel" Margin="11,0,0,8" />
+
+            <ItemsControl ItemsSource="{Binding Tags}" IsVisible="{Binding HasTags}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FilterOptionViewModel">
+                  <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
+                          Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}">
+                    <Grid ColumnDefinitions="22,*,Auto">
+                      <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="11" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{DynamicResource NavNoTags}" Classes="caption" Margin="11,4,0,0"
+                       TextWrapping="Wrap" IsVisible="{Binding HasNoTags}" />
+
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="8">
+          <Border Classes="divider" Margin="8,0,8,4" />
+          <Button Classes="ghost" Click="OnSettingsClick" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" Padding="11,9">
+            <Grid ColumnDefinitions="24,*,Auto">
+              <PathIcon Data="{StaticResource IconSettings}" Width="17" Height="17" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource Settings}" FontSize="13" FontWeight="Medium"
+                         Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="14" Height="14"
+                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============================== Center column ============================== -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="24,20,20,0">
+
+      <!-- Header -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="h1" Text="{Binding HeaderTitle}" />
+            <Border Classes="badge" VerticalAlignment="Center" Margin="0,5,0,0">
+              <TextBlock Text="{Binding HeaderCountText}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Classes="caption" Text="{Binding HeaderSubtitle}" Margin="1,4,0,0" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="icon importIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
+            <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17" />
+          </Button>
+          <Button Classes="icon addIcon" Click="OnAddClick" ToolTip.Tip="{DynamicResource AddButton}">
+            <PathIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
+          </Button>
+          <Button Classes="ai" Command="{Binding AnalyzePrimaryCommand}" IsEnabled="{Binding PrimaryButtonEnabled}"
+                  ToolTip.Tip="{Binding CurrentModelText}" Margin="4,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Data="{StaticResource IconSparkles}" Width="15" Height="15" />
+              <TextBlock Text="{Binding AnalyzePrimaryLabel}" FontWeight="SemiBold" />
+            </StackPanel>
+          </Button>
+          <Button Classes="danger" Command="{Binding CancelAnalysisCommand}" IsVisible="{Binding ShowCancel}"
+                  Content="{DynamicResource Cancel}" Padding="12,8" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Search & sort -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+        <Border Grid.Column="0" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1" CornerRadius="12" Height="42" Padding="12,0,6,0">
+          <Grid ColumnDefinitions="Auto,*">
+            <PathIcon Data="{StaticResource IconSearch}" Width="16" Height="16"
+                      Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Classes="bare" Text="{Binding SearchQuery, Mode=TwoWay}"
+                     PlaceholderText="{DynamicResource SearchPlaceholder}" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="{DynamicResource SortLabel}" Classes="caption" VerticalAlignment="Center" />
+          <ComboBox Width="164" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort, Mode=TwoWay}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SortOptionViewModel">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+
+      <!-- Filters, batch bar & progress -->
+      <StackPanel Grid.Row="2">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,11,0,0" IsVisible="{Binding HasAnyExtraFilters}">
+          <Border Classes="tag" IsVisible="{Binding HasFolderFilter}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{StaticResource IconFolder}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
+              <TextBlock Text="{Binding FolderFilterText}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="tag" IsVisible="{Binding HasTagFilter}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{StaticResource IconTag}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
+              <TextBlock Text="{Binding TagFilterText}" />
+            </StackPanel>
+          </Border>
+          <Button Classes="ghost small" Command="{Binding ClearExtraFiltersCommand}" Content="{DynamicResource ClearFilters}"
+                  Padding="8,3" MinHeight="26" />
+        </StackPanel>
+
+        <Border IsVisible="{Binding HasChecked}" Background="{DynamicResource AccentSoftBrush}" CornerRadius="11"
+                Padding="12,7" Margin="0,10,0,0">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconCheck}" Width="13" Height="13" Foreground="{DynamicResource AccentBrush}" />
+              <TextBlock Text="{Binding SelectedCountText}" FontSize="12.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Classes="ghost small" Command="{Binding DeselectAllCommand}" Content="{DynamicResource DeselectAll}" />
+              <Button Classes="danger small" Command="{Binding DeleteCheckedCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Data="{StaticResource IconTrash}" Width="12" Height="12" />
+                  <TextBlock Text="{DynamicResource DeleteChecked}" FontSize="12" FontWeight="Medium" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border IsVisible="{Binding IsAnalyzing}" Background="{DynamicResource CardBgBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12"
+                Padding="13,10" Margin="0,10,0,0">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <PathIcon Data="{StaticResource IconSparkles}" Width="14" Height="14"
+                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding AnalyzingProgressText}" FontSize="12.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="ghost small" Command="{Binding CancelAnalysisCommand}"
+                      Content="{DynamicResource Cancel}" Padding="8,2" MinHeight="24" />
+            </Grid>
+            <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Link list & empty states -->
+      <Grid Grid.Row="3" Margin="0,14,0,0">
+
+        <ListBox Classes="links" ItemsSource="{Binding Links}" SelectedItem="{Binding SelectedLink, Mode=TwoWay}"
+                 IsVisible="{Binding HasLinks}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LinkItemViewModel">
+              <Border Classes="linkCard" Classes.current="{Binding IsCurrent}">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+
+                  <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                            VerticalAlignment="Top" Margin="0,13,6,0"
+                            ToolTip.Tip="{DynamicResource SelectTooltip}" />
+
+                  <Grid Grid.Column="1" Width="42" Height="42" VerticalAlignment="Top" Margin="0,2,12,0">
+                    <Border Width="42" Height="42" CornerRadius="13" Background="{Binding AvatarBackground}">
+                      <TextBlock Text="{Binding AvatarGlyph}" FontSize="17" FontWeight="Bold"
+                                 Foreground="{Binding AvatarForeground}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Border IsVisible="{Binding IsGitHub}" Width="18" Height="18" CornerRadius="9"
+                            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4">
+                      <PathIcon Data="{StaticResource IconGitHub}" Width="11" Height="11"
+                                Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                  </Grid>
+
+                  <StackPanel Grid.Column="2" Spacing="3">
+                    <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding DisplayUrl}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ListSummaryText}" Classes="muted" TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" Margin="0,2,0,2" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0" IsVisible="{Binding HasTags}">
+                      <ItemsControl ItemsSource="{Binding VisibleTags}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="sys:String">
+                            <Border Classes="tag">
+                              <TextBlock Text="{Binding}" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Border Classes="tag neutral" IsVisible="{Binding HasHiddenTags}">
+                        <TextBlock Text="{Binding MoreTagsText}" />
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="3" Spacing="8" Margin="10,0,0,0" HorizontalAlignment="Right">
+                    <Button Classes="icon small star" Command="{Binding ToggleFavoriteCommand}"
+                            ToolTip.Tip="{DynamicResource FavoriteTooltip}" HorizontalAlignment="Right">
+                      <Grid Width="16" Height="16">
+                        <PathIcon Data="{StaticResource IconStar}" Width="16" Height="16"
+                                  Foreground="{DynamicResource GoldBrush}" IsVisible="{Binding IsFavorite}" />
+                        <PathIcon Data="{StaticResource IconStarOutline}" Width="16" Height="16"
+                                  Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNotFavorite}" />
+                      </Grid>
+                    </Button>
+                    <Border Classes="statusPill" Classes.done="{Binding IsDone}" Classes.analyzing="{Binding IsAnalyzing}"
+                            Classes.failed="{Binding IsFailed}">
+                      <TextBlock Text="{Binding StatusText}" />
+                    </Border>
+                    <Border Classes="badge gold" IsVisible="{Binding HasGitHubStars}" Padding="8,3">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource IconStar}" Width="10" Height="10" Foreground="{DynamicResource GoldBrush}" />
+                        <TextBlock Text="{Binding GitHubStarsCompact}" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource GoldBrush}" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Empty library -->
+        <StackPanel IsVisible="{Binding IsLibraryEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MaxWidth="540" Spacing="13" Margin="20,0,20,30">
+          <Border Width="72" Height="72" CornerRadius="22" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource IconSparkles}" Width="32" Height="32" Foreground="{DynamicResource AccentBrush}" />
+          </Border>
+          <TextBlock Classes="h1" Text="{DynamicResource EmptyTitle}" FontSize="23" HorizontalAlignment="Center" TextAlignment="Center" />
+          <TextBlock Classes="body" Text="{DynamicResource EmptySubtitle}" TextAlignment="Center" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,4,0,0">
+            <Button Classes="primary" Click="OnImportClick">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconImport}" Width="15" Height="15" />
+                <TextBlock Text="{DynamicResource EmptyImport}" FontWeight="SemiBold" />
+              </StackPanel>
+            </Button>
+            <Button Click="OnAddClick">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconPlus}" Width="15" Height="15" />
+                <TextBlock Text="{DynamicResource EmptyAdd}" FontWeight="Medium" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Border Classes="softCard" Margin="0,10,0,0">
+            <TextBlock Classes="caption" Text="{DynamicResource EmptyHint}" TextWrapping="Wrap" TextAlignment="Center" LineHeight="18" />
+          </Border>
+        </StackPanel>
+
+        <!-- No results -->
+        <StackPanel IsVisible="{Binding IsFilteredEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MaxWidth="400" Spacing="11" Margin="20,0,20,40">
+          <Border Width="60" Height="60" CornerRadius="18" Background="{DynamicResource ChipBgBrush}" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource IconSearch}" Width="26" Height="26" Foreground="{DynamicResource TextMutedBrush}" />
+          </Border>
+          <TextBlock Classes="h2" Text="{DynamicResource NoResultsTitle}" HorizontalAlignment="Center" TextAlignment="Center" />
+          <TextBlock Classes="muted" Text="{DynamicResource NoResultsSubtitle}" TextAlignment="Center" TextWrapping="Wrap" />
+          <Button Classes="primary" Command="{Binding ClearAllFiltersCommand}" Content="{DynamicResource ClearAllFilters}"
+                  HorizontalAlignment="Center" Margin="0,4,0,0" />
+        </StackPanel>
+
+      </Grid>
+    </Grid>
+
+    <!-- ============================== Detail panel ============================== -->
+    <Border Grid.Column="2" Background="{DynamicResource PanelBgBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+      <Grid>
+
+        <StackPanel IsVisible="{Binding NoSelection}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="11" Margin="34">
+          <Border Width="64" Height="64" CornerRadius="20" Background="{DynamicResource ChipBgBrush}" HorizontalAlignment="Center">
+            <PathIcon Data="{StaticResource IconBookmark}" Width="27" Height="27" Foreground="{DynamicResource TextMutedBrush}" />
+          </Border>
+          <TextBlock Classes="h2" Text="{DynamicResource DetailNoSelectionTitle}" HorizontalAlignment="Center" />
+          <TextBlock Classes="muted" Text="{DynamicResource DetailNoSelectionSubtitle}" TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ScrollViewer IsVisible="{Binding HasSelection}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="22,20,22,28" Spacing="16">
+
+            <!-- Top badges & icon actions -->
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border Classes="badge gold" IsVisible="{Binding SelectedItem.HasGitHubRepo}" Padding="8,3">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconGitHub}" Width="12" Height="12" Foreground="{DynamicResource GoldBrush}" />
+                    <TextBlock Text="GitHub" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource GoldBrush}" />
+                  </StackPanel>
+                </Border>
+                <Border Classes="badge" IsVisible="{Binding SelectedItem.HasGitHubStars}" Padding="8,3">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <PathIcon Data="{StaticResource IconStar}" Width="11" Height="11" Foreground="{DynamicResource GoldBrush}" />
+                    <TextBlock Text="{Binding SelectedItem.GitHubStarsCompact}" FontSize="11.5" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <Button Classes="icon small star" Command="{Binding SelectedItem.ToggleFavoriteCommand}"
+                        ToolTip.Tip="{DynamicResource FavoriteTooltip}">
+                  <Grid Width="16" Height="16">
+                    <PathIcon Data="{StaticResource IconStar}" Width="16" Height="16"
+                              Foreground="{DynamicResource GoldBrush}" IsVisible="{Binding SelectedItem.IsFavorite}" />
+                    <PathIcon Data="{StaticResource IconStarOutline}" Width="16" Height="16"
+                              Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding SelectedItem.IsNotFavorite}" />
+                  </Grid>
+                </Button>
+                <Button Classes="icon small" Click="OnEditSelectedClick" ToolTip.Tip="{DynamicResource DetailEdit}">
+                  <PathIcon Data="{StaticResource IconEdit}" Width="15" Height="15" />
+                </Button>
+                <Button Classes="icon small" Command="{Binding DeleteSelectedCommand}" ToolTip.Tip="{DynamicResource DetailDelete}">
+                  <PathIcon Data="{StaticResource IconTrash}" Width="15" Height="15" Foreground="{DynamicResource DangerBrush}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- Title block -->
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Grid.Column="0" Width="48" Height="48" CornerRadius="15" Background="{Binding SelectedItem.AvatarBackground}"
+                      VerticalAlignment="Top" Margin="0,2,12,0">
+                <TextBlock Text="{Binding SelectedItem.AvatarGlyph}" FontSize="19" FontWeight="Bold"
+                           Foreground="{Binding SelectedItem.AvatarForeground}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding SelectedItem.Title}" FontSize="18" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="24" />
+                <TextBlock Text="{Binding SelectedItem.Url}" Classes="caption" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+              </StackPanel>
+            </Grid>
+
+            <!-- Primary actions -->
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,*">
+                <Button Grid.Column="0" Classes="primary" Command="{Binding OpenSelectedCommand}" Margin="0,0,4,0">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconOpen}" Width="14" Height="14" />
+                    <TextBlock Text="{DynamicResource DetailOpen}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Classes="ai" Command="{Binding AnalyzeSelectedOneCommand}"
+                        IsEnabled="{Binding IsDetailAnalyzeEnabled}" Margin="4,0,0,0">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <PathIcon Data="{StaticResource IconSparkles}" Width="14" Height="14" />
+                    <TextBlock Text="{Binding SelectedItem.AnalyzeButtonText}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <Grid ColumnDefinitions="*,*,*">
+                <Button Grid.Column="0" Classes="small" Command="{Binding CopySelectedUrlCommand}" Margin="0,0,3,0">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconCopy}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{DynamicResource DetailCopy}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Classes="small" Click="OnEditSelectedClick" Margin="3,0,3,0">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconEdit}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{DynamicResource DetailEdit}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="2" Classes="small" Command="{Binding DeleteSelectedCommand}" Margin="3,0,0,0">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" Foreground="{DynamicResource DangerBrush}" />
+                    <TextBlock Text="{DynamicResource DetailDelete}" FontSize="12" Foreground="{DynamicResource DangerBrush}" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+
+            <!-- Analysis failure banner -->
+            <Border IsVisible="{Binding SelectedItem.IsFailedWithMessage}" Background="{DynamicResource DangerSoftBrush}"
+                    CornerRadius="12" Padding="12,10">
+              <StackPanel Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconAlert}" Width="14" Height="14" Foreground="{DynamicResource DangerBrush}" />
+                  <TextBlock Text="{DynamicResource DetailError}" FontSize="12.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource DangerBrush}" />
+                </StackPanel>
+                <TextBlock Text="{Binding SelectedItem.AnalysisErrorText}" FontSize="12" Foreground="{DynamicResource DangerBrush}"
+                           TextWrapping="Wrap" LineHeight="18" />
+              </StackPanel>
+            </Border>
+
+            <!-- AI summary -->
+            <StackPanel Spacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconSparkles}" Width="14" Height="14" Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock Text="{DynamicResource DetailSummary}" Classes="sectionLabel" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock IsVisible="{Binding SelectedItem.HasSummary}" Text="{Binding SelectedItem.SummaryText}"
+                         FontSize="13.5" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="22" />
+              <Border IsVisible="{Binding SelectedItem.HasNoSummary}" Classes="softCard">
+                <TextBlock Classes="muted" Text="{DynamicResource DetailSummaryEmpty}" TextWrapping="Wrap" />
+              </Border>
+              <Border Classes="tag" HorizontalAlignment="Left" IsVisible="{Binding SelectedItem.DisplayCategoryInDetail}">
+                <TextBlock Text="{Binding SelectedItem.CategoryText}" />
+              </Border>
+              <TextBlock Classes="caption" Text="{Binding SelectedItem.AnalyzedMetaText}"
+                         IsVisible="{Binding SelectedItem.HasAnalyzedMeta}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="divider" />
+
+            <!-- Tags -->
+            <StackPanel Spacing="8">
+              <TextBlock Text="{DynamicResource DetailTags}" Classes="sectionLabel" />
+              <ItemsControl ItemsSource="{Binding SelectedItem.Model.Tags}" IsVisible="{Binding SelectedItem.HasTags}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="sys:String">
+                    <Border Classes="tag" Margin="0,0,6,6">
+                      <TextBlock Text="{Binding}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted" Text="{DynamicResource DetailNoTags}" TextWrapping="Wrap"
+                         IsVisible="{Binding SelectedItem.HasNoTags}" />
+            </StackPanel>
+
+            <!-- Description / notes -->
+            <StackPanel Spacing="8">
+              <TextBlock Text="{DynamicResource DetailDescription}" Classes="sectionLabel" />
+              <Border Classes="softCard">
+                <TextBlock Text="{Binding SelectedItem.DescriptionText}" Classes="muted" TextWrapping="Wrap" LineHeight="20" />
+              </Border>
+            </StackPanel>
+
+            <!-- GitHub card -->
+            <Border Classes="sectionCard" Padding="16" IsVisible="{Binding SelectedItem.HasGitHubRepo}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Grid.Column="1" Text="{DynamicResource DetailGitHub}" FontSize="13.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                  <Border Grid.Column="2" Classes="badge gold" IsVisible="{Binding SelectedItem.IsGitHubArchived}">
+                    <TextBlock Text="{DynamicResource DetailArchived}" />
+                  </Border>
+                </Grid>
+
+                <TextBlock Text="{Binding SelectedItem.GitHubRepoFullName}" FontFamily="{DynamicResource KumoaMonoFont}"
+                           FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+
+                <!-- Not synced yet -->
+                <StackPanel Spacing="9" IsVisible="{Binding SelectedItem.GitHubNotSynced}">
+                  <TextBlock Classes="muted" Text="{DynamicResource DetailNotSynced}" TextWrapping="Wrap" />
+                  <Button Classes="small" Command="{Binding SyncGitHubSelectedCommand}" IsEnabled="{Binding CanSyncGitHub}"
+                          HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock Text="{DynamicResource DetailSyncGitHub}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+
+                <!-- Synced metadata -->
+                <StackPanel Spacing="11" IsVisible="{Binding SelectedItem.GitHubSynced}">
+                  <TextBlock Text="{Binding SelectedItem.GitHubDescriptionText}" FontSize="12.5" LineHeight="19"
+                             Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+
+                  <Grid ColumnDefinitions="*,*,*" Margin="0,2,0,0">
+                    <Border Grid.Column="0" Classes="softCard" Padding="10,8" Margin="0,0,4,0">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding SelectedItem.GitHubStarsText}" FontSize="15" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{DynamicResource DetailStars}" Classes="caption" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Classes="softCard" Padding="10,8" Margin="2,0,2,0">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding SelectedItem.GitHubForksText}" FontSize="15" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{DynamicResource DetailForks}" Classes="caption" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Classes="softCard" Padding="10,8" Margin="4,0,0,0">
+                      <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding SelectedItem.GitHubLanguageDisplay}" FontSize="13.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{DynamicResource DetailLanguage}" Classes="caption" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding SelectedItem.HasGitHubLicense}">
+                    <TextBlock Text="{DynamicResource DetailLicense}" Classes="caption" Margin="0,0,10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedItem.GitHubLicenseText}" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  </Grid>
+
+                  <ItemsControl ItemsSource="{Binding SelectedItem.GitHubTopics}" IsVisible="{Binding SelectedItem.HasGitHubTopics}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="sys:String">
+                        <Border Classes="tag neutral" Margin="0,0,6,6">
+                          <TextBlock Text="{Binding}" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="caption" Text="{Binding SelectedItem.GitHubSyncedText}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="ghost small" Command="{Binding SyncGitHubSelectedCommand}"
+                            IsEnabled="{Binding CanSyncGitHub}" Padding="7,4" MinHeight="26" ToolTip.Tip="{DynamicResource DetailSyncGitHub}">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
+                    </Button>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- Metadata -->
+            <StackPanel Spacing="9">
+              <TextBlock Text="{DynamicResource DetailMetaTitle}" Classes="sectionLabel" />
+              <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource DetailMetaSource}" Classes="caption" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedItem.SourceText}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource DetailMetaFolder}" Classes="caption" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedItem.FolderText}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource DetailMetaAdded}" Classes="caption" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedItem.AddedText}" Classes="muted" />
+              </Grid>
+            </StackPanel>
+
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- ============================== Toast ============================== -->
+    <Border Grid.ColumnSpan="3" Classes="toast" Classes.error="{Binding IsToastError}"
+            IsVisible="{Binding IsToastVisible}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Margin="0,0,0,26" MaxWidth="760">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <PathIcon Data="{StaticResource IconAlert}" Width="15" Height="15" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding ToastMessage}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap"
+                   MaxWidth="640" VerticalAlignment="Center" />
+        <Button Classes="toastClose" Command="{Binding DismissToastCommand}" VerticalAlignment="Center">
+          <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" />
+        </Button>
+      </StackPanel>
+    </Border>
+
+  </Grid>
+</Window>

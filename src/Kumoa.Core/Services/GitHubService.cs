@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -75,6 +76,123 @@ public sealed partial class GitHubService
         {
             throw new GitHubApiException(HttpStatusCode.BadGateway, $"Unexpected GitHub response: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Fetches best-effort activity metadata: the latest release (or latest tag when no release exists)
+    /// and the latest commit on the default branch. Individual failures are ignored.
+    /// </summary>
+    public async Task<GitHubRepoActivity> GetLatestActivityAsync(
+        string owner,
+        string repo,
+        string? token,
+        string? defaultBranch = null,
+        CancellationToken ct = default)
+    {
+        var repoPath = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}";
+        var releaseTag = string.Empty;
+        DateTimeOffset? releaseAt = null;
+        var latestTag = string.Empty;
+        DateTimeOffset? latestTagAt = null;
+        DateTimeOffset? commitAt = null;
+        var commitSha = string.Empty;
+
+        using (var releaseDoc = await TryGetJsonAsync($"{repoPath}/releases/latest", token, "application/vnd.github+json", ct).ConfigureAwait(false))
+        {
+            if (releaseDoc is not null && releaseDoc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                releaseTag = GetString(releaseDoc.RootElement, "tag_name");
+                releaseAt = GetDate(releaseDoc.RootElement, "published_at") ?? GetDate(releaseDoc.RootElement, "created_at");
+                if (string.IsNullOrWhiteSpace(releaseTag))
+                {
+                    releaseTag = string.Empty;
+                    releaseAt = null;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(releaseTag))
+        {
+            using var tagsDoc = await TryGetJsonAsync($"{repoPath}/tags?per_page=1", token, "application/vnd.github+json", ct).ConfigureAwait(false);
+            if (tagsDoc is not null && tagsDoc.RootElement.ValueKind == JsonValueKind.Array && tagsDoc.RootElement.GetArrayLength() > 0)
+            {
+                var first = tagsDoc.RootElement[0];
+                latestTag = GetString(first, "name");
+                var tagSha = GetString(first, "commit", "sha");
+                if (!string.IsNullOrWhiteSpace(latestTag) && !string.IsNullOrWhiteSpace(tagSha))
+                {
+                    using var tagCommitDoc = await TryGetJsonAsync(
+                        $"{repoPath}/commits/{Uri.EscapeDataString(tagSha)}", token, "application/vnd.github+json", ct).ConfigureAwait(false);
+                    if (tagCommitDoc is not null && tagCommitDoc.RootElement.ValueKind == JsonValueKind.Object)
+                        latestTagAt = GetCommitDate(tagCommitDoc.RootElement);
+                }
+            }
+        }
+
+        var commitsUrl = $"{repoPath}/commits?per_page=1";
+        if (!string.IsNullOrWhiteSpace(defaultBranch))
+            commitsUrl += $"&sha={Uri.EscapeDataString(defaultBranch)}";
+        using (var commitsDoc = await TryGetJsonAsync(commitsUrl, token, "application/vnd.github+json", ct).ConfigureAwait(false))
+        {
+            if (commitsDoc is not null && commitsDoc.RootElement.ValueKind == JsonValueKind.Array && commitsDoc.RootElement.GetArrayLength() > 0)
+            {
+                var first = commitsDoc.RootElement[0];
+                commitSha = GetString(first, "sha");
+                commitAt = GetCommitDate(first);
+            }
+        }
+
+        return new GitHubRepoActivity(releaseTag, releaseAt, latestTag, latestTagAt, commitAt, commitSha);
+    }
+
+    private async Task<JsonDocument?> TryGetJsonAsync(string url, string? token, string accept, CancellationToken ct)
+    {
+        try
+        {
+            using var request = CreateRequest(url, token, accept);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return null;
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            return JsonDocument.Parse(body);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    private static DateTimeOffset? GetDate(JsonElement element, string property)
+    {
+        if (!element.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String)
+            return null;
+        return DateTimeOffset.TryParse(
+            value.GetString(),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static DateTimeOffset? GetCommitDate(JsonElement element)
+    {
+        if (!element.TryGetProperty("commit", out var commit) || commit.ValueKind != JsonValueKind.Object)
+            return null;
+        foreach (var role in new[] { "committer", "author" })
+        {
+            if (commit.TryGetProperty(role, out var person) &&
+                person.ValueKind == JsonValueKind.Object &&
+                GetDate(person, "date") is { } date)
+            {
+                return date;
+            }
+        }
+        return null;
     }
 
     /// <summary>Returns a cleaned README excerpt, or null when the repository has no README.</summary>

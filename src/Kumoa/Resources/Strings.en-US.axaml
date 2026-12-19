@@ -661,4 +661,12 @@ Design Inspiration</x:String>
   <x:String x:Key="DetailAnalysisAnalyzingLine">Generating summary, category and tags…</x:String>
   <x:String x:Key="DetailAnalysisDoneLine">Analysis completed.</x:String>
   <x:String x:Key="DetailAnalysisFailedLine">Last analysis failed. You can analyze again.</x:String>
+
+  <!-- GitHub release / tag / commit activity -->
+  <x:String x:Key="GitHubLatestRelease">Latest release</x:String>
+  <x:String x:Key="GitHubLatestTag">Latest tag</x:String>
+  <x:String x:Key="GitHubLatestVersion">Latest version</x:String>
+  <x:String x:Key="GitHubLatestCommit">Latest commit</x:String>
+  <x:String x:Key="GitHubNoRelease">No release or tag</x:String>
+  <x:String x:Key="GitHubNoCommit">No commit info</x:String>
 </ResourceDictionary>

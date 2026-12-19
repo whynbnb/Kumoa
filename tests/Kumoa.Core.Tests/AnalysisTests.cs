@@ -141,6 +141,10 @@ public class LinkAnalysisServiceTests
                 return StubHttpMessageHandler.Json(RepoJson);
             if (path == "/repos/octo/hello/readme")
                 return StubHttpMessageHandler.Text(RepoReadme, "text/plain");
+            if (path == "/repos/octo/hello/releases/latest")
+                return StubHttpMessageHandler.Json("""{"tag_name":"v1.2.3","published_at":"2026-01-02T03:04:05Z"}""");
+            if (path == "/repos/octo/hello/commits")
+                return StubHttpMessageHandler.Json("""[{"sha":"abc1234def5678","commit":{"committer":{"date":"2026-02-03T04:05:06Z"}}}]""");
             return StubHttpMessageHandler.Json("{\"message\":\"Not Found\"}", HttpStatusCode.NotFound);
         });
         var pageHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -191,7 +195,7 @@ public class LinkAnalysisServiceTests
         Assert.DoesNotContain("[![Build]", analyzer.Inputs[0]);
         Assert.Empty(pageHandler.RequestLog);
 
-        Assert.Equal(2, githubHandler.RequestLog.Count);
+        Assert.Equal(4, githubHandler.RequestLog.Count);
         Assert.All(githubHandler.RequestLog, r =>
         {
             Assert.Equal("Bearer", r.AuthorizationScheme);
@@ -211,6 +215,12 @@ public class LinkAnalysisServiceTests
         Assert.Equal("MIT", saved.GitHubLicense);
         Assert.Equal(["cli", "demo"], saved.GitHubTopics);
         Assert.NotNull(saved.GitHubSyncedAtUtc);
+        Assert.Equal("v1.2.3", saved.GitHubLatestReleaseTag);
+        Assert.Equal(DateTimeOffset.Parse("2026-01-02T03:04:05Z"), saved.GitHubLatestReleaseAtUtc);
+        Assert.Equal("abc1234def5678", saved.GitHubLatestCommitSha);
+        Assert.Equal(DateTimeOffset.Parse("2026-02-03T04:05:06Z"), saved.GitHubLatestCommitAtUtc);
+        Assert.Contains("Latest release: v1.2.3 (2026-01-02)", analyzer.Inputs[0]);
+        Assert.Contains("Latest commit: 2026-02-03 (abc1234)", analyzer.Inputs[0]);
         Assert.Contains("github", saved.Tags);
         Assert.Contains("C#", saved.Tags);
         Assert.Contains("greeting", saved.Tags);
@@ -408,6 +418,9 @@ public class LinkAnalysisServiceTests
         var saved = await repo.GetLinkAsync(link.Id);
         Assert.Equal("A friendly greeting tool", saved!.GitHubDescription);
         Assert.Equal(1234, saved.GitHubStars);
+        Assert.Equal("v1.2.3", saved.GitHubLatestReleaseTag);
+        Assert.Equal("abc1234def5678", saved.GitHubLatestCommitSha);
+        Assert.Equal(DateTimeOffset.Parse("2026-02-03T04:05:06Z"), saved.GitHubLatestCommitAtUtc);
         Assert.Contains("github", saved.Tags);
         Assert.Equal(AnalysisStatus.New, saved.AnalysisStatus);
 

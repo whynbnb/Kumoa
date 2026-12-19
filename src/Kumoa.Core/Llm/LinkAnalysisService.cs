@@ -69,6 +69,8 @@ public sealed class LinkAnalysisService
                 try
                 {
                     repoInfo = await _github.GetRepositoryAsync(owner, repo, context.GitHubToken, ct).ConfigureAwait(false);
+                    var activity = await _github.GetLatestActivityAsync(owner, repo, context.GitHubToken, repoInfo.DefaultBranch, ct).ConfigureAwait(false);
+                    repoInfo = repoInfo.WithActivity(activity);
                     readme = await _github.GetReadmeExcerptAsync(owner, repo, context.GitHubToken, 3600, ct).ConfigureAwait(false);
 
                     LinkFactory.ApplyGitHubInfo(link, repoInfo);
@@ -206,6 +208,8 @@ public sealed class LinkAnalysisService
         try
         {
             var info = await _github.GetRepositoryAsync(owner, repo, token, ct).ConfigureAwait(false);
+            var activity = await _github.GetLatestActivityAsync(owner, repo, token, info.DefaultBranch, ct).ConfigureAwait(false);
+            info = info.WithActivity(activity);
             LinkFactory.ApplyGitHubInfo(link, info);
             await _repository.UpdateGitHubAsync(link.Id, info, ct: ct).ConfigureAwait(false);
             return string.Empty;

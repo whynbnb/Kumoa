@@ -84,6 +84,12 @@ public static class LinkAnalysisPromptBuilder
                 builder.AppendLine($"- License: {repo.License}");
             if (!string.IsNullOrWhiteSpace(repo.Homepage))
                 builder.AppendLine($"- Homepage: {Clip(repo.Homepage, 200)}");
+            if (!string.IsNullOrWhiteSpace(repo.LatestReleaseTag))
+                builder.AppendLine($"- Latest release: {repo.LatestReleaseTag}" + (repo.LatestReleaseAtUtc is { } released ? $" ({released:yyyy-MM-dd})" : ""));
+            else if (!string.IsNullOrWhiteSpace(repo.LatestTag))
+                builder.AppendLine($"- Latest tag: {repo.LatestTag}" + (repo.LatestTagAtUtc is { } tagged ? $" ({tagged:yyyy-MM-dd})" : ""));
+            if (repo.LatestCommitAtUtc is { } committed)
+                builder.AppendLine($"- Latest commit: {committed:yyyy-MM-dd}" + (string.IsNullOrWhiteSpace(repo.LatestCommitSha) ? "" : $" ({repo.LatestCommitSha[..Math.Min(7, repo.LatestCommitSha.Length)]})"));
             if (repo.Archived)
                 builder.AppendLine("- Status: archived by the owner");
             if (!string.IsNullOrWhiteSpace(readme))

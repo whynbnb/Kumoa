@@ -168,6 +168,12 @@ public sealed class LinkRecord
     public string GitHubHtmlUrl { get; set; } = string.Empty;
     public bool GitHubArchived { get; set; }
     public DateTimeOffset? GitHubSyncedAtUtc { get; set; }
+    public string GitHubLatestReleaseTag { get; set; } = string.Empty;
+    public DateTimeOffset? GitHubLatestReleaseAtUtc { get; set; }
+    public string GitHubLatestTag { get; set; } = string.Empty;
+    public DateTimeOffset? GitHubLatestTagAtUtc { get; set; }
+    public DateTimeOffset? GitHubLatestCommitAtUtc { get; set; }
+    public string GitHubLatestCommitSha { get; set; } = string.Empty;
 
     /// <summary>Union of manual, imported, GitHub-derived and LLM tags.</summary>
     public List<string> Tags { get; set; } = [];
@@ -224,6 +230,12 @@ public sealed class LinkRecord
         GitHubHtmlUrl = GitHubHtmlUrl,
         GitHubArchived = GitHubArchived,
         GitHubSyncedAtUtc = GitHubSyncedAtUtc,
+        GitHubLatestReleaseTag = GitHubLatestReleaseTag,
+        GitHubLatestReleaseAtUtc = GitHubLatestReleaseAtUtc,
+        GitHubLatestTag = GitHubLatestTag,
+        GitHubLatestTagAtUtc = GitHubLatestTagAtUtc,
+        GitHubLatestCommitAtUtc = GitHubLatestCommitAtUtc,
+        GitHubLatestCommitSha = GitHubLatestCommitSha,
         Tags = [.. Tags],
     };
 }
@@ -241,7 +253,33 @@ public sealed record GitHubRepoInfo(
     string Homepage,
     string DefaultBranch,
     string HtmlUrl,
-    bool Archived);
+    bool Archived,
+    string LatestReleaseTag = "",
+    DateTimeOffset? LatestReleaseAtUtc = null,
+    string LatestTag = "",
+    DateTimeOffset? LatestTagAtUtc = null,
+    DateTimeOffset? LatestCommitAtUtc = null,
+    string LatestCommitSha = "")
+{
+    public GitHubRepoInfo WithActivity(GitHubRepoActivity activity) => this with
+    {
+        LatestReleaseTag = activity.LatestReleaseTag,
+        LatestReleaseAtUtc = activity.LatestReleaseAtUtc,
+        LatestTag = activity.LatestTag,
+        LatestTagAtUtc = activity.LatestTagAtUtc,
+        LatestCommitAtUtc = activity.LatestCommitAtUtc,
+        LatestCommitSha = activity.LatestCommitSha,
+    };
+}
+
+/// <summary>Best-effort latest release/tag and default-branch commit metadata for a GitHub repository.</summary>
+public sealed record GitHubRepoActivity(
+    string LatestReleaseTag = "",
+    DateTimeOffset? LatestReleaseAtUtc = null,
+    string LatestTag = "",
+    DateTimeOffset? LatestTagAtUtc = null,
+    DateTimeOffset? LatestCommitAtUtc = null,
+    string LatestCommitSha = "");
 
 public sealed record GitHubAccountInfo(string Login, string Name, int? RateLimitRemaining, int? RateLimitLimit);
 

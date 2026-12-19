@@ -1387,6 +1387,12 @@ public sealed class LinkRepository
                 entity.GitHubHtmlUrl = info.HtmlUrl;
                 entity.GitHubArchived = info.Archived;
                 entity.GitHubSyncedAtUtc = DateTime.UtcNow;
+                entity.GitHubLatestReleaseTag = info.LatestReleaseTag;
+                entity.GitHubLatestReleaseAtUtc = info.LatestReleaseAtUtc is null ? null : ToDbDate(info.LatestReleaseAtUtc.Value);
+                entity.GitHubLatestTag = info.LatestTag;
+                entity.GitHubLatestTagAtUtc = info.LatestTagAtUtc is null ? null : ToDbDate(info.LatestTagAtUtc.Value);
+                entity.GitHubLatestCommitAtUtc = info.LatestCommitAtUtc is null ? null : ToDbDate(info.LatestCommitAtUtc.Value);
+                entity.GitHubLatestCommitSha = info.LatestCommitSha;
                 _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
 
                 ReplaceTagsCore(linkId, TagSources.GitHub, normalizedTags);
@@ -2453,6 +2459,12 @@ public sealed class LinkRepository
             GitHubHtmlUrl = link.GitHubHtmlUrl,
             GitHubArchived = link.GitHubArchived,
             GitHubSyncedAtUtc = link.GitHubSyncedAtUtc is null ? null : ToDbDate(link.GitHubSyncedAtUtc.Value),
+            GitHubLatestReleaseTag = string.IsNullOrEmpty(link.GitHubLatestReleaseTag) ? null : link.GitHubLatestReleaseTag,
+            GitHubLatestReleaseAtUtc = link.GitHubLatestReleaseAtUtc is null ? null : ToDbDate(link.GitHubLatestReleaseAtUtc.Value),
+            GitHubLatestTag = string.IsNullOrEmpty(link.GitHubLatestTag) ? null : link.GitHubLatestTag,
+            GitHubLatestTagAtUtc = link.GitHubLatestTagAtUtc is null ? null : ToDbDate(link.GitHubLatestTagAtUtc.Value),
+            GitHubLatestCommitAtUtc = link.GitHubLatestCommitAtUtc is null ? null : ToDbDate(link.GitHubLatestCommitAtUtc.Value),
+            GitHubLatestCommitSha = string.IsNullOrEmpty(link.GitHubLatestCommitSha) ? null : link.GitHubLatestCommitSha,
         };
     }
 
@@ -2504,6 +2516,12 @@ public sealed class LinkRepository
         GitHubHtmlUrl = entity.GitHubHtmlUrl,
         GitHubArchived = entity.GitHubArchived,
         GitHubSyncedAtUtc = entity.GitHubSyncedAtUtc is null ? null : FromDbDate(entity.GitHubSyncedAtUtc.Value),
+        GitHubLatestReleaseTag = entity.GitHubLatestReleaseTag ?? string.Empty,
+        GitHubLatestReleaseAtUtc = entity.GitHubLatestReleaseAtUtc is null ? null : FromDbDate(entity.GitHubLatestReleaseAtUtc.Value),
+        GitHubLatestTag = entity.GitHubLatestTag ?? string.Empty,
+        GitHubLatestTagAtUtc = entity.GitHubLatestTagAtUtc is null ? null : FromDbDate(entity.GitHubLatestTagAtUtc.Value),
+        GitHubLatestCommitAtUtc = entity.GitHubLatestCommitAtUtc is null ? null : FromDbDate(entity.GitHubLatestCommitAtUtc.Value),
+        GitHubLatestCommitSha = entity.GitHubLatestCommitSha ?? string.Empty,
         Tags = [.. tags],
     };
 

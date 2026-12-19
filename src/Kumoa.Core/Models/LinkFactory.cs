@@ -67,5 +67,11 @@ public static class LinkFactory
         link.GitHubHtmlUrl = info.HtmlUrl;
         link.GitHubArchived = info.Archived;
         link.GitHubSyncedAtUtc = DateTimeOffset.UtcNow;
+        link.GitHubLatestReleaseTag = info.LatestReleaseTag;
+        link.GitHubLatestReleaseAtUtc = info.LatestReleaseAtUtc;
+        link.GitHubLatestTag = info.LatestTag;
+        link.GitHubLatestTagAtUtc = info.LatestTagAtUtc;
+        link.GitHubLatestCommitAtUtc = info.LatestCommitAtUtc;
+        link.GitHubLatestCommitSha = info.LatestCommitSha;
     }
 }

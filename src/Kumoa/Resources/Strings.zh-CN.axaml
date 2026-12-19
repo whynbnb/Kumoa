@@ -661,4 +661,12 @@
   <x:String x:Key="DetailAnalysisAnalyzingLine">正在生成摘要、分类与标签…</x:String>
   <x:String x:Key="DetailAnalysisDoneLine">分析已完成。</x:String>
   <x:String x:Key="DetailAnalysisFailedLine">上次分析失败，可重新分析。</x:String>
+
+  <!-- GitHub release / tag / commit activity -->
+  <x:String x:Key="GitHubLatestRelease">最新 Release</x:String>
+  <x:String x:Key="GitHubLatestTag">最新 Tag</x:String>
+  <x:String x:Key="GitHubLatestVersion">最新版本</x:String>
+  <x:String x:Key="GitHubLatestCommit">最新提交</x:String>
+  <x:String x:Key="GitHubNoRelease">暂无 Release / Tag</x:String>
+  <x:String x:Key="GitHubNoCommit">暂无提交信息</x:String>
 </ResourceDictionary>

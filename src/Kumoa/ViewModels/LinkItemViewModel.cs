@@ -99,6 +99,47 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool IsGitHubArchived => Model.GitHubArchived;
     public bool IsGitHubNotArchived => !Model.GitHubArchived;
 
+    public bool HasGitHubRelease =>
+        !string.IsNullOrWhiteSpace(Model.GitHubLatestReleaseTag) ||
+        !string.IsNullOrWhiteSpace(Model.GitHubLatestTag);
+    public string GitHubReleaseLabel => !string.IsNullOrWhiteSpace(Model.GitHubLatestReleaseTag)
+        ? _loc.Get("GitHubLatestRelease")
+        : !string.IsNullOrWhiteSpace(Model.GitHubLatestTag)
+            ? _loc.Get("GitHubLatestTag")
+            : _loc.Get("GitHubLatestVersion");
+    public string GitHubReleaseText
+    {
+        get
+        {
+            var isRelease = !string.IsNullOrWhiteSpace(Model.GitHubLatestReleaseTag);
+            var tag = isRelease ? Model.GitHubLatestReleaseTag : Model.GitHubLatestTag;
+            if (string.IsNullOrWhiteSpace(tag))
+                return _loc.Get("GitHubNoRelease");
+            var at = isRelease ? Model.GitHubLatestReleaseAtUtc : Model.GitHubLatestTagAtUtc;
+            return at is { } date
+                ? $"{tag} · {date.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
+                : tag;
+        }
+    }
+
+    public bool HasGitHubLatestCommit =>
+        Model.GitHubLatestCommitAtUtc is not null ||
+        !string.IsNullOrWhiteSpace(Model.GitHubLatestCommitSha);
+    public string GitHubLatestCommitText
+    {
+        get
+        {
+            if (!HasGitHubLatestCommit)
+                return _loc.Get("GitHubNoCommit");
+            var parts = new List<string>();
+            if (Model.GitHubLatestCommitAtUtc is { } date)
+                parts.Add(date.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            if (!string.IsNullOrWhiteSpace(Model.GitHubLatestCommitSha))
+                parts.Add(Model.GitHubLatestCommitSha.Length > 7 ? Model.GitHubLatestCommitSha[..7] : Model.GitHubLatestCommitSha);
+            return string.Join(" · ", parts);
+        }
+    }
+
     public bool IsFavorite => Model.IsFavorite;
     public bool IsNotFavorite => !Model.IsFavorite;
     public string FavoriteMenuText => _loc.Get(IsFavorite ? "LinkMenuUnfavorite" : "LinkMenuFavorite");

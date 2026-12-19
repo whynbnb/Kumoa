@@ -77,7 +77,13 @@ public class LinkRepositoryTests
         var link = LinkFactory.CreateManual("https://github.com/octo/hello", "hello", "", "", ["manual-tag"]);
         await repo.AddLinkAsync(link, link.Tags);
 
-        var info = new GitHubRepoInfo("octo", "hello", "octo/hello", "Say hello", 1234, 56, "C#", ["cli", "demo"], "MIT", "https://example.com", "main", "https://github.com/octo/hello", false);
+        var info = new GitHubRepoInfo(
+            "octo", "hello", "octo/hello", "Say hello", 1234, 56, "C#", ["cli", "demo"], "MIT",
+            "https://example.com", "main", "https://github.com/octo/hello", false,
+            LatestReleaseTag: "v1.0.0",
+            LatestReleaseAtUtc: DateTimeOffset.Parse("2026-01-02T03:04:05Z"),
+            LatestCommitAtUtc: DateTimeOffset.Parse("2026-02-03T04:05:06Z"),
+            LatestCommitSha: "abc1234def5678");
         await repo.UpdateGitHubAsync(link.Id, info);
 
         await repo.UpdateAnalysisSuccessAsync(link.Id, "A friendly greeting tool.", "工具", ["greeting", "CLI", "  #greeting "], "Test Provider", "test-model");
@@ -92,6 +98,10 @@ public class LinkRepositoryTests
         Assert.Equal(1234, afterFirst.GitHubStars);
         Assert.Equal(["cli", "demo"], afterFirst.GitHubTopics);
         Assert.Equal("C#", afterFirst.GitHubLanguage);
+        Assert.Equal("v1.0.0", afterFirst.GitHubLatestReleaseTag);
+        Assert.Equal(DateTimeOffset.Parse("2026-01-02T03:04:05Z"), afterFirst.GitHubLatestReleaseAtUtc);
+        Assert.Equal("abc1234def5678", afterFirst.GitHubLatestCommitSha);
+        Assert.Equal(DateTimeOffset.Parse("2026-02-03T04:05:06Z"), afterFirst.GitHubLatestCommitAtUtc);
 
         // manual-tag (manual), github/C#/cli/demo (github), greeting + CLI (llm; CLI reuses the existing "cli" tag
         // and the tag is listed only once even though two sources point at it).

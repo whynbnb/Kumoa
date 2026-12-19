@@ -881,6 +881,24 @@
                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                         </Grid>
 
+                        <!-- Latest release/tag and commit activity -->
+                        <Border Classes="softCard" Padding="10,8">
+                          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="7">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding GitHubReleaseLabel}" Classes="caption"
+                                       Margin="0,0,12,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding GitHubReleaseText}" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       ToolTip.Tip="{Binding GitHubReleaseText}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource GitHubLatestCommit}" Classes="caption"
+                                       Margin="0,0,12,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GitHubLatestCommitText}" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       ToolTip.Tip="{Binding GitHubLatestCommitText}" />
+                          </Grid>
+                        </Border>
+
                         <ItemsControl ItemsSource="{Binding GitHubTopics}" IsVisible="{Binding HasGitHubTopics}">
                           <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>

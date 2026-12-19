@@ -323,6 +323,72 @@ public class GitHubServiceTests
     }
 
     [Fact]
+    public async Task GetLatestActivityAsync_ParsesLatestReleaseAndDefaultBranchCommit()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/repos/octo/hello/releases/latest")
+                return StubHttpMessageHandler.Json("""{"tag_name":"v2.1.0","published_at":"2026-05-01T12:30:00Z"}""");
+            if (path == "/repos/octo/hello/commits")
+                return StubHttpMessageHandler.Json("""[{"sha":"abcdef1234567890","commit":{"committer":{"date":"2026-06-02T08:15:00Z"}}}]""");
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var activity = await service.GetLatestActivityAsync("octo", "hello", "ghp_token", "main");
+
+        Assert.Equal("v2.1.0", activity.LatestReleaseTag);
+        Assert.Equal(DateTimeOffset.Parse("2026-05-01T12:30:00Z"), activity.LatestReleaseAtUtc);
+        Assert.Equal(string.Empty, activity.LatestTag);
+        Assert.Equal("abcdef1234567890", activity.LatestCommitSha);
+        Assert.Equal(DateTimeOffset.Parse("2026-06-02T08:15:00Z"), activity.LatestCommitAtUtc);
+        Assert.Equal(2, handler.RequestLog.Count);
+        Assert.Equal("https://api.github.com/repos/octo/hello/releases/latest", handler.RequestLog[0].Uri!.ToString());
+        Assert.Equal("https://api.github.com/repos/octo/hello/commits?per_page=1&sha=main", handler.RequestLog[1].Uri!.ToString());
+    }
+
+    [Fact]
+    public async Task GetLatestActivityAsync_FallsBackToLatestTagWhenNoReleaseExists()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/repos/octo/hello/tags")
+                return StubHttpMessageHandler.Json("""[{"name":"v1.0.0","commit":{"sha":"tagsha1234567"}}]""");
+            if (path == "/repos/octo/hello/commits/tagsha1234567")
+                return StubHttpMessageHandler.Json("""{"sha":"tagsha1234567","commit":{"committer":{"date":"2026-03-04T05:06:07Z"}}}""");
+            if (path == "/repos/octo/hello/commits")
+                return StubHttpMessageHandler.Json("""[{"sha":"main1234567890","commit":{"author":{"date":"2026-06-02T08:15:00Z"}}}]""");
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var activity = await service.GetLatestActivityAsync("octo", "hello", null, "main");
+
+        Assert.Equal(string.Empty, activity.LatestReleaseTag);
+        Assert.Null(activity.LatestReleaseAtUtc);
+        Assert.Equal("v1.0.0", activity.LatestTag);
+        Assert.Equal(DateTimeOffset.Parse("2026-03-04T05:06:07Z"), activity.LatestTagAtUtc);
+        Assert.Equal("main1234567890", activity.LatestCommitSha);
+        Assert.Equal(DateTimeOffset.Parse("2026-06-02T08:15:00Z"), activity.LatestCommitAtUtc);
+    }
+
+    [Fact]
+    public async Task GetLatestActivityAsync_SwallowsRequestFailures()
+    {
+        var service = new GitHubService(new HttpClient(new StubHttpMessageHandler(
+            _ => StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound))));
+
+        var activity = await service.GetLatestActivityAsync("octo", "missing", null, "main");
+
+        Assert.Equal(string.Empty, activity.LatestReleaseTag);
+        Assert.Equal(string.Empty, activity.LatestTag);
+        Assert.Equal(string.Empty, activity.LatestCommitSha);
+        Assert.Null(activity.LatestCommitAtUtc);
+    }
+
+    [Fact]
     public async Task GetReadmeExcerptAsync_StripsMarkupAndBadges_AndReturnsNullWhenMissing()
     {
         var handler = new StubHttpMessageHandler(request =>

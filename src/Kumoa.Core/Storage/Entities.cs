@@ -152,6 +152,21 @@ public sealed class LinkEntity : ISoftDelete
 
     public bool GitHubArchived { get; set; }
     public DateTime? GitHubSyncedAtUtc { get; set; }
+
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? GitHubLatestReleaseTag { get; set; }
+
+    public DateTime? GitHubLatestReleaseAtUtc { get; set; }
+
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? GitHubLatestTag { get; set; }
+
+    public DateTime? GitHubLatestTagAtUtc { get; set; }
+
+    public DateTime? GitHubLatestCommitAtUtc { get; set; }
+
+    [Column(StringLength = 64, IsNullable = true)]
+    public string? GitHubLatestCommitSha { get; set; }
 }
 
 /// <summary>

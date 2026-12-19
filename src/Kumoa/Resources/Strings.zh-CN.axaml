@@ -559,4 +559,25 @@
   <x:String x:Key="ManualSortHint">手动排序：拖动链接卡片可调整顺序；把链接拖到左侧收藏夹可移动分组。</x:String>
   <x:String x:Key="ToastLinksReordered">已保存手动顺序。</x:String>
   <x:String x:Key="ToastReorderUndone">已恢复原来的顺序。</x:String>
+
+  <!-- Analysis controls -->
+  <x:String x:Key="SettingsAnalysisPrefsTitle">AI 分析偏好</x:String>
+  <x:String x:Key="SettingsCategories">固定分类</x:String>
+  <x:String x:Key="SettingsCategoriesDesc">每行一个分类名。填写后，模型只能从这些分类中选择，减少分类名称不一致；留空则由模型自由分类。</x:String>
+  <x:String x:Key="SettingsCategoriesPlaceholder">开发工具
+学习资源
+设计灵感</x:String>
+  <x:String x:Key="SettingsCustomPrompt">自定义分析提示词</x:String>
+  <x:String x:Key="SettingsCustomPromptDesc">可选。追加到系统提示词中，例如指定摘要风格、关注点或格式偏好（不会覆盖 JSON 输出要求）。</x:String>
+  <x:String x:Key="SettingsCustomPromptPlaceholder">例如：摘要重点说明适用人群和上手难度。</x:String>
+  <x:String x:Key="ProviderTemperature">温度</x:String>
+  <x:String x:Key="ProviderTemperatureHint">控制输出随机性，范围 0–2，越低越稳定；留空使用模型默认值。</x:String>
+  <x:String x:Key="ProviderContextLength">上下文长度（Token）</x:String>
+  <x:String x:Key="ProviderContextLengthHint">限制发送给模型的提示词长度（按 Token 估算）；留空不限制。范围 256–2000000。</x:String>
+  <x:String x:Key="ProviderConcurrency">并发数</x:String>
+  <x:String x:Key="ProviderConcurrencyHint">该模型同时分析的链接数（1–8）；留空默认 3。</x:String>
+  <x:String x:Key="ProviderDefaultPlaceholder">默认</x:String>
+  <x:String x:Key="ValidationTemperatureInvalid">温度需为 0 到 2 之间的数字，或留空。</x:String>
+  <x:String x:Key="ValidationContextLengthInvalid">上下文长度需为 256 到 2000000 之间的整数，或留空。</x:String>
+  <x:String x:Key="ValidationConcurrencyInvalid">并发数需为 1 到 8 之间的整数，或留空。</x:String>
 </ResourceDictionary>

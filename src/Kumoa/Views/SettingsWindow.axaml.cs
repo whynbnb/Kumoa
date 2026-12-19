@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Kumoa.Services;
 using Kumoa.ViewModels;
 
@@ -35,4 +36,7 @@ public partial class SettingsWindow : Window
 
         Opened += (_, _) => _viewModel.SelectTabCommand.Execute(initialTab);
     }
+
+    private void OnAnalysisPrefsLostFocus(object? sender, RoutedEventArgs e)
+        => _viewModel.SaveAnalysisPreferences();
 }

@@ -34,6 +34,13 @@ public sealed class SettingsStore
         settings.ActiveProviderId ??= string.Empty;
         settings.GitHubToken ??= string.Empty;
         settings.ProxyUrl ??= string.Empty;
+        settings.CustomAnalysisPrompt ??= string.Empty;
+        settings.AnalysisCategories = (settings.AnalysisCategories ?? [])
+            .Select(c => (c ?? string.Empty).Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(50)
+            .ToList();
         return settings;
     }
 

@@ -5,23 +5,52 @@ namespace Kumoa.Core.Llm;
 
 public static class LinkAnalysisPromptBuilder
 {
-    public static string BuildInstructions(string languageCode)
+    public static string BuildInstructions(string languageCode, IReadOnlyList<string>? categories = null, string? customPrompt = null)
     {
         var language = LanguageName(languageCode);
-        return $$"""
-            You are Kumoa's link librarian. You analyse saved web bookmarks and produce concise, useful catalogue entries for a personal knowledge library.
+        var fixedCategories = (categories ?? [])
+            .Select(c => (c ?? string.Empty).Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(50)
+            .ToList();
+        var categoryRule = fixedCategories.Count > 0
+            ? $"3. category: choose exactly one label from this fixed list and copy it verbatim: {string.Join(" / ", fixedCategories)}. Never invent a new category label."
+            : $"3. category: one short category label in {language} (for example \"开发工具\", \"学习资源\", \"设计灵感\" or \"Developer Tools\", \"Learning\", \"Design Inspiration\").";
 
-            Return ONLY one valid JSON object. Do not wrap it in Markdown code fences. Do not add explanations before or after the JSON.
-            The object must have exactly these fields:
-            {"summary": "<string>", "tags": ["<string>", "..."], "category": "<string>"}
+        var builder = new StringBuilder();
+        builder.AppendLine("You are Kumoa's link librarian. You analyse saved web bookmarks and produce concise, useful catalogue entries for a personal knowledge library.");
+        builder.AppendLine();
+        builder.AppendLine("Return ONLY one valid JSON object. Do not wrap it in Markdown code fences. Do not add explanations before or after the JSON.");
+        builder.AppendLine("The object must have exactly these fields:");
+        builder.AppendLine("{\"summary\": \"<string>\", \"tags\": [\"<string>\", \"...\"], \"category\": \"<string>\"}");
+        builder.AppendLine();
+        builder.AppendLine("Rules:");
+        builder.AppendLine($"1. summary: 1–2 sentences (at most 55 words / 100 Chinese characters) explaining what the link is and why it is useful. Use only facts present in the supplied data; never invent features, numbers or claims. Write the summary in {language}.");
+        builder.AppendLine($"2. tags: 3 to 6 short tags. Lowercase, no leading '#', no punctuation at the start, use hyphens instead of spaces, maximum 24 characters per tag. Prefer concrete topics and technologies. Write tags in {language}, except proper nouns and technical names which stay in their usual form (for example \"github\", \"llm\", \"rust\").");
+        builder.AppendLine(categoryRule);
+        builder.AppendLine("4. For GitHub repositories, base the summary on the repository description, language, topics and README excerpt when available. Mention what the project does and who it is for.");
+        builder.AppendLine("5. If the supplied data is sparse, stay high-level and describe the apparent topic from the URL, site and title rather than guessing specifics.");
 
-            Rules:
-            1. summary: 1–2 sentences (at most 55 words / 100 Chinese characters) explaining what the link is and why it is useful. Use only facts present in the supplied data; never invent features, numbers or claims. Write the summary in {{language}}.
-            2. tags: 3 to 6 short tags. Lowercase, no leading '#', no punctuation at the start, use hyphens instead of spaces, maximum 24 characters per tag. Prefer concrete topics and technologies. Write tags in {{language}}, except proper nouns and technical names which stay in their usual form (for example "github", "llm", "rust").
-            3. category: one short category label in {{language}} (for example "开发工具", "学习资源", "设计灵感" or "Developer Tools", "Learning", "Design Inspiration").
-            4. For GitHub repositories, base the summary on the repository description, language, topics and README excerpt when available. Mention what the project does and who it is for.
-            5. If the supplied data is sparse, stay high-level and describe the apparent topic from the URL, site and title rather than guessing specifics.
-            """;
+        if (!string.IsNullOrWhiteSpace(customPrompt))
+        {
+            builder.AppendLine();
+            builder.AppendLine("Additional instructions from the user (follow them unless they conflict with the JSON output rules above):");
+            builder.AppendLine(Clip(customPrompt, 2000));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Trims the prompt input to approximately <paramref name="contextLength"/> tokens (3 characters per token).</summary>
+    public static string ApplyContextBudget(string input, int? contextLength)
+    {
+        if (contextLength is not > 0)
+            return input;
+        var maxChars = Math.Max(256, contextLength.Value * 3);
+        if (input.Length <= maxChars)
+            return input;
+        return input[..maxChars].TrimEnd() + "…";
     }
 
     public static string BuildInput(LinkRecord link, PageMetadata? page, GitHubRepoInfo? repo, string? readme, string languageCode)

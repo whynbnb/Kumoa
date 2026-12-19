@@ -186,6 +186,30 @@
               </StackPanel>
             </Border>
 
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <TextBlock Classes="h3" Text="{DynamicResource SettingsAnalysisPrefsTitle}" />
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{DynamicResource SettingsCategories}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource SettingsCategoriesDesc}" />
+                  </StackPanel>
+                  <TextBox Text="{Binding CustomCategoriesText, Mode=TwoWay}" PlaceholderText="{DynamicResource SettingsCategoriesPlaceholder}"
+                           AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="140"
+                           LostFocus="OnAnalysisPrefsLostFocus" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{DynamicResource SettingsCustomPrompt}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource SettingsCustomPromptDesc}" />
+                  </StackPanel>
+                  <TextBox Text="{Binding CustomPromptText, Mode=TwoWay}" PlaceholderText="{DynamicResource SettingsCustomPromptPlaceholder}"
+                           AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="140"
+                           LostFocus="OnAnalysisPrefsLostFocus" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
             <Border Classes="resultBanner" Classes.error="{Binding GeneralStatusIsError}" IsVisible="{Binding HasGeneralStatus}">
               <TextBlock Text="{Binding GeneralStatusMessage}" TextWrapping="Wrap" />
             </Border>
@@ -280,6 +304,30 @@
                       <TextBlock Text="{DynamicResource ProviderModel}" Classes="caption" FontWeight="Medium" />
                       <TextBox Text="{Binding EditorModel, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderModelPlaceholder}" />
                     </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*,*">
+                      <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{DynamicResource ProviderTemperature}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProviderTemperatureHint}" />
+                        </StackPanel>
+                        <TextBox Text="{Binding EditorTemperature, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderDefaultPlaceholder}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="4" Margin="3,0,3,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{DynamicResource ProviderContextLength}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProviderContextLengthHint}" />
+                        </StackPanel>
+                        <TextBox Text="{Binding EditorContextLength, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderDefaultPlaceholder}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="4" Margin="6,0,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{DynamicResource ProviderConcurrency}" Classes="caption" FontWeight="Medium" VerticalAlignment="Center" />
+                          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProviderConcurrencyHint}" />
+                        </StackPanel>
+                        <TextBox Text="{Binding EditorConcurrency, Mode=TwoWay}" PlaceholderText="{DynamicResource ProviderDefaultPlaceholder}" />
+                      </StackPanel>
+                    </Grid>
 
                     <Border Classes="resultBanner error" IsVisible="{Binding HasEditorError}">
                       <TextBlock Text="{Binding EditorError}" TextWrapping="Wrap" />

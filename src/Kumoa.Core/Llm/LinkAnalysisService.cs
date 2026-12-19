@@ -6,7 +6,13 @@ using Kumoa.Core.Utilities;
 
 namespace Kumoa.Core.Llm;
 
-public sealed record AnalysisContext(string Language, string GitHubToken, bool FetchPageMetadata, ProxyOptions Proxy)
+public sealed record AnalysisContext(
+    string Language,
+    string GitHubToken,
+    bool FetchPageMetadata,
+    ProxyOptions Proxy,
+    string CustomPrompt = "",
+    IReadOnlyList<string>? Categories = null)
 {
     public bool Chinese => Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 }
@@ -107,8 +113,10 @@ public sealed class LinkAnalysisService
                 }
             }
 
-            var instructions = LinkAnalysisPromptBuilder.BuildInstructions(context.Language);
-            var userInput = LinkAnalysisPromptBuilder.BuildInput(link, page, repoInfo, readme, context.Language);
+            var instructions = LinkAnalysisPromptBuilder.BuildInstructions(context.Language, context.Categories, context.CustomPrompt);
+            var userInput = LinkAnalysisPromptBuilder.ApplyContextBudget(
+                LinkAnalysisPromptBuilder.BuildInput(link, page, repoInfo, readme, context.Language),
+                provider.ContextLength);
 
             AnalysisResult result;
             try

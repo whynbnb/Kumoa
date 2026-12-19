@@ -36,10 +36,18 @@ public sealed class MafLinkAnalyzer : ILinkAnalyzer
             };
 
             var client = new OpenAIClient(new ApiKeyCredential(provider.ApiKey.Trim()), options);
-            AIAgent agent = client.GetChatClient(provider.Model.Trim()).AsAIAgent(
-                instructions: instructions,
-                name: "KumoaLinkAnalyst",
-                description: "Analyses saved bookmarks and returns structured tags and summaries.");
+            var chatClient = client.GetChatClient(provider.Model.Trim());
+            var chatOptions = new Microsoft.Extensions.AI.ChatOptions
+            {
+                Instructions = instructions,
+                Temperature = provider.Temperature is double temperature ? (float)temperature : null,
+            };
+            AIAgent agent = chatClient.AsAIAgent(new ChatClientAgentOptions
+            {
+                Name = "KumoaLinkAnalyst",
+                Description = "Analyses saved bookmarks and returns structured tags and summaries.",
+                ChatOptions = chatOptions,
+            });
 
             AgentResponse response = await agent.RunAsync(input, cancellationToken: ct).ConfigureAwait(false);
             return response.Text ?? string.Empty;

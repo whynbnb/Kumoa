@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -85,6 +86,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         ProxyUrlInput = services.Settings.ProxyUrl;
         ProxyBypassLocal = services.Settings.ProxyBypassLocal;
         HasSavedProxy = !string.IsNullOrWhiteSpace(services.Settings.ProxyUrl);
+        CustomCategoriesText = string.Join(Environment.NewLine, services.Settings.AnalysisCategories);
+        CustomPromptText = services.Settings.CustomAnalysisPrompt;
         _initializingSettings = false;
 
         RefreshProviderCards(selectId: services.ActiveProvider?.Id);
@@ -155,7 +158,48 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Done() => CloseRequested?.Invoke(this, EventArgs.Empty);
+    private void Done()
+    {
+        SaveAnalysisPreferences();
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---------------------------------------------------------------------
+    // General: analysis preferences (fixed categories & custom prompt)
+    // ---------------------------------------------------------------------
+
+    [ObservableProperty]
+    public partial string CustomCategoriesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CustomPromptText { get; set; } = string.Empty;
+
+    /// <summary>Persists the analysis preference text boxes; called on focus loss and when closing settings.</summary>
+    public void SaveAnalysisPreferences()
+    {
+        var categories = CustomCategoriesText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => c.Trim())
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(50)
+            .ToList();
+        var prompt = CustomPromptText.Trim();
+        if (prompt.Length > 4000)
+            prompt = prompt[..4000];
+
+        if (categories.SequenceEqual(_services.Settings.AnalysisCategories, StringComparer.OrdinalIgnoreCase) &&
+            string.Equals(prompt, _services.Settings.CustomAnalysisPrompt, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        UpdateSettingsSafely(s =>
+        {
+            s.AnalysisCategories = categories;
+            s.CustomAnalysisPrompt = prompt;
+        });
+    }
 
     // ---------------------------------------------------------------------
     // General
@@ -255,6 +299,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial string EditorModel { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string EditorTemperature { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorContextLength { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string EditorConcurrency { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial string EditorError { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -323,6 +376,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnEditorBaseUrlChanged(string value) => OnEditorFieldChanged();
     partial void OnEditorApiKeyChanged(string value) => OnEditorFieldChanged();
     partial void OnEditorModelChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorTemperatureChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorContextLengthChanged(string value) => OnEditorFieldChanged();
+    partial void OnEditorConcurrencyChanged(string value) => OnEditorFieldChanged();
 
     private void OnEditorFieldChanged()
     {
@@ -383,13 +439,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             EditorBaseUrl = string.Empty;
             EditorApiKey = string.Empty;
             EditorModel = string.Empty;
+            EditorTemperature = string.Empty;
+            EditorContextLength = string.Empty;
+            EditorConcurrency = string.Empty;
         }
         else
         {
+            var config = _services.Providers.Providers.FirstOrDefault(p => p.Id == card.Id);
             EditorName = card.Name;
             EditorBaseUrl = card.BaseUrl;
-            EditorApiKey = _services.Providers.Providers.FirstOrDefault(p => p.Id == card.Id)?.ApiKey ?? string.Empty;
+            EditorApiKey = config?.ApiKey ?? string.Empty;
             EditorModel = card.Model;
+            EditorTemperature = config?.Temperature?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            EditorContextLength = config?.ContextLength?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            EditorConcurrency = config?.Concurrency?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
         _loadingEditor = false;
@@ -417,6 +480,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         EditorBaseUrl = string.Empty;
         EditorApiKey = string.Empty;
         EditorModel = string.Empty;
+        EditorTemperature = string.Empty;
+        EditorContextLength = string.Empty;
+        EditorConcurrency = string.Empty;
         _loadingEditor = false;
 
         IsAddingNew = true;
@@ -451,6 +517,9 @@ public sealed partial class SettingsViewModel : ObservableObject
                 existing.BaseUrl = draft.BaseUrl;
                 existing.ApiKey = draft.ApiKey;
                 existing.Model = draft.Model;
+                existing.Temperature = draft.Temperature;
+                existing.ContextLength = draft.ContextLength;
+                existing.Concurrency = draft.Concurrency;
             }
 
             if (string.IsNullOrWhiteSpace(activeId) || !_services.Providers.Providers.Any(p => p.Id == activeId))
@@ -627,16 +696,59 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
 
-        if (error == LlmValidationError.None)
-            return true;
-
-        EditorError = _loc.Get(error switch
+        if (error != LlmValidationError.None)
         {
-            LlmValidationError.NameRequired => "ValidationNameRequired",
-            LlmValidationError.BaseUrlInvalid => "ValidationBaseUrlInvalid",
-            LlmValidationError.ApiKeyRequired => "ValidationApiKeyRequired",
-            _ => "ValidationModelRequired",
-        });
+            return SetEditorError(error switch
+            {
+                LlmValidationError.NameRequired => "ValidationNameRequired",
+                LlmValidationError.BaseUrlInvalid => "ValidationBaseUrlInvalid",
+                LlmValidationError.ApiKeyRequired => "ValidationApiKeyRequired",
+                _ => "ValidationModelRequired",
+            });
+        }
+
+        draft.Temperature = null;
+        var temperatureRaw = EditorTemperature.Trim();
+        if (temperatureRaw.Length > 0)
+        {
+            if (!double.TryParse(temperatureRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var temperature) ||
+                double.IsNaN(temperature) || temperature < 0 || temperature > 2)
+            {
+                return SetEditorError("ValidationTemperatureInvalid");
+            }
+            draft.Temperature = temperature;
+        }
+
+        draft.ContextLength = null;
+        var contextRaw = EditorContextLength.Trim();
+        if (contextRaw.Length > 0)
+        {
+            if (!int.TryParse(contextRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var contextLength) ||
+                contextLength < 256 || contextLength > 2_000_000)
+            {
+                return SetEditorError("ValidationContextLengthInvalid");
+            }
+            draft.ContextLength = contextLength;
+        }
+
+        draft.Concurrency = null;
+        var concurrencyRaw = EditorConcurrency.Trim();
+        if (concurrencyRaw.Length > 0)
+        {
+            if (!int.TryParse(concurrencyRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var concurrency) ||
+                concurrency < 1 || concurrency > 8)
+            {
+                return SetEditorError("ValidationConcurrencyInvalid");
+            }
+            draft.Concurrency = concurrency;
+        }
+
+        return true;
+    }
+
+    private bool SetEditorError(string key)
+    {
+        EditorError = _loc.Get(key);
         HasEditorError = true;
         return false;
     }

@@ -559,4 +559,25 @@
   <x:String x:Key="ManualSortHint">Manual order: drag link cards to reorder; drop a link onto a sidebar folder to move it.</x:String>
   <x:String x:Key="ToastLinksReordered">Manual order saved.</x:String>
   <x:String x:Key="ToastReorderUndone">Previous order restored.</x:String>
+
+  <!-- Analysis controls -->
+  <x:String x:Key="SettingsAnalysisPrefsTitle">AI analysis preferences</x:String>
+  <x:String x:Key="SettingsCategories">Fixed categories</x:String>
+  <x:String x:Key="SettingsCategoriesDesc">One category name per line. When set, the model must choose from these labels to keep categories consistent; leave empty for free-form categories.</x:String>
+  <x:String x:Key="SettingsCategoriesPlaceholder">Developer Tools
+Learning
+Design Inspiration</x:String>
+  <x:String x:Key="SettingsCustomPrompt">Custom analysis prompt</x:String>
+  <x:String x:Key="SettingsCustomPromptDesc">Optional. Appended to the system prompt, e.g. to request a summary style, focus points or formatting preferences (never overrides the JSON output rules).</x:String>
+  <x:String x:Key="SettingsCustomPromptPlaceholder">e.g. Mention who the resource is for and how hard it is to get started.</x:String>
+  <x:String x:Key="ProviderTemperature">Temperature</x:String>
+  <x:String x:Key="ProviderTemperatureHint">Controls randomness from 0 to 2; lower is more stable. Leave empty to use the model default.</x:String>
+  <x:String x:Key="ProviderContextLength">Context length (tokens)</x:String>
+  <x:String x:Key="ProviderContextLengthHint">Caps the prompt size sent to the model (estimated in tokens). Leave empty for no explicit limit. Range 256–2000000.</x:String>
+  <x:String x:Key="ProviderConcurrency">Concurrency</x:String>
+  <x:String x:Key="ProviderConcurrencyHint">How many links this model analyses at the same time (1–8). Leave empty for the default of 3.</x:String>
+  <x:String x:Key="ProviderDefaultPlaceholder">Default</x:String>
+  <x:String x:Key="ValidationTemperatureInvalid">Temperature must be a number between 0 and 2, or empty.</x:String>
+  <x:String x:Key="ValidationContextLengthInvalid">Context length must be a whole number between 256 and 2000000, or empty.</x:String>
+  <x:String x:Key="ValidationConcurrencyInvalid">Concurrency must be a whole number between 1 and 8, or empty.</x:String>
 </ResourceDictionary>

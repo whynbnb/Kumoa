@@ -268,6 +268,12 @@ public sealed class SettingsModel
 
     /// <summary>When true, localhost and private LAN addresses bypass the explicit proxy.</summary>
     public bool ProxyBypassLocal { get; set; } = true;
+
+    /// <summary>Optional extra instructions appended to the analysis system prompt.</summary>
+    public string CustomAnalysisPrompt { get; set; } = string.Empty;
+
+    /// <summary>Optional fixed category labels the model must choose from (empty = free-form).</summary>
+    public List<string> AnalysisCategories { get; set; } = [];
 }
 
 public sealed class LlmProviderConfig
@@ -278,6 +284,15 @@ public sealed class LlmProviderConfig
     public string ApiKey { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
 
+    /// <summary>Optional sampling temperature (0–2); null uses the model default.</summary>
+    public double? Temperature { get; set; }
+
+    /// <summary>Optional prompt size budget in tokens; null means no explicit limit.</summary>
+    public int? ContextLength { get; set; }
+
+    /// <summary>Optional number of links analysed concurrently for this provider; null uses 3.</summary>
+    public int? Concurrency { get; set; }
+
     public LlmProviderConfig Clone() => new()
     {
         Id = Id,
@@ -285,6 +300,9 @@ public sealed class LlmProviderConfig
         BaseUrl = BaseUrl,
         ApiKey = ApiKey,
         Model = Model,
+        Temperature = Temperature,
+        ContextLength = ContextLength,
+        Concurrency = Concurrency,
     };
 }
 

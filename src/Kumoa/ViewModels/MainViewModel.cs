@@ -1502,9 +1502,16 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateAnalysisProgress();
         RebuildView();
 
-        var context = new AnalysisContext(_loc.CurrentLanguage, _services.Settings.GitHubToken, _services.Settings.FetchPageMetadata, _services.NetworkProxy);
+        var context = new AnalysisContext(
+            _loc.CurrentLanguage,
+            _services.Settings.GitHubToken,
+            _services.Settings.FetchPageMetadata,
+            _services.NetworkProxy,
+            _services.Settings.CustomAnalysisPrompt,
+            _services.Settings.AnalysisCategories);
         var analysisService = _services.Analysis;
-        using var gate = new SemaphoreSlim(3, 3);
+        var concurrency = provider.Concurrency is > 0 ? Math.Clamp(provider.Concurrency.Value, 1, 8) : 3;
+        using var gate = new SemaphoreSlim(concurrency, concurrency);
         var canceled = false;
         string? unexpectedError = null;
 

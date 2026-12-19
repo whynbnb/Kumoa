@@ -283,6 +283,135 @@ public class BookmarkParserTests
         Assert.Throws<BookmarkFormatException>(() => BookmarkParser.Parse("{\"hello\": 1}", "unknown.json"));
     }
 
+    [Fact]
+    public void SafariHtml_IsDetectedFromBookmarksBarNames()
+    {
+        const string html = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+            <Title>Bookmarks</Title>
+            <H1>Bookmarks</H1>
+            <DL><p>
+              <DT><H3 FOLDED>BookmarksBar</H3>
+              <DL><p>
+                <DT><A HREF="https://example.com/safari">Safari link</A>
+              </DL><p>
+            </DL><p>
+            """;
+
+        var result = BookmarkParser.Parse(html, "Bookmarks.html");
+
+        Assert.Equal("Safari", result.Browser);
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal("Safari", entry.SourceBrowser);
+        Assert.Equal("BookmarksBar", entry.FolderPath);
+    }
+
+    [Fact]
+    public void PocketHtml_IsDetectedFromExportTitleOrFileName()
+    {
+        const string html = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <TITLE>Pocket Export</TITLE>
+            <H1>Pocket Export</H1>
+            <DL><p>
+              <DT><A HREF="https://example.com/pocket" TAGS="read,later">Pocket link</A>
+            </DL><p>
+            """;
+
+        var result = BookmarkParser.Parse(html, "part_000000.html");
+
+        Assert.Equal("Pocket", result.Browser);
+        var entry = Assert.Single(result.Entries);
+        Assert.Equal(["read", "later"], entry.Tags);
+    }
+
+    [Fact]
+    public void RaindropCsv_ParsesQuotedFieldsFoldersTagsAndDates()
+    {
+        const string csv = "id,title,note,excerpt,url,folder,tags,created,cover,highlights\r\n" +
+                           "1,\"Hello, \"\"world\"\"\",My note,\"Excerpt, with comma\",https://example.com/a,Dev/Tools,\"dotnet,cli\",2024-05-01T10:20:30Z,,\r\n" +
+                           "2,Second,,,https://example.com/b,Reading/Saved,news,2024-05-02T08:00:00Z,,\r\n";
+
+        var result = BookmarkParser.Parse(csv, "raindrop-export.csv");
+
+        Assert.Equal("Raindrop", result.Browser);
+        Assert.Equal("CSV", result.Format);
+        Assert.Equal(2, result.Entries.Count);
+        var first = result.Entries[0];
+        Assert.Equal("Hello, \"world\"", first.Title);
+        Assert.Equal("https://example.com/a", first.Url);
+        Assert.Equal(["Dev", "Tools"], first.FolderSegments);
+        Assert.Equal(["dotnet", "cli"], first.Tags);
+        Assert.Equal("My note", first.Description);
+        Assert.Equal(DateTimeOffset.Parse("2024-05-01T10:20:30Z"), first.AddedAtUtc);
+        Assert.Equal(["Dev", "Reading"], result.Folders.Select(f => f.Name));
+        Assert.Equal(["Tools"], result.Folders[0].Children.Select(f => f.Name));
+        Assert.Equal(["Saved"], result.Folders[1].Children.Select(f => f.Name));
+        Assert.Equal(1, result.Entries[1].SortOrder);
+    }
+
+    [Fact]
+    public void GenericCsv_ParsesUrlTitleFolderTagsAndSkipsInvalidRows()
+    {
+        const string csv = "url,title,folder,tags,description,added\n" +
+                           "https://example.com/one,One,Alpha > Beta,\"tag1; tag2\",Some notes,1700000000\n" +
+                           "not-a-url,Bad,Rubbish,tag,,1700000000\n" +
+                           "https://example.com/two,,Root,,,\n";
+
+        var result = BookmarkParser.Parse(csv, "bookmarks.csv");
+
+        Assert.Equal("CSV", result.Browser);
+        Assert.Equal(2, result.Entries.Count);
+        var one = result.Entries[0];
+        Assert.Equal(["Alpha", "Beta"], one.FolderSegments);
+        Assert.Equal(["tag1", "tag2"], one.Tags);
+        Assert.Equal("Some notes", one.Description);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1700000000), one.AddedAtUtc);
+        Assert.Equal("example.com", result.Entries[1].Title);
+    }
+
+    [Fact]
+    public void GenericJson_ParsesBookmarkArrayObjectAndNestedFolders()
+    {
+        const string json = """
+            {
+              "browser": "Linkwarden",
+              "bookmarks": [
+                { "url": "https://example.com/a", "title": "Alpha", "folder": "Dev/Tools", "tags": ["csharp", "cli"], "note": "Useful", "createdAt": "2024-06-01T12:00:00Z" },
+                { "href": "https://example.com/b", "name": "Beta", "path": ["Reading", "Later"], "tags": "news; tech" },
+                { "url": "javascript:void(0)", "title": "Skip" }
+              ]
+            }
+            """;
+
+        var result = BookmarkParser.Parse(json, "export.json");
+
+        Assert.Equal("Linkwarden", result.Browser);
+        Assert.Equal("JSON", result.Format);
+        Assert.Equal(2, result.Entries.Count);
+        var a = result.Entries[0];
+        Assert.Equal("Alpha", a.Title);
+        Assert.Equal("Dev / Tools", a.FolderPath);
+        Assert.Equal(["csharp", "cli"], a.Tags);
+        Assert.Equal("Useful", a.Description);
+        Assert.Equal(DateTimeOffset.Parse("2024-06-01T12:00:00Z"), a.AddedAtUtc);
+        var b = result.Entries[1];
+        Assert.Equal(["Reading", "Later"], b.FolderSegments);
+        Assert.Equal(["news", "tech"], b.Tags);
+        Assert.Equal(["Dev", "Reading"], result.Folders.Select(f => f.Name));
+
+        const string arrayJson = """
+            [
+              { "link": "https://example.org/x", "title": "X", "added_at": 1700000000000 }
+            ]
+            """;
+        var arrayResult = BookmarkParser.Parse(arrayJson, "links.json");
+        Assert.Equal("JSON", arrayResult.Browser);
+        var entry = Assert.Single(arrayResult.Entries);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1700000000000), entry.AddedAtUtc);
+    }
+
     [Theory]
     [InlineData("samples/chromium-bookmarks.html", "Chromium", "HTML", 14)]
     [InlineData("samples/firefox-bookmarks.html", "Firefox", "HTML", 7)]

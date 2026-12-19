@@ -53,7 +53,7 @@
   <x:String x:Key="EmptySubtitle">导入浏览器书签文件，或手动添加一个链接。</x:String>
   <x:String x:Key="EmptyImport">导入书签文件</x:String>
   <x:String x:Key="EmptyAdd">添加链接</x:String>
-  <x:String x:Key="EmptyHint">支持 Chrome、Edge、Brave 与 Firefox 导出的 Netscape HTML 书签文件，以及 Chromium、Firefox 的 JSON 备份。也可以把一个或多个文件直接拖到窗口中，重复链接会自动跳过。</x:String>
+  <x:String x:Key="EmptyHint">支持 Chrome、Edge、Brave、Firefox、Safari 导出的 Netscape HTML 书签文件，Chromium、Firefox、通用 JSON 书签备份，以及 Raindrop、Pocket 或通用 CSV 导出（需要包含 URL 列）。也可以把一个或多个文件直接拖到窗口中，重复链接会自动跳过。</x:String>
   <x:String x:Key="NoResultsTitle">没有匹配的链接</x:String>
   <x:String x:Key="NoResultsSubtitle">试试调整搜索关键词，或清除当前的收藏夹、标签与分类筛选。</x:String>
   <x:String x:Key="ClearAllFilters">清除全部筛选</x:String>
@@ -243,7 +243,7 @@
   <x:String x:Key="AboutCredits">AI 能力由 Microsoft Agent Framework 驱动，通过 OpenAI 兼容的 Chat Completions 接口连接你配置的模型。</x:String>
 
   <!-- Dialogs & toasts -->
-  <x:String x:Key="ImportPickerTitle">选择书签导出文件</x:String>
+  <x:String x:Key="ImportPickerTitle">选择书签导出文件（HTML / JSON / CSV）</x:String>
   <x:String x:Key="ConfirmDeleteTitle">删除链接？</x:String>
   <x:String x:Key="ConfirmDeleteMessageFormat">将把 {0} 个链接移到回收站，可在“数据管理 → 回收站”中恢复；删除前会自动保存快照。</x:String>
   <x:String x:Key="Delete">删除</x:String>
@@ -265,7 +265,7 @@
   <x:String x:Key="ToastGitHubSyncFailed">GitHub 同步失败：{0}</x:String>
   <x:String x:Key="ToastLoadFailed">加载书签库失败：{0}</x:String>
   <x:String x:Key="ToastSettingsSaveFailed">保存设置失败：{0}</x:String>
-  <x:String x:Key="EmptySupportLine">支持 Chrome、Edge、Firefox 书签文件</x:String>
+  <x:String x:Key="EmptySupportLine">支持 Chrome、Edge、Firefox、Safari、JSON 与 CSV 书签文件</x:String>
   <x:String x:Key="TipSummary">摘要由当前模型根据标题、描述以及网页或 GitHub 仓库信息生成。</x:String>
   <x:String x:Key="TipGitHubSync">未配置 Token 也可以获取公开仓库信息（每小时 60 次）；配置 Token 可提高限额并访问私有仓库。</x:String>
   <x:String x:Key="AboutSubtitle">本地优先的书签管理工具</x:String>

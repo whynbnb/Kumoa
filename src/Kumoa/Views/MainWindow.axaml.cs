@@ -143,7 +143,7 @@ public partial class MainWindow : Window
             [
                 new FilePickerFileType("Bookmark exports")
                 {
-                    Patterns = ["*.html", "*.htm", "*.json"],
+                    Patterns = ["*.html", "*.htm", "*.json", "*.csv"],
                 },
                 FilePickerFileTypes.All,
             ],
@@ -180,7 +180,8 @@ public partial class MainWindow : Window
             var extension = Path.GetExtension(path);
             if (extension.Equals(".html", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".htm", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                extension.Equals(".json", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".csv", StringComparison.OrdinalIgnoreCase))
                 paths.Add(path);
         }
 

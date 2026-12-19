@@ -1,5 +1,7 @@
 # Kumoa
 
+> Vibe Coding而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）
+
 [English](README.md) | 简体中文
 
 **收藏夹，井井有条**

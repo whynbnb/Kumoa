@@ -259,7 +259,7 @@ public sealed partial class MainViewModel : ObservableObject
         var version = typeof(MainViewModel).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(MainViewModel).Assembly.GetName().Version?.ToString()
-            ?? "1.4.0";
+            ?? "1.0";
         var plus = version.IndexOf('+');
         return plus >= 0 ? version[..plus] : version;
     }

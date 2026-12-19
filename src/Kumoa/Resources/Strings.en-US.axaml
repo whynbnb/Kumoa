@@ -234,6 +234,10 @@
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">About Kumoa</x:String>
   <x:String x:Key="AboutDescription">Kumoa imports browser bookmarks, keeps links organised and uses a model of your choice for summaries and tags. Everything stays on this device.</x:String>
+  <x:String x:Key="AboutRepository">Repository</x:String>
+  <x:String x:Key="AboutRepositoryValue">github.com/whynbnb/Kumoa</x:String>
+  <x:String x:Key="AboutOpenRepository">Open GitHub repository</x:String>
+  <x:String x:Key="AboutRepositoryDesc">Kumoa source code, issue tracking and releases are hosted at https://github.com/whynbnb/Kumoa.</x:String>
   <x:String x:Key="AboutVersion">Version</x:String>
   <x:String x:Key="AboutStack">Built with</x:String>
   <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>

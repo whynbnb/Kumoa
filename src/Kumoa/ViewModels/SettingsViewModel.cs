@@ -1023,13 +1023,28 @@ public sealed partial class SettingsViewModel : ObservableObject
             var version = Assembly.GetExecutingAssembly()
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString()
-                ?? "1.4.0";
+                ?? "1.0";
             var plus = version.IndexOf('+');
             return plus >= 0 ? version[..plus] : version;
         }
     }
 
     public string DataDirectoryPath => _services.Paths.RootDirectory;
+
+    public const string RepositoryUrl = "https://github.com/whynbnb/Kumoa";
+
+    [RelayCommand]
+    private void OpenRepository()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowSettingsError(ex.Message);
+        }
+    }
 
     [RelayCommand]
     private void OpenDataFolder()

@@ -27,7 +27,7 @@ public sealed class AppServices
         Backup = new BackupService(
             Repository,
             Paths.SnapshotsDirectory,
-            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.4.0");
+            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.0");
         Analyzer = new MafLinkAnalyzer();
         _customHttpClient = httpClient;
         RebuildNetworkServices();
@@ -128,7 +128,7 @@ public sealed class AppServices
             Settings,
             Providers,
             includeSecrets,
-            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.4.0");
+            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.0");
 
     /// <summary>Imports a configuration pack, persists it and applies language, theme and network changes.</summary>
     public ConfigImportResult ImportConfig(string json)

@@ -234,6 +234,10 @@
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">关于 Kumoa</x:String>
   <x:String x:Key="AboutDescription">Kumoa 帮助你导入浏览器收藏夹、整理链接，并按需用模型生成摘要与标签。所有数据都保存在本机。</x:String>
+  <x:String x:Key="AboutRepository">项目仓库</x:String>
+  <x:String x:Key="AboutRepositoryValue">github.com/whynbnb/Kumoa</x:String>
+  <x:String x:Key="AboutOpenRepository">打开 GitHub 仓库</x:String>
+  <x:String x:Key="AboutRepositoryDesc">Kumoa 的源代码、问题反馈与版本发布都托管在 GitHub 仓库 https://github.com/whynbnb/Kumoa。</x:String>
   <x:String x:Key="AboutVersion">版本</x:String>
   <x:String x:Key="AboutStack">技术栈</x:String>
   <x:String x:Key="AboutStackValue">.NET 10 · C# 14 · Avalonia 12 · Microsoft Agent Framework · SQLite</x:String>

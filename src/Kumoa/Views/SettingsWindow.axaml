@@ -467,6 +467,28 @@
             <Border Classes="sectionCard">
               <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="100,*,Auto">
+                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutVersion}" Classes="caption" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat='v{0}'}" FontSize="13"
+                             Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="100,*,Auto">
+                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutRepository}" Classes="caption" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource AboutRepositoryValue}" FontSize="13"
+                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutRepositoryDesc}" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="ghost" Command="{Binding OpenRepositoryCommand}"
+                          ToolTip.Tip="{DynamicResource AboutRepositoryDesc}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconGitHub}" Width="14" Height="14" />
+                      <TextBlock Text="{DynamicResource AboutOpenRepository}" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="100,*,Auto">
                   <TextBlock Grid.Column="0" Text="{DynamicResource AboutStack}" Classes="caption" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Text="{DynamicResource AboutStackValue}" FontSize="13"
                              Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />

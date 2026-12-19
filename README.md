@@ -323,7 +323,7 @@ Kumoa.Core
 ```
 
 - 后台分析在克隆的 `LinkRecord` 上执行，UI 线程只读取自身记录；每完成一个链接即通过 FreeSql 重新读取并刷新界面，避免跨线程数据竞争。
-- 批量分析按当前模型的并发数（默认 3，最高 8）创建 `SemaphoreSlim` 限制并发，共用 `CancellationTokenSource` 取消；失效链接检测使用独立的 4 并发与取消令牌。
+- 批量分析按当前模型的并发数（默认 3，最高 8）创建 `SemaphoreSlim` 限制并发，共用 `CancellationTokenSource` 取消；失效链接检测使用独立的 4 并发与取消令牌。分析 / 检测进度显示在底部状态栏，不再在列表上方插入会挤动布局的进度卡片。
 - 标签按来源写入 `LinkTags(LinkId, TagId, Source)`，查询时去重合并，因此同一标签可同时来自 GitHub 与 LLM，而重新分析只清理 `llm` 来源。
 - 软删除由 FreeSql `Aop.CommandBefore` 拦截：任何针对 `kumoa_link` / `kumoa_folder` 的 `DELETE` 都会被改写为带批次与时间戳的 `UPDATE`；`GlobalFilter` 使常规查询自动排除已删除行。归档（`IsArchived`）与删除是两套独立状态。
 

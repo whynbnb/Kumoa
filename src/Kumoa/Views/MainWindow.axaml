@@ -306,7 +306,7 @@
         </StackPanel>
       </Grid>
 
-      <!-- Filters, batch bar & progress -->
+      <!-- Filters & batch bar -->
       <StackPanel Grid.Row="2">
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,11,0,0">
           <ComboBox Width="148" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter, Mode=TwoWay}"
@@ -407,38 +407,6 @@
                 </StackPanel>
               </Button>
             </StackPanel>
-          </StackPanel>
-        </Border>
-
-        <Border IsVisible="{Binding IsAnalyzing}" Background="{DynamicResource CardBgBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12"
-                Padding="13,10" Margin="0,10,0,0">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <PathIcon Data="{StaticResource IconPlay}" Width="13" Height="13"
-                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding AnalyzingProgressText}" FontSize="12.5" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="ghost small" Command="{Binding CancelAnalysisCommand}"
-                      Content="{DynamicResource Cancel}" Padding="8,2" MinHeight="24" />
-            </Grid>
-            <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" />
-          </StackPanel>
-        </Border>
-
-        <Border IsVisible="{Binding IsCheckingLinks}" Background="{DynamicResource CardBgBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12"
-                Padding="13,10" Margin="0,10,0,0">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <PathIcon Data="{StaticResource IconLinkVariant}" Width="13" Height="13"
-                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding CheckingProgressText}" FontSize="12.5" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="ghost small" Command="{Binding CancelLinkCheckCommand}"
-                      Content="{DynamicResource Cancel}" Padding="8,2" MinHeight="24" />
-            </Grid>
-            <ProgressBar Classes="thin" Minimum="0" Maximum="100" Value="{Binding CheckingProgressValue}" />
           </StackPanel>
         </Border>
       </StackPanel>
@@ -1048,6 +1016,8 @@
           <Border Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding StatusLeftText}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLeftText}" />
+          <Button Classes="ghost small" Command="{Binding CancelLinkCheckCommand}" IsVisible="{Binding IsCheckingLinks}"
+                  Content="{DynamicResource Cancel}" Padding="7,0" MinHeight="20" FontSize="11" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">

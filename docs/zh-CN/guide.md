@@ -303,7 +303,8 @@ tests/
   Kumoa.Core.Tests/            # xUnit 测试（含可选在线集成测试）
 samples/                       # Chromium / Firefox HTML 与 Chromium JSON 示例
 scripts/
-  generate_icons.py            # 使用 Pillow 生成图标
+  icon-artwork.png             # 清理后的像素画图标源图（透明背景）
+  generate_icons.py            # 使用 Pillow 从源图生成多平台图标（macOS 使用安全留白）
   build-macos-app.sh           # 构建 macOS .app 与 zip
 ```
 

@@ -303,7 +303,8 @@ tests/
   Kumoa.Core.Tests/            # xUnit tests (including optional live integration tests)
 samples/                       # Chromium / Firefox HTML and Chromium JSON samples
 scripts/
-  generate_icons.py            # Generates icons with Pillow
+  icon-artwork.png             # Cleaned pixel-art icon source (transparent background)
+  generate_icons.py            # Generates multi-platform icons from the source with Pillow (macOS uses safe padding)
   build-macos-app.sh           # Builds the macOS .app and zip
 ```
 

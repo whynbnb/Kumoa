@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""Generate Kumoa app icons (PNG, ICO, ICNS) from code. Requires Pillow."""
+"""Generate Kumoa app icons (PNG, ICO, ICNS) from the cleaned pixel-art source.
+
+Requires Pillow. The source artwork lives in ``scripts/icon-artwork.png`` (a cleaned,
+transparent-background illustration); this script composes platform-appropriate rounded
+tiles from it:
+
+* generic tile (used by ``icon.png`` / ``icon-1024.png`` / ``icon.ico``): small transparent
+  margin and rounded corners so it looks at home on Windows, Linux and inside the app UI;
+* macOS tile (used by ``icon.icns``): follows the macOS icon grid (824px rounded square on a
+  1024px canvas with a soft drop shadow) so the artwork never overflows the safe area.
+"""
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -12,104 +21,127 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "src" / "Kumoa" / "Assets"
+SOURCE = ROOT / "scripts" / "icon-artwork.png"
 ASSETS.mkdir(parents=True, exist_ok=True)
-S = 2048  # supersampled canvas (2x of 1024)
+
+# Soft periwinkle sky gradient that complements the artwork's orange cat and blue chain.
+TILE_TOP = (244, 246, 255)
+TILE_BOTTOM = (214, 222, 255)
+INNER_BORDER = (255, 255, 255, 170)
+CORNER_RADIUS_RATIO = 0.2245
+ARTWORK_PADDING = 0.105
 
 
-def lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
-    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
-
-
-def make_icon() -> Image.Image:
-    # Diagonal indigo gradient background.
-    top = (91, 124, 250)
-    bottom = (38, 56, 178)
-    bg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    gradient = Image.new("RGBA", (S, S))
-    pixels = gradient.load()
-    for y in range(S):
-        for x in range(S):
-            t = min(1.0, max(0.0, (x * 0.35 + y * 0.65) / S))
-            r, g, b = lerp(top, bottom, t)
-            pixels[x, y] = (r, g, b, 255)
-
-    # Rounded-square mask.
-    mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((64, 64, S - 64, S - 64), radius=430, fill=255)
-    bg.paste(gradient, (0, 0), mask)
-
-    # Soft diagonal sheen in the upper-left.
-    sheen = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sheen)
-    sd.ellipse((-600, -900, 1500, 900), fill=(255, 255, 255, 28))
-    sheen = sheen.filter(ImageFilter.GaussianBlur(140))
-    sheen.putalpha(Image.composite(sheen.getchannel("A"), Image.new("L", (S, S), 0), mask))
-    bg = Image.alpha_composite(bg, sheen)
-
-    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    white = (250, 249, 243, 255)
-    amber = (247, 189, 86, 255)
-
-    def sc(v: float) -> int:
-        return int(round(v * S / 1024))
-
-    def rounded_line(p1: tuple[float, float], p2: tuple[float, float], width: float, fill: tuple[int, int, int, int]) -> None:
-        x1, y1 = sc(p1[0]), sc(p1[1])
-        x2, y2 = sc(p2[0]), sc(p2[1])
-        w = sc(width)
-        d.line((x1, y1, x2, y2), fill=fill, width=w)
-        r = w // 2
-        for cx, cy in ((x1, y1), (x2, y2)):
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
-
-    # Geometric "K" built from rounded strokes.
-    rounded_line((336, 286), (336, 738), 96, white)
-    rounded_line((360, 522), (666, 286), 96, white)
-    rounded_line((360, 502), (692, 738), 96, white)
-
-    # Amber bookmark spark.
-    cx, cy, r = sc(756), sc(742), sc(50)
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=amber)
-    # Small four-point sparkle above the dot.
-    sx, sy, sr = sc(774), sc(292), sc(66)
-    d.polygon(
-        [
-            (sx, sy - sr),
-            (sx + sr * 0.28, sy - sr * 0.28),
-            (sx + sr, sy),
-            (sx + sr * 0.28, sy + sr * 0.28),
-            (sx, sy + sr),
-            (sx - sr * 0.28, sy + sr * 0.28),
-            (sx - sr, sy),
-            (sx - sr * 0.28, sy - sr * 0.28),
-        ],
-        fill=(255, 214, 128, 255),
+def _round_mask(size: int, radius: float) -> Image.Image:
+    scale = 4
+    mask = Image.new("L", (size * scale, size * scale), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, size * scale - 1, size * scale - 1),
+        radius=int(round(size * scale * radius)),
+        fill=255,
     )
+    return mask.resize((size, size), Image.LANCZOS)
 
-    # Clip the foreground to the rounded square and composite.
-    layer.putalpha(Image.composite(layer.getchannel("A"), Image.new("L", (S, S), 0), mask))
-    bg = Image.alpha_composite(bg, layer)
 
-    # Subtle inner border.
-    border = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(border)
-    bd.rounded_rectangle((70, 70, S - 70, S - 70), radius=425, outline=(255, 255, 255, 40), width=10)
-    bg = Image.alpha_composite(bg, border)
+def _gradient_tile(size: int) -> Image.Image:
+    tile = Image.new("RGBA", (size, size))
+    draw = ImageDraw.Draw(tile)
+    for y in range(size):
+        t = y / max(1, size - 1)
+        color = (
+            int(round(TILE_TOP[0] + (TILE_BOTTOM[0] - TILE_TOP[0]) * t)),
+            int(round(TILE_TOP[1] + (TILE_BOTTOM[1] - TILE_TOP[1]) * t)),
+            int(round(TILE_TOP[2] + (TILE_BOTTOM[2] - TILE_TOP[2]) * t)),
+            255,
+        )
+        draw.line((0, y, size, y), fill=color)
+    tile.putalpha(_round_mask(size, CORNER_RADIUS_RATIO))
 
-    return bg.resize((1024, 1024), Image.LANCZOS)
+    # Subtle inner highlight ring for depth.
+    ring = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ring)
+    inset = max(1, int(round(size * 0.012)))
+    rd.rounded_rectangle(
+        (inset, inset, size - 1 - inset, size - 1 - inset),
+        radius=int(round(size * (CORNER_RADIUS_RATIO - 0.012))),
+        outline=INNER_BORDER,
+        width=max(1, int(round(size * 0.008))),
+    )
+    tile.alpha_composite(ring)
+    return tile
+
+
+def _compose_tile(artwork: Image.Image, tile_size: int) -> Image.Image:
+    """Renders the artwork centered on a rounded tile of ``tile_size`` pixels (supersampled)."""
+    scale_up = 2
+    s = tile_size * scale_up
+    tile = _gradient_tile(s)
+
+    max_w = int(s * (1 - 2 * ARTWORK_PADDING))
+    max_h = int(s * (1 - 2 * ARTWORK_PADDING - 0.02))
+    scale = min(max_w / artwork.width, max_h / artwork.height)
+    aw, ah = max(1, int(round(artwork.width * scale))), max(1, int(round(artwork.height * scale)))
+    art = artwork.resize((aw, ah), Image.LANCZOS)
+    ax = (s - aw) // 2
+    ay = (s - ah) // 2 - int(s * 0.004)
+    tile.alpha_composite(art, (ax, ay))
+    return tile.resize((tile_size, tile_size), Image.LANCZOS)
+
+
+def make_generic_icon(artwork: Image.Image) -> Image.Image:
+    """1024px full icon with a small transparent margin (Windows/Linux/in-app usage)."""
+    canvas_size = 1024
+    margin = 20
+    tile_size = canvas_size - margin * 2
+    tile = _compose_tile(artwork, tile_size)
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    canvas.alpha_composite(tile, (margin, margin))
+    return canvas
+
+
+def make_macos_icon(artwork: Image.Image) -> Image.Image:
+    """1024px macOS icon: 824px tile centered in the 1024 canvas with a soft drop shadow."""
+    canvas_size = 1024
+    tile_size = 824
+    offset = (canvas_size - tile_size) // 2
+    tile = _compose_tile(artwork, tile_size)
+
+    # Soft shadow derived from the tile silhouette.
+    shadow = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    silhouette = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    silhouette.paste(tile, (offset, offset))
+    alpha = silhouette.getchannel("A")
+    dark = Image.new("RGBA", (canvas_size, canvas_size), (20, 24, 48, 0))
+    dark.putalpha(alpha.point(lambda v: int(v * 0.16)))
+    shadow.alpha_composite(dark, (0, 12))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(18))
+
+    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+    canvas.alpha_composite(shadow)
+    canvas.alpha_composite(tile, (offset, offset))
+    return canvas
 
 
 def main() -> int:
-    icon = make_icon()
-    icon.save(ASSETS / "icon.png")
+    if not SOURCE.exists():
+        print(f"error: missing artwork source {SOURCE}", file=sys.stderr)
+        return 1
+    artwork = Image.open(SOURCE).convert("RGBA")
+    artwork = artwork.crop(artwork.getbbox())
 
-    sizes = [16, 24, 32, 48, 64, 128, 256, 512]
-    pngs = {}
-    for size in sizes:
-        image = icon.resize((size, size), Image.LANCZOS)
-        pngs[size] = image
-    pngs[256].save(ASSETS / "icon.ico", format="ICO", sizes=[(s, s) for s in sizes])
+    generic = make_generic_icon(artwork)
+    macos = make_macos_icon(artwork)
+
+    generic.save(ASSETS / "icon.png")
+    generic.save(ASSETS / "icon-1024.png")
+
+    # Windows .ico with standard sizes.
+    sizes = [16, 24, 32, 48, 64, 128, 256]
+    generic.save(
+        ASSETS / "icon.ico",
+        format="ICO",
+        sizes=[(s, s) for s in sizes],
+    )
 
     # macOS .icns via iconutil.
     iconset = ASSETS / "_icon.iconset"
@@ -117,23 +149,30 @@ def main() -> int:
         shutil.rmtree(iconset)
     iconset.mkdir()
     mapping = {
-        "icon_16x16.png": 16, "icon_16x16@2x.png": 32,
-        "icon_32x32.png": 32, "icon_32x32@2x.png": 64,
-        "icon_128x128.png": 128, "icon_128x128@2x.png": 256,
-        "icon_256x256.png": 256, "icon_256x256@2x.png": 512,
-        "icon_512x512.png": 512, "icon_512x512@2x.png": 1024,
+        "icon_16x16.png": 16,
+        "icon_16x16@2x.png": 32,
+        "icon_32x32.png": 32,
+        "icon_32x32@2x.png": 64,
+        "icon_128x128.png": 128,
+        "icon_128x128@2x.png": 256,
+        "icon_256x256.png": 256,
+        "icon_256x256@2x.png": 512,
+        "icon_512x512.png": 512,
+        "icon_512x512@2x.png": 1024,
     }
     for name, size in mapping.items():
-        (icon.resize((size, size), Image.LANCZOS) if size != 1024 else icon).save(iconset / name)
+        image = macos if size == 1024 else macos.resize((size, size), Image.LANCZOS)
+        image.save(iconset / name)
     try:
-        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(ASSETS / "icon.icns")], check=True)
+        subprocess.run(
+            ["iconutil", "-c", "icns", str(iconset), "-o", str(ASSETS / "icon.icns")],
+            check=True,
+        )
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"warning: could not build .icns: {exc}", file=sys.stderr)
     finally:
         shutil.rmtree(iconset, ignore_errors=True)
 
-    # Extra export sizes used by the macOS bundle builder.
-    icon.save(ASSETS / "icon-1024.png")
     print(f"Icons written to {ASSETS}")
     return 0
 

@@ -296,7 +296,10 @@ public class GitHubServiceTests
     [Fact]
     public async Task GetRepositoryAsync_ParsesMetadataAndSendsTokenAndHeaders()
     {
-        var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(RepoJson));
+        var handler = new StubHttpMessageHandler(request =>
+            request.RequestUri!.AbsolutePath == "/repos/octo/hello/languages"
+                ? StubHttpMessageHandler.Json("""{"TypeScript": 600, "JavaScript": 300, "CSS": 100}""")
+                : StubHttpMessageHandler.Json(RepoJson));
         var service = new GitHubService(new HttpClient(handler));
 
         var info = await service.GetRepositoryAsync("octo", "hello", "ghp_token");
@@ -308,6 +311,9 @@ public class GitHubServiceTests
         Assert.Equal(4321, info.Stars);
         Assert.Equal(99, info.Forks);
         Assert.Equal("TypeScript", info.Language);
+        Assert.Equal(
+            [new GitHubLanguageShare("TypeScript", 600), new GitHubLanguageShare("JavaScript", 300), new GitHubLanguageShare("CSS", 100)],
+            info.Languages);
         Assert.Equal(["cli", "demo"], info.Topics);
         Assert.Equal("Apache-2.0", info.License);
         Assert.Equal("https://hello.example.com", info.Homepage);
@@ -315,11 +321,51 @@ public class GitHubServiceTests
         Assert.Equal("https://github.com/octo/hello", info.HtmlUrl);
         Assert.True(info.Archived);
 
-        var request = Assert.Single(handler.RequestLog);
+        Assert.Equal(2, handler.RequestLog.Count);
+        var request = handler.RequestLog[0];
         Assert.Equal("https://api.github.com/repos/octo/hello", request.Uri!.ToString());
         Assert.Equal("Bearer", request.AuthorizationScheme);
         Assert.Equal("ghp_token", request.AuthorizationParameter);
         Assert.Contains("github", request.Accept, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("https://api.github.com/repos/octo/hello/languages", handler.RequestLog[1].Uri!.ToString());
+        Assert.Equal("Bearer", handler.RequestLog[1].AuthorizationScheme);
+    }
+
+    [Fact]
+    public async Task GetRepositoryAsync_UsesLanguageBreakdownAsPrimaryFallback_AndIgnoresFailures()
+    {
+        const string noLanguageRepo = """
+            {
+              "name": "hello", "full_name": "octo/hello", "description": "",
+              "stargazers_count": 1, "forks_count": 0, "language": null,
+              "topics": [], "license": null, "homepage": null, "default_branch": "main",
+              "html_url": "https://github.com/octo/hello", "archived": false,
+              "owner": { "login": "octo" }
+            }
+            """;
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/repos/octo/hello/languages")
+                return StubHttpMessageHandler.Json("""{"Lua": 800, "C++": 1200, "Shell": 0, "Broken": "nope"}""");
+            return StubHttpMessageHandler.Json(noLanguageRepo);
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var info = await service.GetRepositoryAsync("octo", "hello", null);
+
+        Assert.Equal("C++", info.Language);
+        Assert.Equal(
+            [new GitHubLanguageShare("C++", 1200), new GitHubLanguageShare("Lua", 800)],
+            info.LanguageShares);
+
+        // A failing /languages endpoint must not fail the repository fetch.
+        var failing = new StubHttpMessageHandler(request =>
+            request.RequestUri!.AbsolutePath == "/repos/octo/hello/languages"
+                ? StubHttpMessageHandler.Json("""{"message":"boom"}""", HttpStatusCode.InternalServerError)
+                : StubHttpMessageHandler.Json(noLanguageRepo));
+        var fallbackInfo = await new GitHubService(new HttpClient(failing)).GetRepositoryAsync("octo", "hello", null);
+        Assert.Equal(string.Empty, fallbackInfo.Language);
+        Assert.Empty(fallbackInfo.LanguageShares);
     }
 
     [Fact]

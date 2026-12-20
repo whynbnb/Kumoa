@@ -69,6 +69,31 @@ public class LinkRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateGitHub_SortsLanguages_AndFallsBackToTopLanguage()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var link = LinkFactory.CreateManual("https://github.com/octo/multi", "multi", "", "", []);
+        await repo.AddLinkAsync(link, []);
+
+        var info = new GitHubRepoInfo(
+            "octo", "multi", "octo/multi", "Multi-language repo", 5, 1, "", ["demo"], "MIT",
+            "", "main", "https://github.com/octo/multi", false,
+            Languages: [new GitHubLanguageShare("Lua", 250), new GitHubLanguageShare("C++", 750), new GitHubLanguageShare("Ignored", 0)]);
+        await repo.UpdateGitHubAsync(link.Id, info);
+
+        var saved = await repo.GetLinkAsync(link.Id);
+        Assert.NotNull(saved);
+        Assert.Equal("C++", saved!.GitHubLanguage);
+        Assert.Equal(
+            [new GitHubLanguageShare("C++", 750), new GitHubLanguageShare("Lua", 250)],
+            saved.GitHubLanguages);
+        Assert.Contains("C++", saved.Tags);
+        Assert.DoesNotContain("Ignored", saved.Tags);
+    }
+
+    [Fact]
     public async Task MarkGitHubDmca_PreservesTagsAcrossArchive_AndSuccessfulSyncClearsIt()
     {
         using var temp = new TempDirectory();
@@ -115,7 +140,8 @@ public class LinkRepositoryTests
             LatestReleaseTag: "v1.0.0",
             LatestReleaseAtUtc: DateTimeOffset.Parse("2026-01-02T03:04:05Z"),
             LatestCommitAtUtc: DateTimeOffset.Parse("2026-02-03T04:05:06Z"),
-            LatestCommitSha: "abc1234def5678");
+            LatestCommitSha: "abc1234def5678",
+            Languages: [new GitHubLanguageShare("C#", 7000), new GitHubLanguageShare("Shell", 3000)]);
         await repo.UpdateGitHubAsync(link.Id, info);
 
         await repo.UpdateAnalysisSuccessAsync(link.Id, "A friendly greeting tool.", "工具", ["greeting", "CLI", "  #greeting "], "Test Provider", "test-model");
@@ -130,6 +156,9 @@ public class LinkRepositoryTests
         Assert.Equal(1234, afterFirst.GitHubStars);
         Assert.Equal(["cli", "demo"], afterFirst.GitHubTopics);
         Assert.Equal("C#", afterFirst.GitHubLanguage);
+        Assert.Equal(
+            [new GitHubLanguageShare("C#", 7000), new GitHubLanguageShare("Shell", 3000)],
+            afterFirst.GitHubLanguages);
         Assert.Equal("v1.0.0", afterFirst.GitHubLatestReleaseTag);
         Assert.Equal(DateTimeOffset.Parse("2026-01-02T03:04:05Z"), afterFirst.GitHubLatestReleaseAtUtc);
         Assert.Equal("abc1234def5678", afterFirst.GitHubLatestCommitSha);

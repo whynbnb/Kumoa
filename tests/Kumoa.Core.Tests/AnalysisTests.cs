@@ -139,6 +139,8 @@ public class LinkAnalysisServiceTests
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/repos/octo/hello")
                 return StubHttpMessageHandler.Json(RepoJson);
+            if (path == "/repos/octo/hello/languages")
+                return StubHttpMessageHandler.Json("""{"C#": 4000, "Shell": 500}""");
             if (path == "/repos/octo/hello/readme")
                 return StubHttpMessageHandler.Text(RepoReadme, "text/plain");
             if (path == "/repos/octo/hello/releases/latest")
@@ -195,7 +197,7 @@ public class LinkAnalysisServiceTests
         Assert.DoesNotContain("[![Build]", analyzer.Inputs[0]);
         Assert.Empty(pageHandler.RequestLog);
 
-        Assert.Equal(4, githubHandler.RequestLog.Count);
+        Assert.Equal(5, githubHandler.RequestLog.Count);
         Assert.All(githubHandler.RequestLog, r =>
         {
             Assert.Equal("Bearer", r.AuthorizationScheme);
@@ -212,6 +214,9 @@ public class LinkAnalysisServiceTests
         Assert.Equal(1234, saved.GitHubStars);
         Assert.Equal(56, saved.GitHubForks);
         Assert.Equal("C#", saved.GitHubLanguage);
+        Assert.Equal(
+            [new GitHubLanguageShare("C#", 4000), new GitHubLanguageShare("Shell", 500)],
+            saved.GitHubLanguages);
         Assert.Equal("MIT", saved.GitHubLicense);
         Assert.Equal(["cli", "demo"], saved.GitHubTopics);
         Assert.NotNull(saved.GitHubSyncedAtUtc);
@@ -221,6 +226,7 @@ public class LinkAnalysisServiceTests
         Assert.Equal(DateTimeOffset.Parse("2026-02-03T04:05:06Z"), saved.GitHubLatestCommitAtUtc);
         Assert.Contains("Latest release: v1.2.3 (2026-01-02)", analyzer.Inputs[0]);
         Assert.Contains("Latest commit: 2026-02-03 (abc1234)", analyzer.Inputs[0]);
+        Assert.Contains("Languages: C# 88.9%, Shell 11.1%", analyzer.Inputs[0]);
         Assert.Contains("github", saved.Tags);
         Assert.Contains("C#", saved.Tags);
         Assert.Contains("greeting", saved.Tags);

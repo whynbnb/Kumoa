@@ -167,6 +167,10 @@ public sealed class LinkRecord
     public int GitHubStars { get; set; }
     public int GitHubForks { get; set; }
     public string GitHubLanguage { get; set; } = string.Empty;
+
+    /// <summary>Language breakdown from GitHub's /languages endpoint, ordered by bytes descending.</summary>
+    public List<GitHubLanguageShare> GitHubLanguages { get; set; } = [];
+
     public List<string> GitHubTopics { get; set; } = [];
     public string GitHubLicense { get; set; } = string.Empty;
     public string GitHubHomepage { get; set; } = string.Empty;
@@ -233,6 +237,7 @@ public sealed class LinkRecord
         GitHubStars = GitHubStars,
         GitHubForks = GitHubForks,
         GitHubLanguage = GitHubLanguage,
+        GitHubLanguages = [.. GitHubLanguages],
         GitHubTopics = [.. GitHubTopics],
         GitHubLicense = GitHubLicense,
         GitHubHomepage = GitHubHomepage,
@@ -250,6 +255,9 @@ public sealed class LinkRecord
         Tags = [.. Tags],
     };
 }
+
+/// <summary>Bytes of code detected for a single language by GitHub Linguist.</summary>
+public sealed record GitHubLanguageShare(string Name, long Bytes);
 
 public sealed record GitHubRepoInfo(
     string Owner,
@@ -270,8 +278,12 @@ public sealed record GitHubRepoInfo(
     string LatestTag = "",
     DateTimeOffset? LatestTagAtUtc = null,
     DateTimeOffset? LatestCommitAtUtc = null,
-    string LatestCommitSha = "")
+    string LatestCommitSha = "",
+    IReadOnlyList<GitHubLanguageShare>? Languages = null)
 {
+    /// <summary>Non-null language breakdown, ordered by bytes descending.</summary>
+    public IReadOnlyList<GitHubLanguageShare> LanguageShares => Languages ?? [];
+
     public GitHubRepoInfo WithActivity(GitHubRepoActivity activity) => this with
     {
         LatestReleaseTag = activity.LatestReleaseTag,

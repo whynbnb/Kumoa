@@ -772,4 +772,8 @@
   <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">非自定义的 GitHub 仓库链接标题会统一为 owner/repo；如果你在编辑窗口中手动改过标题，则会保留自定义标题。</x:String>
   <x:String x:Key="LinkCleanupTitleChangeLabel">统一标题为：</x:String>
   <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">将把该链接的网址从 {0} 清理为 {1}，并把标题从「{2}」统一为「{3}」。操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="DetailLanguages">语言分布</x:String>
+  <x:String x:Key="ListUpdatedAtFormat">更新于 {0}</x:String>
+  <x:String x:Key="DetailMetaUpdated">更新时间</x:String>
+  <x:String x:Key="MoreLanguagesFormat">+{0}</x:String>
 </ResourceDictionary>

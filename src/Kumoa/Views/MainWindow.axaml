@@ -449,6 +449,9 @@
                     <TextBlock Text="{Binding ListSummaryText}" Classes="muted" IsVisible="{Binding HasListSummary}"
                                TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding ListSummaryText}" />
+                    <TextBlock Text="{Binding ListMetaText}" Classes="caption" IsVisible="{Binding HasListMeta}"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding ListMetaText}" />
                     <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,0,0" IsVisible="{Binding HasTags}">
                       <ItemsControl ItemsSource="{Binding VisibleTags}">
                         <ItemsControl.ItemsPanel>
@@ -882,6 +885,33 @@
                           </Border>
                         </Grid>
 
+                        <!-- Language breakdown (GitHub /languages) -->
+                        <StackPanel Spacing="6" IsVisible="{Binding HasGitHubLanguageChips}">
+                          <TextBlock Text="{DynamicResource DetailLanguages}" Classes="caption" FontWeight="Medium" />
+                          <ItemsControl ItemsSource="{Binding GitHubLanguageChips}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <WrapPanel />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:GitHubLanguageChip">
+                                <Border Classes="tag neutral" Margin="0,0,6,6" ToolTip.Tip="{Binding TooltipText}">
+                                  <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Ellipse Width="8" Height="8" Fill="{Binding Color}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" />
+                                    <TextBlock Text="{Binding PercentText}" IsVisible="{Binding HasPercent}"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                  </StackPanel>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Border Classes="tag neutral" HorizontalAlignment="Left" IsVisible="{Binding HasHiddenLanguages}">
+                            <TextBlock Text="{Binding MoreLanguagesText}" />
+                          </Border>
+                        </StackPanel>
+
                         <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasGitHubLicense}">
                           <TextBlock Text="{DynamicResource DetailLicense}" Classes="caption" Margin="0,0,10,0" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="1" Text="{Binding GitHubLicenseText}" FontSize="12"
@@ -1026,13 +1056,15 @@
                   <!-- Metadata -->
                   <StackPanel Spacing="9">
                     <TextBlock Text="{DynamicResource DetailMetaTitle}" Classes="sectionLabel" />
-                    <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
+                    <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7">
                       <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource DetailMetaSource}" Classes="caption" />
                       <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SourceText}" Classes="muted" TextWrapping="Wrap" />
                       <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource DetailMetaFolder}" Classes="caption" />
                       <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FolderText}" Classes="muted" TextWrapping="Wrap" />
                       <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource DetailMetaAdded}" Classes="caption" />
                       <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AddedText}" Classes="muted" />
+                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource DetailMetaUpdated}" Classes="caption" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding UpdatedAtText}" Classes="muted" />
                     </Grid>
                   </StackPanel>
 

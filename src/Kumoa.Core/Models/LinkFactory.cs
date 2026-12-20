@@ -53,13 +53,21 @@ public static class LinkFactory
 
     public static void ApplyGitHubInfo(LinkRecord link, GitHubRepoInfo info)
     {
+        var languages = (info.Languages ?? [])
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name) && l.Bytes > 0)
+            .OrderByDescending(l => l.Bytes)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         link.IsGitHub = true;
         link.GitHubOwner = info.Owner;
         link.GitHubRepo = info.Name;
         link.GitHubDescription = info.Description;
         link.GitHubStars = info.Stars;
         link.GitHubForks = info.Forks;
-        link.GitHubLanguage = info.Language;
+        link.GitHubLanguage = !string.IsNullOrWhiteSpace(info.Language)
+            ? info.Language
+            : languages.FirstOrDefault()?.Name ?? string.Empty;
+        link.GitHubLanguages = languages;
         link.GitHubTopics = info.Topics.ToList();
         link.GitHubLicense = info.License;
         link.GitHubHomepage = info.Homepage;

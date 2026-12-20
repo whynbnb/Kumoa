@@ -1544,9 +1544,18 @@ public sealed class LinkRepository
         CancellationToken ct = default)
     {
         var topicsJson = JsonSerializer.Serialize(info.Topics);
+        var languages = (info.Languages ?? [])
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name) && l.Bytes > 0)
+            .OrderByDescending(l => l.Bytes)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var languagesJson = JsonSerializer.Serialize(languages);
+        var primaryLanguage = !string.IsNullOrWhiteSpace(info.Language)
+            ? info.Language
+            : languages.FirstOrDefault()?.Name ?? string.Empty;
         var ghTags = new List<string> { "github" };
-        if (!string.IsNullOrWhiteSpace(info.Language))
-            ghTags.Add(info.Language);
+        if (!string.IsNullOrWhiteSpace(primaryLanguage))
+            ghTags.Add(primaryLanguage);
         ghTags.AddRange(info.Topics.Take(4));
         if (extraTags is not null)
             ghTags.AddRange(extraTags);
@@ -1566,7 +1575,8 @@ public sealed class LinkRepository
                 entity.GitHubDescription = info.Description;
                 entity.GitHubStars = info.Stars;
                 entity.GitHubForks = info.Forks;
-                entity.GitHubLanguage = info.Language;
+                entity.GitHubLanguage = primaryLanguage;
+                entity.GitHubLanguagesJson = languagesJson;
                 entity.GitHubTopicsJson = topicsJson;
                 entity.GitHubLicense = info.License;
                 entity.GitHubHomepage = info.Homepage;
@@ -2679,6 +2689,7 @@ public sealed class LinkRepository
             GitHubStars = link.GitHubStars,
             GitHubForks = link.GitHubForks,
             GitHubLanguage = link.GitHubLanguage,
+            GitHubLanguagesJson = JsonSerializer.Serialize(link.GitHubLanguages),
             GitHubTopicsJson = JsonSerializer.Serialize(link.GitHubTopics),
             GitHubLicense = link.GitHubLicense,
             GitHubHomepage = link.GitHubHomepage,
@@ -2738,6 +2749,7 @@ public sealed class LinkRepository
         GitHubStars = entity.GitHubStars,
         GitHubForks = entity.GitHubForks,
         GitHubLanguage = entity.GitHubLanguage,
+        GitHubLanguages = DeserializeLanguages(entity.GitHubLanguagesJson),
         GitHubTopics = DeserializeTopics(entity.GitHubTopicsJson),
         GitHubLicense = entity.GitHubLicense,
         GitHubHomepage = entity.GitHubHomepage,
@@ -2754,6 +2766,24 @@ public sealed class LinkRepository
         GitHubDmca = entity.GitHubDmca ?? false,
         Tags = [.. tags],
     };
+
+    private static List<GitHubLanguageShare> DeserializeLanguages(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+        try
+        {
+            return (JsonSerializer.Deserialize<List<GitHubLanguageShare>>(json) ?? [])
+                .Where(l => !string.IsNullOrWhiteSpace(l.Name) && l.Bytes > 0)
+                .OrderByDescending(l => l.Bytes)
+                .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     private static List<string> DeserializeTopics(string? json)
     {

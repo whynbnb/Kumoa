@@ -10,6 +10,11 @@ using Kumoa.Services;
 namespace Kumoa.ViewModels;
 
 /// <summary>Presentation wrapper around a <see cref="LinkRecord"/> used in the link list and detail panel.</summary>
+public sealed record GitHubLanguageChip(string Name, string PercentText, IBrush Color, string TooltipText)
+{
+    public bool HasPercent => !string.IsNullOrEmpty(PercentText);
+}
+
 public sealed partial class LinkItemViewModel : ObservableObject
 {
     private static readonly Color[] AvatarColors =
@@ -17,6 +22,32 @@ public sealed partial class LinkItemViewModel : ObservableObject
         Color.Parse("#5B7CFA"), Color.Parse("#E08A3C"), Color.Parse("#3BA7C9"), Color.Parse("#C7659A"),
         Color.Parse("#8B6FE0"), Color.Parse("#D4A03C"), Color.Parse("#D46B5E"), Color.Parse("#4E8FB8"),
     ];
+
+    private static readonly Color[] LanguageFallbackColors =
+    [
+        Color.Parse("#5B7CFA"), Color.Parse("#E08A3C"), Color.Parse("#3BA7C9"), Color.Parse("#C7659A"),
+        Color.Parse("#8B6FE0"), Color.Parse("#D4A03C"), Color.Parse("#D46B5E"), Color.Parse("#4E8FB8"),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, Color> LanguageColors =
+        new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Assembly"] = Color.Parse("#A67C52"), ["Batchfile"] = Color.Parse("#8FA31E"),
+            ["C"] = Color.Parse("#7D8590"), ["C#"] = Color.Parse("#3B9A5C"), ["C++"] = Color.Parse("#F34B7D"),
+            ["CMake"] = Color.Parse("#D15A4A"), ["CSS"] = Color.Parse("#8B6FE0"), ["Clojure"] = Color.Parse("#DB5855"),
+            ["Dart"] = Color.Parse("#2BB8C4"), ["Dockerfile"] = Color.Parse("#4E8FB8"), ["Elixir"] = Color.Parse("#9B6BB8"),
+            ["Erlang"] = Color.Parse("#C1579E"), ["F#"] = Color.Parse("#7C67C9"), ["Go"] = Color.Parse("#2AA9D6"),
+            ["Haskell"] = Color.Parse("#7A66B8"), ["HTML"] = Color.Parse("#E8623A"), ["Java"] = Color.Parse("#C98A2E"),
+            ["JavaScript"] = Color.Parse("#E5C542"), ["Jupyter Notebook"] = Color.Parse("#DA5B0B"),
+            ["Kotlin"] = Color.Parse("#A97BFF"), ["Lua"] = Color.Parse("#3E6BE0"), ["Makefile"] = Color.Parse("#6B8E23"),
+            ["Markdown"] = Color.Parse("#5B8DEF"), ["Nim"] = Color.Parse("#E0B33A"), ["Objective-C"] = Color.Parse("#4F8BE8"),
+            ["OCaml"] = Color.Parse("#E08A3C"), ["Perl"] = Color.Parse("#3BA7C9"), ["PHP"] = Color.Parse("#7B86C9"),
+            ["PowerShell"] = Color.Parse("#4A6FA5"), ["Python"] = Color.Parse("#4B8BBE"), ["R"] = Color.Parse("#4F86C6"),
+            ["Racket"] = Color.Parse("#9F5AA8"), ["Ruby"] = Color.Parse("#D9534F"), ["Rust"] = Color.Parse("#D9A080"),
+            ["Scala"] = Color.Parse("#C22D40"), ["Shell"] = Color.Parse("#6FBF6A"), ["Svelte"] = Color.Parse("#FF5A2E"),
+            ["Swift"] = Color.Parse("#F06A45"), ["TypeScript"] = Color.Parse("#4A8FE2"), ["Vue"] = Color.Parse("#4FC08D"),
+            ["Zig"] = Color.Parse("#EC915C"),
+        };
 
     private readonly LocalizationService _loc;
     private readonly Action<LinkItemViewModel> _checkedChanged;
@@ -103,10 +134,71 @@ public sealed partial class LinkItemViewModel : ObservableObject
         : string.Empty;
     public bool HasGitHubDescription => !string.IsNullOrWhiteSpace(Model.GitHubDescription);
     public string GitHubDescriptionText => HasGitHubDescription ? Model.GitHubDescription : _loc.Get("DetailGitHubDescriptionEmpty");
-    public bool HasGitHubLanguage => !string.IsNullOrWhiteSpace(Model.GitHubLanguage);
+    private IReadOnlyList<GitHubLanguageShare> GetLanguageShares()
+    {
+        var list = Model.GitHubLanguages
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name) && l.Bytes > 0)
+            .OrderByDescending(l => l.Bytes)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (list.Count == 0 && !string.IsNullOrWhiteSpace(Model.GitHubLanguage))
+            list.Add(new GitHubLanguageShare(Model.GitHubLanguage.Trim(), 0));
+        return list;
+    }
+
+    private IReadOnlyList<GitHubLanguageChip> BuildLanguageChips(int max)
+    {
+        var shares = GetLanguageShares();
+        var total = shares.Sum(l => l.Bytes);
+        var chips = new List<GitHubLanguageChip>();
+        foreach (var share in shares.Take(max))
+        {
+            var percentText = string.Empty;
+            if (total > 0 && share.Bytes > 0)
+            {
+                var percent = share.Bytes * 100d / total;
+                percentText = percent < 0.1
+                    ? "<0.1%"
+                    : percent.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+            }
+            var tooltip = percentText.Length > 0 ? $"{share.Name} · {percentText}" : share.Name;
+            chips.Add(new GitHubLanguageChip(share.Name, percentText, GetLanguageBrush(share.Name), tooltip));
+        }
+        return chips;
+    }
+
+    private static IBrush GetLanguageBrush(string name)
+    {
+        if (LanguageColors.TryGetValue(name.Trim(), out var color))
+            return new SolidColorBrush(color);
+        var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(name.Trim());
+        return new SolidColorBrush(LanguageFallbackColors[(hash & 0x7FFFFFFF) % LanguageFallbackColors.Length]);
+    }
+
+    public bool HasGitHubLanguage => GetLanguageShares().Count > 0;
     public bool HasGitHubLicense => !string.IsNullOrWhiteSpace(Model.GitHubLicense);
     public string GitHubLanguageText => Model.GitHubLanguage;
-    public string GitHubLanguageDisplay => string.IsNullOrWhiteSpace(Model.GitHubLanguage) ? "—" : Model.GitHubLanguage;
+    public string GitHubLanguageDisplay
+    {
+        get
+        {
+            var primary = GetLanguageShares().FirstOrDefault()?.Name;
+            return string.IsNullOrWhiteSpace(primary) ? "—" : primary;
+        }
+    }
+    public IReadOnlyList<GitHubLanguageChip> GitHubLanguageChips => BuildLanguageChips(6);
+    public bool HasGitHubLanguageChips => GetLanguageShares().Count > 0;
+    public int HiddenLanguageCount => Math.Max(0, GetLanguageShares().Count - 6);
+    public bool HasHiddenLanguages => HiddenLanguageCount > 0;
+    public string MoreLanguagesText => _loc.Format("MoreLanguagesFormat", HiddenLanguageCount);
+    public string GitHubLanguagesSummary
+    {
+        get
+        {
+            var chips = BuildLanguageChips(2);
+            return string.Join(" · ", chips.Select(c => c.HasPercent ? $"{c.Name} {c.PercentText}" : c.Name));
+        }
+    }
     public string GitHubLicenseText => Model.GitHubLicense;
     public string CategoryText => Model.Category;
     public bool HasGitHubTopics => Model.GitHubTopics.Count > 0;
@@ -324,6 +416,37 @@ public sealed partial class LinkItemViewModel : ObservableObject
 
     public string FolderText => string.IsNullOrWhiteSpace(Model.FolderPath) ? _loc.Get("DetailNoFolder") : Model.FolderPath;
     public string AddedText => Model.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Most recent meaningful update: GitHub's latest commit for repositories, otherwise the last analysis/import.</summary>
+    private DateTimeOffset LastUpdatedAtUtc
+    {
+        get
+        {
+            if (Model.HasGitHubRepo)
+                return Model.GitHubLatestCommitAtUtc ?? Model.GitHubSyncedAtUtc ?? Model.AnalyzedAtUtc ?? Model.ImportedAtUtc;
+            return Model.AnalyzedAtUtc ?? Model.GitHubSyncedAtUtc ?? Model.ImportedAtUtc;
+        }
+    }
+
+    public string UpdatedAtText => LastUpdatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    public string ListUpdatedText => _loc.Format("ListUpdatedAtFormat",
+        LastUpdatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+    public bool HasListMeta => true;
+    public string ListMetaText
+    {
+        get
+        {
+            var pieces = new List<string>();
+            var languages = HasGitHubRepo ? GitHubLanguagesSummary : string.Empty;
+            if (!string.IsNullOrWhiteSpace(languages))
+                pieces.Add(languages);
+            pieces.Add(ListUpdatedText);
+            if (!string.IsNullOrWhiteSpace(Model.FolderPath))
+                pieces.Add(Model.FolderPath);
+            return string.Join("  ·  ", pieces);
+        }
+    }
 
     private static string FormatCompact(int value) => value switch
     {

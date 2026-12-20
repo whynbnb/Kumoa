@@ -138,6 +138,10 @@ public sealed class LinkEntity : ISoftDelete
     [Column(StringLength = 64, IsNullable = false)]
     public string GitHubLanguage { get; set; } = string.Empty;
 
+    /// <summary>JSON array of language shares (name + bytes); nullable for old databases.</summary>
+    [Column(StringLength = 4000, IsNullable = true)]
+    public string? GitHubLanguagesJson { get; set; }
+
     /// <summary>JSON array of repository topics.</summary>
     [Column(IsNullable = false)]
     public string GitHubTopicsJson { get; set; } = "[]";

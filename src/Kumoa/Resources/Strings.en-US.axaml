@@ -772,4 +772,8 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">Non-customized GitHub repository titles are unified to owner/repo; titles you manually edit in the edit window are treated as custom and preserved.</x:String>
   <x:String x:Key="LinkCleanupTitleChangeLabel">Unified title:</x:String>
   <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">This will clean the link URL from {0} to {1} and unify its title from “{2}” to “{3}”. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="DetailLanguages">Languages</x:String>
+  <x:String x:Key="ListUpdatedAtFormat">Updated {0}</x:String>
+  <x:String x:Key="DetailMetaUpdated">Updated</x:String>
+  <x:String x:Key="MoreLanguagesFormat">+{0}</x:String>
 </ResourceDictionary>

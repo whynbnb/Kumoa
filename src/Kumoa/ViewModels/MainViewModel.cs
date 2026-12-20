@@ -1004,6 +1004,7 @@ public sealed partial class MainViewModel : ObservableObject
             link.DisplayTitle, link.Url, link.Summary, link.Description, link.Category,
             link.FolderPath, link.Domain, tags, link.SourceBrowser,
             link.GitHubOwner, link.GitHubRepo, link.GitHubDescription, link.GitHubLanguage,
+            string.Join(' ', link.GitHubLanguages.Select(l => l.Name)),
             string.Join(' ', link.GitHubTopics));
     }
 

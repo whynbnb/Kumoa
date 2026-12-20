@@ -77,6 +77,14 @@ public static class LinkAnalysisPromptBuilder
                 builder.AppendLine($"- Description: {Clip(repo.Description, 600)}");
             if (!string.IsNullOrWhiteSpace(repo.Language))
                 builder.AppendLine($"- Primary language: {repo.Language}");
+            var languageShares = repo.LanguageShares;
+            var languageTotal = languageShares.Sum(l => l.Bytes);
+            if (languageShares.Count > 0 && languageTotal > 0)
+            {
+                var breakdown = string.Join(", ", languageShares.Take(8).Select(l =>
+                    $"{l.Name} {(l.Bytes * 100d / languageTotal).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%"));
+                builder.AppendLine($"- Languages: {breakdown}");
+            }
             builder.AppendLine($"- Stars: {repo.Stars}; Forks: {repo.Forks}");
             if (repo.Topics.Count > 0)
                 builder.AppendLine($"- Topics: {string.Join(", ", repo.Topics.Take(16))}");

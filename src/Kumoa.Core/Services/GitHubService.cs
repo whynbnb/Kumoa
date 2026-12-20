@@ -59,6 +59,11 @@ public sealed partial class GitHubService
                 }
             }
 
+            var language = GetString(root, "language");
+            var languages = await GetLanguagesAsync(owner, repo, token, ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(language) && languages.Count > 0)
+                language = languages[0].Name;
+
             return new GitHubRepoInfo(
                 Owner: GetString(root, "owner", "login", fallback: owner),
                 Name: GetString(root, "name", fallback: repo),
@@ -66,18 +71,52 @@ public sealed partial class GitHubService
                 Description: GetString(root, "description"),
                 Stars: GetInt(root, "stargazers_count"),
                 Forks: GetInt(root, "forks_count"),
-                Language: GetString(root, "language"),
+                Language: language,
                 Topics: topics,
                 License: GetString(root, "license", "spdx_id") is { Length: > 0 } license && license != "NOASSERTION" ? license : string.Empty,
                 Homepage: GetString(root, "homepage"),
                 DefaultBranch: GetString(root, "default_branch"),
                 HtmlUrl: GetString(root, "html_url", fallback: $"https://github.com/{owner}/{repo}"),
-                Archived: root.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True);
+                Archived: root.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True,
+                Languages: languages);
         }
         catch (JsonException ex)
         {
             throw new GitHubApiException(HttpStatusCode.BadGateway, $"Unexpected GitHub response: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Fetches the repository language breakdown (bytes per language, sorted by bytes descending).
+    /// Failures are swallowed because the breakdown is supplementary metadata.
+    /// </summary>
+    public async Task<IReadOnlyList<GitHubLanguageShare>> GetLanguagesAsync(
+        string owner,
+        string repo,
+        string? token,
+        CancellationToken ct = default)
+    {
+        var url = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/languages";
+        using var document = await TryGetJsonAsync(url, token, "application/vnd.github+json", ct).ConfigureAwait(false);
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return [];
+
+        var result = new List<GitHubLanguageShare>();
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.Number &&
+                property.Value.TryGetInt64(out var bytes) &&
+                bytes > 0 &&
+                !string.IsNullOrWhiteSpace(property.Name))
+            {
+                result.Add(new GitHubLanguageShare(property.Name, bytes));
+            }
+        }
+
+        return result
+            .OrderByDescending(l => l.Bytes)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>

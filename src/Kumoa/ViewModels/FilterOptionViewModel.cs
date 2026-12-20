@@ -22,12 +22,16 @@ public sealed partial class FilterOptionViewModel : ObservableObject
 
     public string Key { get; }
     public string DisplayName { get; }
-    public int Count { get; }
     public string Tooltip { get; }
     public string CountText => Count.ToString();
 
     [ObservableProperty]
+    public partial int Count { get; set; }
+
+    [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    partial void OnCountChanged(int value) => OnPropertyChanged(nameof(CountText));
 
     [RelayCommand]
     private void Select() => _onSelect(Key);
@@ -70,12 +74,16 @@ public sealed partial class AdvancedFolderOptionViewModel : ObservableObject
     public string DisplayName { get; }
     public string Tooltip { get; }
     public int Depth { get; }
-    public int Count { get; }
     public string CountText => Count.ToString();
     public Thickness IndentMargin => new(Depth * 10, 0, 0, 0);
 
     [ObservableProperty]
+    public partial int Count { get; set; }
+
+    [ObservableProperty]
     public partial bool IsIncluded { get; set; }
+
+    partial void OnCountChanged(int value) => OnPropertyChanged(nameof(CountText));
 
     [ObservableProperty]
     public partial bool IsExcluded { get; set; }

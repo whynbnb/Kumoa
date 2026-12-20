@@ -44,14 +44,18 @@ public sealed partial class FolderOptionViewModel : ObservableObject
     public string DisplayName { get; }
     public string Tooltip { get; }
     public int Depth { get; }
-    public int Count { get; }
     public string CountText => Count.ToString();
     public bool HasChildren { get; }
     public bool HasNoChildren => !HasChildren;
     public Thickness IndentMargin => new(Depth * 12, 0, 0, 0);
 
     [ObservableProperty]
+    public partial int Count { get; set; }
+
+    [ObservableProperty]
     public partial bool IsSelected { get; set; }
+
+    partial void OnCountChanged(int value) => OnPropertyChanged(nameof(CountText));
 
     [ObservableProperty]
     public partial bool IsExpanded { get; set; }

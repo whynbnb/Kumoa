@@ -119,15 +119,15 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Raised after navigating to a link from the floating batch queue so the list can scroll it into view.</summary>
     public event Action<string>? LinkNavigationRequested;
 
-    public ObservableCollection<LinkItemViewModel> Links { get; } = [];
+    public BulkObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<AnalysisBatchItemViewModel> BatchItems { get; } = [];
-    public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
-    public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
+    public BulkObservableCollection<FolderOptionViewModel> Folders { get; } = [];
+    public BulkObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> CategoryFilters { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> DomainFilters { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> StatusFilters { get; } = [];
-    public ObservableCollection<AdvancedFolderOptionViewModel> AdvancedFolders { get; } = [];
+    public BulkObservableCollection<AdvancedFolderOptionViewModel> AdvancedFolders { get; } = [];
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
@@ -585,14 +585,14 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.SetArchivedAsync(record.Id, target);
-            await ReloadLinksAsync(record.Id);
+            ApplyArchiveToMemory(record.Id, target);
             ShowToast(
                 _loc.Get(target ? "ToastArchived" : "ToastUnarchived"),
                 actionText: _loc.Get("ToastUndo"),
                 action: async () =>
                 {
                     await _services.Repository.SetArchivedAsync(record.Id, !target);
-                    await ReloadLinksAsync(record.Id);
+                    ApplyArchiveToMemory(record.Id, !target);
                     ShowToast(_loc.Get(target ? "ToastUnarchived" : "ToastArchived"));
                 });
         }
@@ -600,6 +600,25 @@ public sealed partial class MainViewModel : ObservableObject
         {
             ShowToast(ex.Message, isError: true);
         }
+    }
+
+    private void ApplyArchiveToMemory(string linkId, bool isArchived)
+    {
+        var index = _allLinks.FindIndex(l => string.Equals(l.Id, linkId, StringComparison.Ordinal));
+        if (index >= 0)
+        {
+            var current = _allLinks[index];
+            if (current.IsArchived != isArchived)
+            {
+                var updated = current.Clone();
+                updated.IsArchived = isArchived;
+                updated.ArchivedAtUtc = isArchived ? DateTimeOffset.UtcNow : null;
+                _allLinks[index] = updated;
+            }
+        }
+
+        _currentLinkId = linkId;
+        RebuildView();
     }
 
     partial void OnAnalyzingProgressTextChanged(string value) => NotifyStatusBar();
@@ -753,18 +772,23 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshFilterOptions()
     {
+        RefreshFolderOptions();
+        RefreshTagOptions();
         NotifyFilterFlags();
-        Folders.Clear();
+    }
+
+    private Dictionary<string, int> ComputeFolderCounts()
+    {
         var childrenByParent = GetFolderChildren();
         var directCounts = _allLinks
             .Where(l => !string.IsNullOrEmpty(l.FolderId))
             .GroupBy(l => l.FolderId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-        var subtreeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         int CountFor(string folderId)
         {
-            if (subtreeCounts.TryGetValue(folderId, out var cached))
+            if (counts.TryGetValue(folderId, out var cached))
                 return cached;
             var total = directCounts.GetValueOrDefault(folderId);
             if (childrenByParent.TryGetValue(folderId, out var children))
@@ -772,10 +796,21 @@ public sealed partial class MainViewModel : ObservableObject
                 foreach (var child in children)
                     total += CountFor(child.Id);
             }
-            subtreeCounts[folderId] = total;
+            counts[folderId] = total;
             return total;
         }
 
+        foreach (var folder in _allFolders)
+            CountFor(folder.Id);
+        return counts;
+    }
+
+    private void RefreshFolderOptions()
+    {
+        var childrenByParent = GetFolderChildren();
+        var folderCounts = ComputeFolderCounts();
+
+        var folderRows = new List<FolderOptionViewModel>();
         void AppendFolders(string parentId, int depth)
         {
             if (!childrenByParent.TryGetValue(parentId, out var children))
@@ -784,12 +819,12 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 var hasChildren = childrenByParent.TryGetValue(folder.Id, out var nested) && nested.Count > 0;
                 var isExpanded = !_collapsedFolderIds.Contains(folder.Id);
-                Folders.Add(new FolderOptionViewModel(
+                folderRows.Add(new FolderOptionViewModel(
                     folder.Id,
                     folder.Name,
                     folder.Path,
                     depth,
-                    CountFor(folder.Id),
+                    folderCounts.GetValueOrDefault(folder.Id),
                     string.Equals(_folderFilter, folder.Id, StringComparison.Ordinal),
                     hasChildren,
                     isExpanded,
@@ -804,24 +839,24 @@ public sealed partial class MainViewModel : ObservableObject
                     AppendFolders(folder.Id, depth + 1);
             }
         }
-
         AppendFolders(string.Empty, 0);
+        Folders.ReplaceAll(folderRows);
 
         _advancedIncludeFolderIds.RemoveWhere(id => _allFolders.All(f => !string.Equals(f.Id, id, StringComparison.Ordinal)));
         _advancedExcludeFolderIds.RemoveWhere(id => _allFolders.All(f => !string.Equals(f.Id, id, StringComparison.Ordinal)));
-        AdvancedFolders.Clear();
+        var advancedRows = new List<AdvancedFolderOptionViewModel>();
         void AppendAdvancedFolders(string parentId, int depth)
         {
             if (!childrenByParent.TryGetValue(parentId, out var children))
                 return;
             foreach (var folder in children)
             {
-                AdvancedFolders.Add(new AdvancedFolderOptionViewModel(
+                advancedRows.Add(new AdvancedFolderOptionViewModel(
                     folder.Id,
                     folder.Name,
                     folder.Path,
                     depth,
-                    CountFor(folder.Id),
+                    folderCounts.GetValueOrDefault(folder.Id),
                     _advancedIncludeFolderIds.Contains(folder.Id),
                     _advancedExcludeFolderIds.Contains(folder.Id),
                     ToggleAdvancedInclude,
@@ -830,25 +865,91 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
         AppendAdvancedFolders(string.Empty, 0);
+        AdvancedFolders.ReplaceAll(advancedRows);
+        OnPropertyChanged(nameof(HasFolders));
+        OnPropertyChanged(nameof(HasNoFolders));
         OnPropertyChanged(nameof(HasAdvancedFolders));
         OnPropertyChanged(nameof(HasNoAdvancedFolders));
+    }
 
-        Tags.Clear();
-        foreach (var group in _allLinks
-                     .SelectMany(l => l.Tags)
-                     .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
-                     .OrderByDescending(g => g.Count())
-                     .ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+    private void UpdateFolderCounts()
+    {
+        if (Folders.Count == 0 && AdvancedFolders.Count == 0)
+            return;
+        var folderCounts = ComputeFolderCounts();
+        foreach (var folder in Folders)
+            folder.Count = folderCounts.GetValueOrDefault(folder.Key);
+        foreach (var folder in AdvancedFolders)
+            folder.Count = folderCounts.GetValueOrDefault(folder.Key);
+    }
+
+    private void RefreshTagOptions()
+    {
+        var desired = _allLinks
+            .SelectMany(l => l.Tags)
+            .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name: g.Key, Count: g.Count()))
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        if (Tags.Count == 0)
         {
-            var name = group.Key;
-            Tags.Add(new FilterOptionViewModel(
-                name,
-                "#" + name,
-                group.Count(),
-                string.Equals(_tagFilter, name, StringComparison.OrdinalIgnoreCase),
-                "#" + name,
-                ToggleTag));
+            if (desired.Count > 0)
+            {
+                Tags.ReplaceAll(desired.Select(tag => new FilterOptionViewModel(
+                    tag.Name,
+                    "#" + tag.Name,
+                    tag.Count,
+                    string.Equals(_tagFilter, tag.Name, StringComparison.OrdinalIgnoreCase),
+                    "#" + tag.Name,
+                    ToggleTag)));
+            }
+            return;
         }
+
+        var existing = new Dictionary<string, FilterOptionViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tag in Tags)
+            existing[tag.Key] = tag;
+
+        var desiredKeys = new HashSet<string>(desired.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
+        for (var i = Tags.Count - 1; i >= 0; i--)
+        {
+            if (!desiredKeys.Contains(Tags[i].Key))
+                Tags.RemoveAt(i);
+        }
+
+        foreach (var (name, count) in desired)
+        {
+            if (existing.TryGetValue(name, out var tag))
+            {
+                tag.Count = count;
+                var isSelected = string.Equals(_tagFilter, name, StringComparison.OrdinalIgnoreCase);
+                if (tag.IsSelected != isSelected)
+                    tag.IsSelected = isSelected;
+            }
+            else
+            {
+                Tags.Add(new FilterOptionViewModel(
+                    name,
+                    "#" + name,
+                    count,
+                    string.Equals(_tagFilter, name, StringComparison.OrdinalIgnoreCase),
+                    "#" + name,
+                    ToggleTag));
+            }
+        }
+    }
+
+    private void UpdateSidebarSelectionFlags()
+    {
+        NotifyFilterFlags();
+        foreach (var folder in Folders)
+            folder.IsSelected = _folderFilter is not null &&
+                                string.Equals(folder.Key, _folderFilter, StringComparison.Ordinal);
+        foreach (var tag in Tags)
+            tag.IsSelected = _tagFilter is not null &&
+                             string.Equals(tag.Key, _tagFilter, StringComparison.OrdinalIgnoreCase);
     }
 
     private void RefreshDetailFilterOptions()
@@ -997,7 +1098,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _tagFilter = null;
         _filterKind = "all";
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
 
@@ -1005,7 +1106,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!_collapsedFolderIds.Add(key))
             _collapsedFolderIds.Remove(key);
-        RefreshFilterOptions();
+        RefreshFolderOptions();
     }
 
     public void ExpandFolder(string folderId) => _collapsedFolderIds.Remove(folderId);
@@ -1194,7 +1295,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _folderFilter = null;
         _filterKind = "all";
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
 
@@ -1208,7 +1309,7 @@ public sealed partial class MainViewModel : ObservableObject
         _filterKind = kind;
         _folderFilter = null;
         _tagFilter = null;
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
 
@@ -1220,7 +1321,7 @@ public sealed partial class MainViewModel : ObservableObject
         _folderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
 
@@ -1234,8 +1335,7 @@ public sealed partial class MainViewModel : ObservableObject
         _folderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
-        NotifyFilterFlags();
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
 
@@ -1319,61 +1419,91 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         var filtered = query.ToList();
+        var useBulkReplace = resetScroll || Math.Abs(Links.Count - filtered.Count) > 80;
         if (!resetScroll)
             ListRebuildStarting?.Invoke();
         _suppressViewRefresh = true;
         var previousSelected = SelectedLink;
         var previousSelectedIndex = previousSelected is null ? -1 : Links.IndexOf(previousSelected);
-
-        // Synchronise the collection in place instead of Clear()+Add() so the ScrollViewer keeps
-        // its offset and cards do not get recreated on analysis progress, archiving or favorite changes.
-        var desiredIds = filtered.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        for (var i = Links.Count - 1; i >= 0; i--)
-        {
-            if (!desiredIds.Contains(Links[i].Id))
-                Links.RemoveAt(i);
-        }
-
         var selectedUpdated = false;
-        for (var i = 0; i < filtered.Count; i++)
+
+        if (useBulkReplace)
         {
-            var record = filtered[i];
-            if (i < Links.Count && string.Equals(Links[i].Id, record.Id, StringComparison.Ordinal))
+            // Bulk replace raises one Reset notification instead of thousands of per-item changes.
+            var existingById = new Dictionary<string, LinkItemViewModel>(StringComparer.Ordinal);
+            foreach (var item in Links)
+                existingById[item.Id] = item;
+
+            var nextItems = new List<LinkItemViewModel>(filtered.Count);
+            foreach (var record in filtered)
             {
-                if (SyncLinkItem(Links[i], record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
-                    selectedUpdated = true;
-                continue;
+                if (existingById.TryGetValue(record.Id, out var existing))
+                {
+                    if (SyncLinkItem(existing, record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
+                        selectedUpdated = true;
+                    nextItems.Add(existing);
+                }
+                else
+                {
+                    nextItems.Add(new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
+                    {
+                        IsChecked = _checkedIds.Contains(record.Id),
+                    });
+                }
+            }
+            Links.ReplaceAll(nextItems);
+        }
+        else
+        {
+            // Synchronise the collection in place so the ScrollViewer keeps its offset and cards do
+            // not get recreated on analysis progress, archiving or favorite changes.
+            var desiredIds = filtered.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+            for (var i = Links.Count - 1; i >= 0; i--)
+            {
+                if (!desiredIds.Contains(Links[i].Id))
+                    Links.RemoveAt(i);
             }
 
-            var existingIndex = -1;
-            for (var j = i + 1; j < Links.Count; j++)
+            for (var i = 0; i < filtered.Count; i++)
             {
-                if (string.Equals(Links[j].Id, record.Id, StringComparison.Ordinal))
+                var record = filtered[i];
+                if (i < Links.Count && string.Equals(Links[i].Id, record.Id, StringComparison.Ordinal))
                 {
-                    existingIndex = j;
-                    break;
+                    if (SyncLinkItem(Links[i], record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
+                        selectedUpdated = true;
+                    continue;
+                }
+
+                var existingIndex = -1;
+                for (var j = i + 1; j < Links.Count; j++)
+                {
+                    if (string.Equals(Links[j].Id, record.Id, StringComparison.Ordinal))
+                    {
+                        existingIndex = j;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0)
+                {
+                    var existing = Links[existingIndex];
+                    Links.Move(existingIndex, i);
+                    if (SyncLinkItem(existing, record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
+                        selectedUpdated = true;
+                }
+                else
+                {
+                    var item = new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
+                    {
+                        IsChecked = _checkedIds.Contains(record.Id),
+                    };
+                    Links.Insert(i, item);
                 }
             }
 
-            if (existingIndex >= 0)
-            {
-                var existing = Links[existingIndex];
-                Links.Move(existingIndex, i);
-                if (SyncLinkItem(existing, record) && string.Equals(record.Id, idToKeep, StringComparison.Ordinal))
-                    selectedUpdated = true;
-            }
-            else
-            {
-                var item = new LinkItemViewModel(record, _loc, OnItemCheckedChanged, ToggleFavoriteAsync)
-                {
-                    IsChecked = _checkedIds.Contains(record.Id),
-                };
-                Links.Insert(i, item);
-            }
+            while (Links.Count > filtered.Count)
+                Links.RemoveAt(Links.Count - 1);
         }
-
-        while (Links.Count > filtered.Count)
-            Links.RemoveAt(Links.Count - 1);
 
         LinkItemViewModel? toSelect = null;
         if (idToKeep is not null)
@@ -1569,13 +1699,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task MoveLinksCoreAsync(IReadOnlyList<string> ids, string? targetId)
     {
-        var previousFolders = _allLinks
-            .Where(l => ids.Contains(l.Id))
-            .ToDictionary(l => l.Id, l => l.FolderId, StringComparer.Ordinal);
+        var idSet = ids.ToHashSet(StringComparer.Ordinal);
+        var previousFolders = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var link in _allLinks)
+        {
+            if (idSet.Contains(link.Id))
+                previousFolders[link.Id] = link.FolderId;
+        }
+
         try
         {
             var moved = await _services.Repository.MoveLinksAsync(ids, targetId);
-            await ReloadLinksAsync();
+            var normalizedTarget = targetId ?? string.Empty;
+            var assignments = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var id in previousFolders.Keys)
+                assignments[id] = normalizedTarget;
+            ApplyFolderAssignmentsToMemory(assignments);
             var targetName = string.IsNullOrEmpty(targetId)
                 ? _loc.Get("CleanupUnfiled")
                 : _allFolders.FirstOrDefault(f => string.Equals(f.Id, targetId, StringComparison.Ordinal))?.Path
@@ -1587,7 +1726,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     foreach (var group in previousFolders.GroupBy(pair => pair.Value, StringComparer.Ordinal))
                         await _services.Repository.MoveLinksAsync(group.Select(pair => pair.Key).ToList(), group.Key);
-                    await ReloadLinksAsync();
+                    ApplyFolderAssignmentsToMemory(previousFolders);
                     ShowToast(_loc.Get("ToastMoveUndone"));
                 });
         }
@@ -1595,6 +1734,48 @@ public sealed partial class MainViewModel : ObservableObject
         {
             ShowToast(FolderErrorMessage(ex), isError: true);
         }
+    }
+
+    private void ApplyFolderAssignmentsToMemory(IReadOnlyDictionary<string, string> assignments)
+    {
+        if (assignments.Count == 0)
+            return;
+
+        var pathCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        string PathFor(string folderId)
+        {
+            if (string.IsNullOrEmpty(folderId))
+                return string.Empty;
+            if (pathCache.TryGetValue(folderId, out var cached))
+                return cached;
+            var path = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal))?.Path
+                       ?? string.Empty;
+            pathCache[folderId] = path;
+            return path;
+        }
+
+        for (var i = 0; i < _allLinks.Count; i++)
+        {
+            var link = _allLinks[i];
+            if (!assignments.TryGetValue(link.Id, out var rawFolderId))
+                continue;
+
+            var folderId = rawFolderId ?? string.Empty;
+            var folderPath = PathFor(folderId);
+            if (string.Equals(link.FolderId, folderId, StringComparison.Ordinal) &&
+                string.Equals(link.FolderPath, folderPath, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var updated = link.Clone();
+            updated.FolderId = folderId;
+            updated.FolderPath = folderPath;
+            _allLinks[i] = updated;
+        }
+
+        UpdateFolderCounts();
+        RebuildView();
     }
 
     [RelayCommand]
@@ -1671,10 +1852,15 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.SetFavoriteAsync(item.Id, newValue);
-            var record = _allLinks.FirstOrDefault(l => l.Id == item.Id);
-            if (record is not null)
-                record.IsFavorite = newValue;
-            await ReloadLinksAsync(item.Id);
+            var index = _allLinks.FindIndex(l => string.Equals(l.Id, item.Id, StringComparison.Ordinal));
+            if (index >= 0)
+            {
+                var updated = _allLinks[index].Clone();
+                updated.IsFavorite = newValue;
+                _allLinks[index] = updated;
+            }
+            _currentLinkId = item.Id;
+            RebuildView();
         }
         catch (Exception ex)
         {
@@ -1730,8 +1916,7 @@ public sealed partial class MainViewModel : ObservableObject
         _tagFilter = null;
         ResetDetailFilterSelections();
         _currentLinkId = linkId;
-        NotifyFilterFlags();
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         await ReloadLinksAsync(linkId);
     }
 
@@ -1992,8 +2177,7 @@ public sealed partial class MainViewModel : ObservableObject
         _folderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
-        NotifyFilterFlags();
-        RefreshFilterOptions();
+        UpdateSidebarSelectionFlags();
         _currentLinkId = record.Id;
         RebuildView(resetScroll: true);
     }

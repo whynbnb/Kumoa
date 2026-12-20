@@ -147,6 +147,7 @@
   <x:String x:Key="SettingsNavProviders">模型服务</x:String>
   <x:String x:Key="SettingsNavNetwork">网络</x:String>
   <x:String x:Key="SettingsNavGitHub">GitHub</x:String>
+  <x:String x:Key="SettingsNavConfig">配置备份</x:String>
   <x:String x:Key="SettingsNavAbout">关于</x:String>
   <x:String x:Key="SettingsDone">完成</x:String>
 
@@ -249,6 +250,8 @@
 
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">关于 Kumoa</x:String>
+  <x:String x:Key="AboutClose">关闭</x:String>
+  <x:String x:Key="SettingsVersionTooltip">查看关于 Kumoa</x:String>
   <x:String x:Key="MenuAbout">关于 Kumoa</x:String>
   <x:String x:Key="MenuSettings">设置…</x:String>
   <x:String x:Key="AboutDescription">Kumoa 帮助你导入浏览器收藏夹、整理链接，并按需用模型生成摘要与标签。所有数据都保存在本机。</x:String>
@@ -654,6 +657,7 @@
 
   <!-- Portable configuration pack -->
   <x:String x:Key="ConfigSectionTitle">配置备份</x:String>
+  <x:String x:Key="ConfigSectionSubtitle">导出或导入应用设置与模型服务</x:String>
   <x:String x:Key="ConfigSectionHint">导出包含界面语言、主题、分析偏好、模型服务、代理与 GitHub 设置的配置文件，可在另一台设备上导入。默认不包含 API Key、GitHub Token 与代理密码；导入时会尽量保留本机已有的对应密钥。</x:String>
   <x:String x:Key="ConfigIncludeSecrets">导出时包含 API Key、GitHub Token 与代理认证信息（明文，请妥善保管文件）</x:String>
   <x:String x:Key="ConfigExportAction">导出配置</x:String>

@@ -9,6 +9,7 @@ namespace Kumoa.Views;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsViewModel _viewModel;
+    private AboutWindow? _aboutWindow;
 
     // Parameterless constructor for the XAML designer.
     public SettingsWindow()
@@ -42,6 +43,25 @@ public partial class SettingsWindow : Window
         {
             var dialog = new ConfirmWindow(title, message, loc.Get("ConfigImportConfirmAction"), loc.Get("Cancel"));
             return await dialog.ShowDialog<bool>(this);
+        };
+
+        _viewModel.AboutRequested += async (_, _) =>
+        {
+            if (_aboutWindow is not null)
+            {
+                _aboutWindow.Activate();
+                return;
+            }
+            var window = new AboutWindow(services);
+            _aboutWindow = window;
+            try
+            {
+                await window.ShowDialog(this);
+            }
+            finally
+            {
+                _aboutWindow = null;
+            }
         };
 
         Opened += (_, _) => _viewModel.SelectTabCommand.Execute(initialTab);

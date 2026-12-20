@@ -130,7 +130,7 @@
 ### 界面与个性化
 
 - 界面保持简洁：常用操作直接可见，高级设置归入侧边栏与设置页；说明性文字默认收进 **info 图标** 的悬浮提示，不占用版面。
-- macOS 顶部应用菜单显示应用名称 **Kumoa**，并将 **关于 Kumoa**（打开设置的「关于」页）与 **设置…**（`⌘,`，打开通用设置）整合在应用菜单中；标准系统菜单项（Services / 隐藏 / 退出）使用 Kumoa 名称，不再显示 Avalonia 默认菜单内容。
+- macOS 顶部应用菜单显示应用名称 **Kumoa**，并将 **关于 Kumoa**（打开独立的关于页面）与 **设置…**（`⌘,`，打开通用设置）整合在应用菜单中；标准系统菜单项（Services / 隐藏 / 退出）使用 Kumoa 名称，不再显示 Avalonia 默认菜单内容。
 - 克制的暖灰与墨绿配色、扁平按钮与更少的装饰元素，弱化“AI 感”；核心操作仍然清晰直接。
 - 中文（简体）/ English 即时切换，无需重启；XAML 使用 `DynamicResource`，代码使用 `LocalizationService`。
 - 主题支持 **跟随系统 / 浅色 / 深色**，即时生效；自绘控件样式（按钮、卡片、标签、侧边栏、开关、设置项）。
@@ -140,11 +140,11 @@
 ### 本地优先与安全
 
 - 所有书签、标签、分析结果与配置只保存在本机 SQLite 与 JSON 文件中。
-- 默认数据目录：`~/Library/Application Support/Kumoa`（macOS）、`%LOCALAPPDATA%\Kumoa`（Windows）、`~/.local/share/Kumoa`（Linux）；可用环境变量 `KUMOA_DATA_DIR` 覆盖，也可在“设置 → 关于”查看并打开。
+- 默认数据目录：`~/Library/Application Support/Kumoa`（macOS）、`%LOCALAPPDATA%\Kumoa`（Windows）、`~/.local/share/Kumoa`（Linux）；可用环境变量 `KUMOA_DATA_DIR` 覆盖，也可在独立的「关于 Kumoa」页面（设置左下角版本号或 macOS 应用菜单「关于 Kumoa」）查看并打开。
 - 文件：`kumoa.db`（SQLite，WAL 模式）、`settings.json`、`providers.json`、`secret.key`；快照位于 `snapshots/` 目录（gzip 压缩的完整备份 JSON `.json.gz` 与 `.meta` 缓存，权限 `0600`）。
 - 数据策略：所有业务删除均通过 FreeSql AOP 转为软删除（`IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`），常规查询由全局过滤器自动排除回收站数据；只有回收站中的“彻底删除”或“清空回收站并压缩数据库”会在显式 bypass 作用域内执行物理删除。
 - **本地加密**：API Key、GitHub Token 与代理地址（含认证信息）使用 **AES-256-GCM** 加密后写入 `settings.json` / `providers.json`（`enc:v1:` 前缀）；加密密钥为数据目录下的 `secret.key`（随机 32 字节，Unix 权限 `0600`）。旧版明文配置会在首次加载时被识别，并在下次保存时自动加密。`secret.key` 丢失后需要重新填写这些密钥；它不是系统钥匙串，只是本机文件级加密。
-- **配置备份**：设置 → 关于 → 配置备份可导出 / 导入包含语言、主题、分析偏好、模型服务、代理与 GitHub 设置的便携配置文件；默认不包含密钥（导入时会保留本机已有的匹配密钥），也可以选择同时导出明文密钥。
+- **配置备份**：设置 → 配置备份可导出 / 导入包含语言、主题、分析偏好、模型服务、代理与 GitHub 设置的便携配置文件；默认不包含密钥（导入时会保留本机已有的匹配密钥），也可以选择同时导出明文密钥。
 - API Key 只发送到你配置的模型端点；GitHub Token 只发送给 `api.github.com`；页面元数据抓取与失效链接检测只访问书签 URL 本身。
 
 ## 技术栈

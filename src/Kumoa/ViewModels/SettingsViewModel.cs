@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using Avalonia.Media;
@@ -110,6 +109,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public Func<Task<string?>>? PickConfigImportPath { get; set; }
     public Func<string, string, Task<bool>>? ConfirmConfigImportAsync { get; set; }
     public event EventHandler? CloseRequested;
+    public event EventHandler? AboutRequested;
 
     // ---------------------------------------------------------------------
     // Tabs
@@ -119,14 +119,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsProvidersTab => _selectedTab == "providers";
     public bool IsNetworkTab => _selectedTab == "network";
     public bool IsGitHubTab => _selectedTab == "github";
-    public bool IsAboutTab => _selectedTab == "about";
+    public bool IsConfigTab => _selectedTab == "config";
 
     public string PageTitle => _selectedTab switch
     {
         "providers" => _loc.Get("SettingsProvidersTitle"),
         "network" => _loc.Get("ProxyTitle"),
         "github" => _loc.Get("GitHubTitle"),
-        "about" => _loc.Get("AboutTitle"),
+        "config" => _loc.Get("ConfigSectionTitle"),
         _ => _loc.Get("SettingsGeneralTitle"),
     };
 
@@ -135,7 +135,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         "providers" => _loc.Get("SettingsProvidersSubtitle"),
         "network" => _loc.Get("ProxySubtitle"),
         "github" => _loc.Get("GitHubSubtitle"),
-        "about" => _loc.Get("AboutSubtitle"),
+        "config" => _loc.Get("ConfigSectionSubtitle"),
         _ => _loc.Get("SettingsGeneralSubtitle"),
     };
 
@@ -144,25 +144,28 @@ public sealed partial class SettingsViewModel : ObservableObject
         "providers" => _loc.Get("SettingsProvidersTip"),
         "network" => _loc.Get("ProxyScopeHint"),
         "github" => _loc.Get("GitHubLinkHint"),
-        "about" => _loc.Get("AboutCredits"),
+        "config" => _loc.Get("ConfigSectionHint"),
         _ => _loc.Get("SettingsGeneralTip"),
     };
 
     [RelayCommand]
     private void SelectTab(string tab)
     {
-        if (tab is not ("general" or "providers" or "network" or "github" or "about"))
+        if (tab is not ("general" or "providers" or "network" or "github" or "config"))
             return;
         _selectedTab = tab;
         OnPropertyChanged(nameof(IsGeneralTab));
         OnPropertyChanged(nameof(IsProvidersTab));
         OnPropertyChanged(nameof(IsNetworkTab));
         OnPropertyChanged(nameof(IsGitHubTab));
-        OnPropertyChanged(nameof(IsAboutTab));
+        OnPropertyChanged(nameof(IsConfigTab));
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageSubtitle));
         OnPropertyChanged(nameof(PageTip));
     }
+
+    [RelayCommand]
+    private void OpenAbout() => AboutRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
     private void Done()
@@ -1056,44 +1059,6 @@ public sealed partial class SettingsViewModel : ObservableObject
                 ?? "1.0";
             var plus = version.IndexOf('+');
             return plus >= 0 ? version[..plus] : version;
-        }
-    }
-
-    public string DataDirectoryPath => _services.Paths.RootDirectory;
-
-    public const string RepositoryUrl = "https://github.com/whynbnb/Kumoa";
-
-    [RelayCommand]
-    private void OpenRepository()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            ShowSettingsError(ex.Message);
-        }
-    }
-
-    [RelayCommand]
-    private void OpenDataFolder()
-    {
-        try
-        {
-            var path = _services.Paths.RootDirectory;
-            Directory.CreateDirectory(path);
-            var startInfo = OperatingSystem.IsMacOS()
-                ? new ProcessStartInfo("open", [path])
-                : OperatingSystem.IsWindows()
-                    ? new ProcessStartInfo("explorer.exe", [path])
-                    : new ProcessStartInfo("xdg-open", [path]);
-            startInfo.UseShellExecute = true;
-            Process.Start(startInfo);
-        }
-        catch (Exception ex)
-        {
-            ShowSettingsError(ex.Message);
         }
     }
 

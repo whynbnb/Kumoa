@@ -54,16 +54,25 @@
               <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavGitHub}" FontSize="13" VerticalAlignment="Center" />
             </Grid>
           </RadioButton>
-          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="about"
-                       IsChecked="{Binding IsAboutTab, Mode=OneWay}">
+          <RadioButton Classes="nav" GroupName="SettingsTabs" Command="{Binding SelectTabCommand}" CommandParameter="config"
+                       IsChecked="{Binding IsConfigTab, Mode=OneWay}">
             <Grid ColumnDefinitions="24,*">
-              <PathIcon Data="{StaticResource IconInfoOutline}" Width="16" Height="16" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavAbout}" FontSize="13" VerticalAlignment="Center" />
+              <PathIcon Data="{StaticResource IconDownload}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource SettingsNavConfig}" FontSize="13" VerticalAlignment="Center" />
             </Grid>
           </RadioButton>
         </StackPanel>
 
-        <TextBlock Grid.Row="2" Classes="caption" Margin="10,0,0,0" Text="{Binding VersionText, StringFormat='Kumoa v{0}'}" />
+        <Button Grid.Row="2" Classes="ghost small" Command="{Binding OpenAboutCommand}"
+                HorizontalAlignment="Left" Margin="4,0,0,0" Padding="7,4"
+                ToolTip.Tip="{DynamicResource SettingsVersionTooltip}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconInfoOutline}" Width="13" Height="13"
+                      Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding VersionText, StringFormat='Kumoa v{0}'}" FontSize="11.5"
+                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
       </Grid>
     </Border>
 
@@ -480,83 +489,15 @@
             </Border>
           </StackPanel>
 
-          <!-- ============================== About ============================== -->
-          <StackPanel IsVisible="{Binding IsAboutTab}" Spacing="14">
-            <Grid ColumnDefinitions="Auto,*">
-              <Image Grid.Column="0" Source="/Assets/icon.png" Width="60" Height="60" />
-              <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="{DynamicResource AppName}" FontSize="22" FontWeight="Bold"
-                             Foreground="{DynamicResource TextPrimaryBrush}" />
-                  <Border Classes="badge accent" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding VersionText, StringFormat='v{0}'}" />
-                  </Border>
-                </StackPanel>
-                <TextBlock Classes="muted" Text="{DynamicResource AboutDescription}" TextWrapping="Wrap" MaxWidth="560" />
-              </StackPanel>
-            </Grid>
-
-            <Border Classes="sectionCard">
-              <StackPanel Spacing="12">
-                <Grid ColumnDefinitions="100,*,Auto">
-                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutVersion}" Classes="caption" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat='v{0}'}" FontSize="13"
-                             Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                </Grid>
-                <Border Classes="divider" />
-                <Grid ColumnDefinitions="100,*,Auto">
-                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutRepository}" Classes="caption" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource AboutRepositoryValue}" FontSize="13"
-                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutRepositoryDesc}" />
-                  </StackPanel>
-                  <Button Grid.Column="2" Classes="ghost" Command="{Binding OpenRepositoryCommand}"
-                          ToolTip.Tip="{DynamicResource AboutRepositoryDesc}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <PathIcon Data="{StaticResource IconGitHub}" Width="14" Height="14" />
-                      <TextBlock Text="{DynamicResource AboutOpenRepository}" />
-                    </StackPanel>
-                  </Button>
-                </Grid>
-                <Border Classes="divider" />
-                <Grid ColumnDefinitions="100,*,Auto">
-                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutStack}" Classes="caption" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{DynamicResource AboutStackValue}" FontSize="13"
-                             Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutCredits}" />
-                </Grid>
-                <Border Classes="divider" />
-                <Grid ColumnDefinitions="100,*,Auto">
-                  <TextBlock Grid.Column="0" Text="{DynamicResource AboutLicense}" Classes="caption" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{DynamicResource AboutLicenseValue}" FontSize="13"
-                             Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutLicenseDesc}" />
-                </Grid>
-                <Border Classes="divider" />
-                <StackPanel Spacing="9">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="{DynamicResource AboutData}" Classes="caption" VerticalAlignment="Center" />
-                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutDataDesc}" />
-                  </StackPanel>
-                  <TextBox Text="{Binding DataDirectoryPath, Mode=OneWay}" IsReadOnly="True" Classes="compact"
-                           FontFamily="{DynamicResource KumoaMonoFont}" />
-                  <Button Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <PathIcon Data="{StaticResource IconFolderOpen}" Width="15" Height="15" />
-                      <TextBlock Text="{DynamicResource AboutOpenData}" />
-                    </StackPanel>
-                  </Button>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
+          <!-- ============================== Configuration backup ============================== -->
+          <StackPanel IsVisible="{Binding IsConfigTab}" Spacing="14">
             <Border Classes="sectionCard">
               <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <TextBlock Classes="h3" Text="{DynamicResource ConfigSectionTitle}" />
                   <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ConfigSectionHint}" />
                 </StackPanel>
+                <TextBlock Classes="caption" Text="{DynamicResource ConfigSectionHint}" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <CheckBox IsChecked="{Binding IncludeSecretsInConfigExport, Mode=TwoWay}" VerticalAlignment="Center" />
                   <TextBlock Text="{DynamicResource ConfigIncludeSecrets}" FontSize="12.5" TextWrapping="Wrap"

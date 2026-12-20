@@ -130,7 +130,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 ### Interface and personalization
 
 - A calm interface: common actions are directly visible, advanced settings live in the sidebar and settings window, and explanatory text is tucked into **info icon** tooltips.
-- The macOS application menu uses the **Kumoa** app name and includes **About Kumoa** (opens the About tab in Settings) and **Settings…** (`⌘,`, opens General settings), followed by standard system items (Services / Hide / Quit) labeled with Kumoa instead of Avalonia defaults.
+- The macOS application menu uses the **Kumoa** app name and includes **About Kumoa** (opens the standalone About page) and **Settings…** (`⌘,`, opens General settings), followed by standard system items (Services / Hide / Quit) labeled with Kumoa instead of Avalonia defaults.
 - Restrained warm-grey and ink-green palette, flat buttons and minimal decoration; core actions stay clear and direct.
 - Instant Simplified Chinese / English switching without restart; XAML uses `DynamicResource`, code uses `LocalizationService`.
 - **System / Light / Dark** themes applied instantly, with custom control styles (buttons, cards, tags, sidebar, switches, settings rows).
@@ -140,11 +140,11 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 ### Local-first and security
 
 - All bookmarks, tags, analysis results and settings stay on this device in local SQLite and JSON files.
-- Default data directories: `~/Library/Application Support/Kumoa` (macOS), `%LOCALAPPDATA%\Kumoa` (Windows), `~/.local/share/Kumoa` (Linux); override with the `KUMOA_DATA_DIR` environment variable, or view and open it from Settings → About.
+- Default data directories: `~/Library/Application Support/Kumoa` (macOS), `%LOCALAPPDATA%\Kumoa` (Windows), `~/.local/share/Kumoa` (Linux); override with the `KUMOA_DATA_DIR` environment variable, or view and open it from the standalone About Kumoa page (click the version in the bottom-left of Settings or use the macOS About Kumoa menu item).
 - Files: `kumoa.db` (SQLite, WAL mode), `settings.json`, `providers.json`, `secret.key`; snapshots live in `snapshots/` (gzip-compressed full backup JSON `.json.gz` plus `.meta` cache, mode `0600`).
 - Data policy: all business deletes become soft deletes through FreeSql AOP (`IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`), and regular queries exclude trashed data through a global filter. Only "Delete permanently" or "Empty trash and compact database" perform physical deletes inside an explicit bypass scope.
 - **Local encryption**: API keys, the GitHub token and the proxy URL (including credentials) are encrypted with **AES-256-GCM** before being written to `settings.json` / `providers.json` (`enc:v1:` prefix). The key is `secret.key` in the data directory (random 32 bytes, Unix mode `0600`). Legacy plaintext values are recognized on first load and encrypted on next save. If `secret.key` is lost, those secrets must be re-entered; this is local file-based encryption, not the system keychain.
-- **Configuration backup**: Settings → About → Configuration backup exports / imports a portable config containing language, theme, analysis preferences, model providers, proxy and GitHub settings. Secrets are excluded by default (matching local secrets are preserved on import), with an option to include plaintext secrets.
+- **Configuration backup**: Settings → Config backup exports / imports a portable config containing language, theme, analysis preferences, model providers, proxy and GitHub settings. Secrets are excluded by default (matching local secrets are preserved on import), with an option to include plaintext secrets.
 - API keys are only sent to the model endpoint you configure; the GitHub token is only sent to `api.github.com`; page metadata fetching and broken link checks only access the bookmarked URL itself.
 
 ## Tech stack

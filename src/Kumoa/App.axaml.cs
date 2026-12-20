@@ -47,7 +47,7 @@ public partial class App : Application
             });
 
             // Optional shortcuts:
-            //   Kumoa --settings [general|providers|network|github|about]  opens a settings tab
+            //   Kumoa --settings [general|providers|network|github|config|about]  opens a settings tab / About
             //   Kumoa --add-link                                            opens the add-link dialog
             var settingsTab = ResolveSettingsTab(StartupArgs);
             var addLink = StartupArgs.Contains("--add-link", StringComparer.OrdinalIgnoreCase);
@@ -56,7 +56,11 @@ public partial class App : Application
             {
                 window.Opened += async (_, _) =>
                 {
-                    if (settingsTab is not null)
+                    if (settingsTab == "about")
+                    {
+                        await window.ShowAboutDialogAsync();
+                    }
+                    else if (settingsTab is not null)
                     {
                         var dialog = new SettingsWindow(services, settingsTab);
                         await dialog.ShowDialog(window);
@@ -77,7 +81,7 @@ public partial class App : Application
     private async void OnAboutMenuClick(object? sender, EventArgs e)
     {
         if (_mainWindow is not null)
-            await _mainWindow.OpenSettingsFromMenuAsync("about");
+            await _mainWindow.ShowAboutDialogAsync();
     }
 
     private async void OnSettingsMenuClick(object? sender, EventArgs e)
@@ -92,6 +96,6 @@ public partial class App : Application
         if (index < 0)
             return null;
         var candidate = index + 1 < args.Length ? args[index + 1].ToLowerInvariant() : "providers";
-        return candidate is "general" or "providers" or "network" or "github" or "about" ? candidate : "providers";
+        return candidate is "general" or "providers" or "network" or "github" or "config" or "about" ? candidate : "providers";
     }
 }

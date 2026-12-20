@@ -147,6 +147,7 @@
   <x:String x:Key="SettingsNavProviders">Models</x:String>
   <x:String x:Key="SettingsNavNetwork">Network</x:String>
   <x:String x:Key="SettingsNavGitHub">GitHub</x:String>
+  <x:String x:Key="SettingsNavConfig">Config backup</x:String>
   <x:String x:Key="SettingsNavAbout">About</x:String>
   <x:String x:Key="SettingsDone">Done</x:String>
 
@@ -249,6 +250,8 @@
 
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">About Kumoa</x:String>
+  <x:String x:Key="AboutClose">Close</x:String>
+  <x:String x:Key="SettingsVersionTooltip">About Kumoa</x:String>
   <x:String x:Key="MenuAbout">About Kumoa</x:String>
   <x:String x:Key="MenuSettings">Settings…</x:String>
   <x:String x:Key="AboutDescription">Kumoa imports browser bookmarks, keeps links organised and uses a model of your choice for summaries and tags. Everything stays on this device.</x:String>
@@ -654,6 +657,7 @@ Design Inspiration</x:String>
 
   <!-- Portable configuration pack -->
   <x:String x:Key="ConfigSectionTitle">Configuration backup</x:String>
+  <x:String x:Key="ConfigSectionSubtitle">Export or import app settings and model providers</x:String>
   <x:String x:Key="ConfigSectionHint">Export a portable file with language, theme, analysis preferences, model providers, proxy and GitHub settings to import on another device. API keys, the GitHub token and proxy credentials are excluded by default; importing keeps matching local secrets when possible.</x:String>
   <x:String x:Key="ConfigIncludeSecrets">Include API keys, GitHub token and proxy credentials on export (plaintext — keep the file safe)</x:String>
   <x:String x:Key="ConfigExportAction">Export config</x:String>

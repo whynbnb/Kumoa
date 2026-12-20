@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        x:Class="Kumoa.Views.AboutWindow"
+        x:DataType="vm:AboutViewModel"
+        Title="{DynamicResource AboutTitle}"
+        Icon="/Assets/icon.ico"
+        Width="620" Height="650"
+        MinWidth="560" MinHeight="560"
+        CanResize="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="26,24,26,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+      <Image Grid.Column="0" Source="/Assets/icon.png" Width="60" Height="60" />
+      <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="{DynamicResource AppName}" FontSize="22" FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <Border Classes="badge accent" VerticalAlignment="Center">
+            <TextBlock Text="{Binding VersionText, StringFormat='v{0}'}" />
+          </Border>
+        </StackPanel>
+        <TextBlock Classes="caption" Text="{DynamicResource AboutSubtitle}" />
+        <TextBlock Classes="muted" Text="{DynamicResource AboutDescription}" TextWrapping="Wrap" MaxWidth="520" />
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="14">
+        <Border Classes="sectionCard">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="100,*,Auto">
+              <TextBlock Grid.Column="0" Text="{DynamicResource AboutVersion}" Classes="caption" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding VersionText, StringFormat='v{0}'}" FontSize="13"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            </Grid>
+            <Border Classes="divider" />
+            <Grid ColumnDefinitions="100,*,Auto">
+              <TextBlock Grid.Column="0" Text="{DynamicResource AboutRepository}" Classes="caption" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource AboutRepositoryValue}" FontSize="13"
+                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutRepositoryDesc}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="ghost" Command="{Binding OpenRepositoryCommand}"
+                      ToolTip.Tip="{DynamicResource AboutRepositoryDesc}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconGitHub}" Width="14" Height="14" />
+                  <TextBlock Text="{DynamicResource AboutOpenRepository}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <Border Classes="divider" />
+            <Grid ColumnDefinitions="100,*,Auto">
+              <TextBlock Grid.Column="0" Text="{DynamicResource AboutStack}" Classes="caption" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource AboutStackValue}" FontSize="13"
+                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutCredits}" />
+            </Grid>
+            <Border Classes="divider" />
+            <Grid ColumnDefinitions="100,*,Auto">
+              <TextBlock Grid.Column="0" Text="{DynamicResource AboutLicense}" Classes="caption" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource AboutLicenseValue}" FontSize="13"
+                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="2" Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutLicenseDesc}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="sectionCard">
+          <StackPanel Spacing="9">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{DynamicResource AboutData}" Classes="caption" VerticalAlignment="Center" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource AboutDataDesc}" />
+            </StackPanel>
+            <TextBox Text="{Binding DataDirectoryPath, Mode=OneWay}" IsReadOnly="True" Classes="compact"
+                     FontFamily="{DynamicResource KumoaMonoFont}" />
+            <Button Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource IconFolderOpen}" Width="15" Height="15" />
+                <TextBlock Text="{DynamicResource AboutOpenData}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Button Grid.Row="2" Classes="primary" Click="OnCloseClick" IsCancel="True" IsDefault="True"
+            Content="{DynamicResource AboutClose}" HorizontalAlignment="Right" MinWidth="92" Margin="0,16,0,0" />
+  </Grid>
+</Window>

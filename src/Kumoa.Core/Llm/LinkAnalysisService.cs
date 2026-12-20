@@ -160,7 +160,7 @@ public sealed class LinkAnalysisService
             {
                 try
                 {
-                    page = await _pages.FetchAsync(pageUri, ct).ConfigureAwait(false);
+                    page = await _pages.FetchAsync(pageUri, ct).WaitAsync(ct).ConfigureAwait(false);
                     if (page is not null)
                     {
                         // Keep an append-only history of fetched page metadata snapshots.
@@ -279,7 +279,20 @@ public sealed class LinkAnalysisService
         await _aiGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await _analyzer.CompleteAsync(provider, proxy, instructions, input, ct).ConfigureAwait(false);
+            var task = _analyzer.CompleteAsync(provider, proxy, instructions, input, ct);
+            try
+            {
+                return await task.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                _ = task.ContinueWith(
+                    completed => _ = completed.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                throw;
+            }
         }
         finally
         {

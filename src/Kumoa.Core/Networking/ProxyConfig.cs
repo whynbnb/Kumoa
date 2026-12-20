@@ -115,13 +115,13 @@ public static class ProxyHttpClientFactory
         return options.BypassLocal ? new BypassLocalWebProxy(proxy) : proxy;
     }
 
-    public static HttpClient CreateHttpClient(ProxyOptions options, TimeSpan? timeout = null)
+    public static HttpClient CreateHttpClient(ProxyOptions options, TimeSpan? timeout = null, bool allowAutoRedirect = true)
     {
         var handler = new SocketsHttpHandler
         {
             Proxy = ResolveProxy(options),
             UseProxy = true,
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = allowAutoRedirect,
             AutomaticDecompression = DecompressionMethods.All,
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),

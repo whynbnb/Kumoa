@@ -215,6 +215,42 @@ public class AnalysisConcurrencyTests
     }
 
     [Fact]
+    public async Task AnalyzeAsync_CancellationIsPromptEvenWhenAnalyzerIgnoresToken()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var link = LinkFactory.FromBookmark(new BookmarkEntry
+        {
+            Url = "https://example.com/article",
+            Title = "Article",
+            SourceBrowser = "Chromium",
+        });
+        await repo.AddLinkAsync(link, []);
+
+        var github = new GitHubService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound))));
+        var pages = new PageMetadataService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Text("", "text/html"))));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var analyzer = new StubAnalyzer((_, _, _) =>
+        {
+            entered.TrySetResult();
+            return never.Task;
+        });
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+        using var cts = new CancellationTokenSource();
+        var context = new AnalysisContext("en-US", "", false, new ProxyOptions("", true));
+
+        var run = service.AnalyzeAsync(link, Provider, context, cts.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(2)));
+        var saved = await repo.GetLinkAsync(link.Id);
+        Assert.Equal(AnalysisStatus.New, saved!.AnalysisStatus);
+    }
+
+    [Fact]
     public async Task AnalyzeAsync_CancellationRestoresPreviousStatusAndError()
     {
         using var temp = new TempDirectory();

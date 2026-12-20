@@ -55,8 +55,13 @@ public sealed class AppServices
         // A fresh handler is created whenever proxy settings change; in-flight requests keep
         // their previous client alive until they finish.
         var http = _customHttpClient ?? ProxyHttpClientFactory.CreateHttpClient(NetworkProxy, TimeSpan.FromSeconds(90));
-        GitHub = new GitHubService(http);
+        // Handle GitHub redirects manually: automatic redirect handling drops the Authorization
+        // header, which caused renamed repositories to fall back to the 60/hour anonymous limit.
+        var gitHubHttp = _customHttpClient ?? ProxyHttpClientFactory.CreateHttpClient(
+            NetworkProxy, TimeSpan.FromSeconds(90), allowAutoRedirect: false);
+        GitHub = new GitHubService(gitHubHttp);
         GitHub.SetConcurrency(Settings.GitHubConcurrency);
+        GitHub.SetRequestSpacing(TimeSpan.FromMilliseconds(300));
         Pages = new PageMetadataService(http);
         LinkChecker = new LinkCheckerService(http);
         Analysis = new LinkAnalysisService(Repository, GitHub, Pages, Analyzer);

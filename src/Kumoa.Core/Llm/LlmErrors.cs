@@ -173,8 +173,8 @@ public static class GitHubErrors
             if (githubException.IsSecondaryRateLimit)
             {
                 return chinese
-                    ? "GitHub 暂时限制了请求频率（短时间内请求过多，触发次级速率限制），已自动重试仍失败，请稍后再试。"
-                    : "GitHub temporarily limited requests (secondary rate limit triggered by too many requests in a short time). Retries failed; try again shortly.";
+                    ? "已触发 GitHub 次级速率限制（短时间请求过于频繁；主配额仍有剩余），已等待并自动重试仍失败，请稍后再试。"
+                    : "GitHub secondary rate limit triggered (too many requests in a short time; the primary hourly quota still has remaining requests). Waited and retried automatically but still failed; try again later.";
             }
 
             if ((githubException.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) &&

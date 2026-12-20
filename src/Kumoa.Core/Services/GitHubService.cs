@@ -46,13 +46,22 @@ public sealed partial class GitHubService
 {
     private const string ApiBase = "https://api.github.com";
     private const int MaxRateLimitRetries = 2;
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
+    private const int MaxRedirects = 5;
+    private static readonly TimeSpan DefaultSecondaryCooldown = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan MaxRequestSpacing = TimeSpan.FromSeconds(2);
 
     private readonly HttpClient _http;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     // GitHub recommends serial requests per token; the default limit is 1, and users can raise it
     // in Settings. Request bursts above the limit are queued instead of hitting secondary limits.
     private readonly AsyncConcurrencyGate _requestGate = new(1);
+    private readonly AsyncConcurrencyGate _pacingGate = new(1);
+    private readonly object _cooldownSync = new();
+    private DateTimeOffset _cooldownUntil = DateTimeOffset.MinValue;
+    private long _cooldownVersion;
+    private TimeSpan _requestSpacing = TimeSpan.Zero;
+    private DateTimeOffset _lastRequestStartedAt = DateTimeOffset.MinValue;
 
     public GitHubService(HttpClient http, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
@@ -62,6 +71,9 @@ public sealed partial class GitHubService
 
     /// <summary>Sets the maximum number of concurrent GitHub API requests (clamped to 1–8).</summary>
     public void SetConcurrency(int concurrency) => _requestGate.SetLimit(Math.Clamp(concurrency, 1, 8));
+
+    /// <summary>Minimum delay between request starts; prevents triggering GitHub secondary rate limits.</summary>
+    public void SetRequestSpacing(TimeSpan spacing) => _requestSpacing = spacing < TimeSpan.Zero ? TimeSpan.Zero : spacing;
 
     private sealed record GitHubResponse(
         HttpStatusCode StatusCode,
@@ -75,31 +87,168 @@ public sealed partial class GitHubService
     }
 
     /// <summary>
-    /// Sends GitHub API requests through the configured concurrency gate, capturing headers and
-    /// body, and retries transient secondary rate limits (403/429) with backoff or the
-    /// <c>retry-after</c> hint. Primary hourly quota exhaustion (remaining = 0) is never retried.
+    /// Sends GitHub API requests through the configured concurrency gate with request pacing,
+    /// captures headers and body, and handles secondary rate limits (403/429) by setting a shared
+    /// cooldown (default 60s, honoring <c>retry-after</c>) before retrying. Primary hourly quota
+    /// exhaustion (remaining = 0) is never retried.
     /// </summary>
-    private async Task<GitHubResponse> SendAsync(Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    private async Task<GitHubResponse> SendAsync(string url, string? token, string accept, CancellationToken ct)
     {
-        await _requestGate.WaitAsync(ct).ConfigureAwait(false);
+        for (var attempt = 0; ; attempt++)
+        {
+            await WaitForCooldownAsync(ct).ConfigureAwait(false);
+            GitHubResponse result;
+            await _requestGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await PaceAsync(ct).ConfigureAwait(false);
+                result = await SendFollowingRedirectsAsync(url, token, accept, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _requestGate.Release();
+            }
+
+            var delay = GetRetryDelay(result, attempt);
+            if (delay is null)
+                return result;
+
+            // Apply the cooldown to all GitHub requests, not just this one, so a burst cannot keep
+            // hammering the API and cascading into failures.
+            StartCooldown(delay.Value);
+            IncreaseSpacing();
+            if (attempt >= MaxRateLimitRetries)
+                return result;
+            // The next loop iteration waits for the shared cooldown before retrying.
+        }
+    }
+
+    /// <summary>
+    /// Follows GitHub API redirects (for example renamed/transferred repositories redirect to
+    /// <c>/repositories/{id}</c>) manually so the Authorization header is preserved for same-host
+    /// redirects. Automatic redirect handling in HttpClient drops Authorization and silently turns
+    /// authenticated requests into anonymous ones.
+    /// </summary>
+    private async Task<GitHubResponse> SendFollowingRedirectsAsync(string url, string? token, string accept, CancellationToken ct)
+    {
+        var currentUrl = url;
+        var effectiveToken = token;
+        for (var redirect = 0; ; redirect++)
+        {
+            using var request = CreateRequest(currentUrl, effectiveToken, accept);
+            using var response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var status = (int)response.StatusCode;
+            if (status is 301 or 302 or 303 or 307 or 308 &&
+                redirect < MaxRedirects &&
+                response.Headers.Location is { } location)
+            {
+                var currentUri = new Uri(currentUrl);
+                var nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                var sameOrigin = string.Equals(currentUri.Scheme, nextUri.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                                 string.Equals(currentUri.Host, nextUri.Host, StringComparison.OrdinalIgnoreCase);
+                currentUrl = nextUri.ToString();
+                if (!sameOrigin)
+                    effectiveToken = null;
+                continue;
+            }
+
+            return ToResponse(response, body);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var sendTask = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         try
         {
-            for (var attempt = 0; ; attempt++)
-            {
-                using var request = createRequest();
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var result = ToResponse(response, body);
-                var delay = GetRetryDelay(result, attempt);
-                if (delay is null || attempt >= MaxRateLimitRetries)
-                    return result;
-                await _delay(delay.Value, ct).ConfigureAwait(false);
-            }
+            return await sendTask.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Make sure a late response is disposed and any fault is observed.
+            _ = sendTask.ContinueWith(
+                completed =>
+                {
+                    if (completed.IsCompletedSuccessfully)
+                        completed.Result.Dispose();
+                    _ = completed.Exception;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw;
+        }
+    }
+
+    private async Task PaceAsync(CancellationToken ct)
+    {
+        var spacing = _requestSpacing;
+        if (spacing <= TimeSpan.Zero)
+            return;
+
+        await _pacingGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var wait = spacing - (DateTimeOffset.UtcNow - _lastRequestStartedAt);
+            if (wait > TimeSpan.Zero)
+                await _delay(wait, ct).ConfigureAwait(false);
+            _lastRequestStartedAt = DateTimeOffset.UtcNow;
         }
         finally
         {
-            _requestGate.Release();
+            _pacingGate.Release();
         }
+    }
+
+    private void StartCooldown(TimeSpan delay)
+    {
+        lock (_cooldownSync)
+        {
+            var until = DateTimeOffset.UtcNow + delay;
+            if (until > _cooldownUntil)
+            {
+                _cooldownUntil = until;
+                _cooldownVersion++;
+            }
+        }
+    }
+
+    private async Task WaitForCooldownAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            DateTimeOffset until;
+            long version;
+            lock (_cooldownSync)
+            {
+                until = _cooldownUntil;
+                version = _cooldownVersion;
+            }
+
+            var remaining = until - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+                return;
+
+            await _delay(remaining, ct).ConfigureAwait(false);
+            lock (_cooldownSync)
+            {
+                if (version == _cooldownVersion)
+                {
+                    _cooldownUntil = DateTimeOffset.MinValue;
+                    return;
+                }
+            }
+        }
+    }
+
+    private void IncreaseSpacing()
+    {
+        if (_requestSpacing <= TimeSpan.Zero)
+            return;
+        _requestSpacing = TimeSpan.FromMilliseconds(Math.Min(
+            MaxRequestSpacing.TotalMilliseconds,
+            _requestSpacing.TotalMilliseconds * 2));
     }
 
     private static GitHubResponse ToResponse(HttpResponseMessage response, string body)
@@ -137,6 +286,11 @@ public sealed partial class GitHubService
             ? parsed
             : null;
 
+    private static bool MentionsSecondaryLimit(string body)
+        => body.Contains("secondary rate limit", StringComparison.OrdinalIgnoreCase) ||
+           body.Contains("abuse detection", StringComparison.OrdinalIgnoreCase) ||
+           body.Contains("temporarily blocked", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsSecondaryRateLimitResponse(
         HttpStatusCode status,
         string body,
@@ -146,7 +300,7 @@ public sealed partial class GitHubService
     {
         if ((int)status is not (403 or 429))
             return false;
-        if (body.Contains("secondary rate limit", StringComparison.OrdinalIgnoreCase))
+        if (MentionsSecondaryLimit(body))
             return true;
         // Primary hourly quota exhaustion reports remaining = 0; retrying before the reset cannot help.
         if (rateLimitRemaining == 0)
@@ -166,7 +320,9 @@ public sealed partial class GitHubService
         if (!IsSecondaryRateLimitResponse(response.StatusCode, response.Body, response.RateLimitRemaining, response.RetryAfter, mentionsRateLimit))
             return null;
 
-        var delay = response.RetryAfter ?? TimeSpan.FromSeconds(attempt == 0 ? 2 : 5);
+        // GitHub recommends waiting at least one minute when no retry-after hint is present;
+        // subsequent retries back off further.
+        var delay = response.RetryAfter ?? TimeSpan.FromSeconds(DefaultSecondaryCooldown.TotalSeconds * (attempt + 1));
         if (delay < TimeSpan.FromSeconds(1))
             delay = TimeSpan.FromSeconds(1);
         return delay > MaxRetryDelay ? MaxRetryDelay : delay;
@@ -175,8 +331,7 @@ public sealed partial class GitHubService
     public async Task<GitHubRepoInfo> GetRepositoryAsync(string owner, string repo, string? token, CancellationToken ct = default)
     {
         var repoUrl = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}";
-        var response = await SendAsync(
-            () => CreateRequest(repoUrl, token, "application/vnd.github+json"), ct).ConfigureAwait(false);
+        var response = await SendAsync(repoUrl, token, "application/vnd.github+json", ct).ConfigureAwait(false);
         if (!response.IsSuccess)
             throw CreateException(response);
 
@@ -326,7 +481,7 @@ public sealed partial class GitHubService
     {
         try
         {
-            var response = await SendAsync(() => CreateRequest(url, token, accept), ct).ConfigureAwait(false);
+            var response = await SendAsync(url, token, accept, ct).ConfigureAwait(false);
             if (!response.IsSuccess)
                 return null;
             return JsonDocument.Parse(response.Body);
@@ -374,8 +529,7 @@ public sealed partial class GitHubService
     public async Task<string?> GetReadmeExcerptAsync(string owner, string repo, string? token, int maxCharacters = 3600, CancellationToken ct = default)
     {
         var readmeUrl = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/readme";
-        var response = await SendAsync(
-            () => CreateRequest(readmeUrl, token, "application/vnd.github.raw+json"), ct).ConfigureAwait(false);
+        var response = await SendAsync(readmeUrl, token, "application/vnd.github.raw+json", ct).ConfigureAwait(false);
         if (!response.IsSuccess)
             return null;
 
@@ -390,8 +544,7 @@ public sealed partial class GitHubService
         if (string.IsNullOrWhiteSpace(token))
             throw new GitHubApiException(HttpStatusCode.Unauthorized, "GitHub token is empty.");
 
-        var response = await SendAsync(
-            () => CreateRequest($"{ApiBase}/user", token, "application/vnd.github+json"), ct).ConfigureAwait(false);
+        var response = await SendAsync($"{ApiBase}/user", token, "application/vnd.github+json", ct).ConfigureAwait(false);
         if (!response.IsSuccess)
             throw CreateException(response);
 

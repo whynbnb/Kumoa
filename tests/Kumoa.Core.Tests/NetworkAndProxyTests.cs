@@ -565,7 +565,8 @@ public class GitHubServiceTests
 
         Assert.Equal("octo/hello", info.FullName);
         Assert.Equal(2, repoAttempts);
-        Assert.Equal([TimeSpan.FromSeconds(3)], delays);
+        Assert.Single(delays);
+        Assert.InRange(delays[0].TotalSeconds, 2.5, 3.1);
     }
 
     [Fact]
@@ -625,13 +626,118 @@ public class GitHubServiceTests
         var ex = await Assert.ThrowsAsync<GitHubApiException>(() => service.GetRepositoryAsync("octo", "hello", "ghp_token"));
 
         Assert.Equal(3, attempts);
-        Assert.Equal([TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)], delays);
+        Assert.Equal(2, delays.Count);
+        Assert.InRange(delays[0].TotalSeconds, 55, 61);
+        Assert.InRange(delays[1].TotalSeconds, 115, 121);
         Assert.True(ex.IsRateLimited);
         Assert.True(ex.IsSecondaryRateLimit);
         var zh = GitHubErrors.Describe(ex, chinese: true);
         Assert.Contains("次级速率限制", zh);
         var en = GitHubErrors.Describe(ex, chinese: false);
         Assert.Contains("secondary rate limit", en, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RedirectedRepository_PreservesAuthorizationAndFetchesCanonicalRepo()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/repos/octo/old")
+            {
+                var moved = StubHttpMessageHandler.Json("""{"message":"Moved Permanently"}""", HttpStatusCode.MovedPermanently);
+                moved.Headers.Location = new Uri("https://api.github.com/repositories/123");
+                return moved;
+            }
+            if (path == "/repositories/123")
+                return StubHttpMessageHandler.Json(RepoJson);
+            if (path == "/repos/octo/old/languages")
+                return StubHttpMessageHandler.Json("{}");
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var service = new GitHubService(new HttpClient(handler));
+
+        var info = await service.GetRepositoryAsync("octo", "old", "ghp_token");
+
+        Assert.Equal("octo/hello", info.FullName);
+        var redirected = Assert.Single(handler.RequestLog, r => r.Uri!.AbsolutePath == "/repositories/123");
+        Assert.Equal("Bearer", redirected.AuthorizationScheme);
+        Assert.Equal("ghp_token", redirected.AuthorizationParameter);
+    }
+
+    [Fact]
+    public async Task AbuseDetection_IsTreatedAsSecondaryRateLimit()
+    {
+        var attempts = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            attempts++;
+            var response = StubHttpMessageHandler.Json(
+                """{"message":"You have triggered an abuse detection mechanism. Please wait a few minutes before you try again."}""",
+                HttpStatusCode.Forbidden);
+            response.Headers.TryAddWithoutValidation("x-ratelimit-remaining", "3900");
+            return response;
+        });
+        var delays = new List<TimeSpan>();
+        var service = new GitHubService(new HttpClient(handler), (delay, _) =>
+        {
+            delays.Add(delay);
+            return Task.CompletedTask;
+        });
+
+        var ex = await Assert.ThrowsAsync<GitHubApiException>(() => service.GetRepositoryAsync("octo", "hello", "ghp_token"));
+
+        Assert.Equal(3, attempts);
+        Assert.Equal(2, delays.Count);
+        Assert.True(ex.IsRateLimited);
+        Assert.True(ex.IsSecondaryRateLimit);
+        var zh = GitHubErrors.Describe(ex, chinese: true);
+        Assert.Contains("主配额仍有剩余", zh);
+    }
+
+    [Fact]
+    public async Task RequestSpacing_DelaysConsecutiveRequests()
+    {
+        var handler = new StubHttpMessageHandler(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/languages", StringComparison.Ordinal)
+                ? StubHttpMessageHandler.Json("{}")
+                : StubHttpMessageHandler.Json(RepoJson));
+        var delays = new List<TimeSpan>();
+        var service = new GitHubService(new HttpClient(handler), (delay, _) =>
+        {
+            delays.Add(delay);
+            return Task.CompletedTask;
+        });
+        service.SetRequestSpacing(TimeSpan.FromMilliseconds(250));
+
+        await service.GetRepositoryAsync("octo", "hello", "ghp_token");
+
+        Assert.Single(delays);
+        Assert.InRange(delays[0].TotalMilliseconds, 200, 260);
+    }
+
+    [Fact]
+    public async Task CancellationDuringSecondaryCooldown_ThrowsPromptly()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            entered.TrySetResult();
+            var response = StubHttpMessageHandler.Json(
+                """{"message":"You have exceeded a secondary rate limit."}""", HttpStatusCode.Forbidden);
+            response.Headers.TryAddWithoutValidation("retry-after", "60");
+            response.Headers.TryAddWithoutValidation("x-ratelimit-remaining", "3900");
+            return response;
+        });
+        var service = new GitHubService(new HttpClient(handler), (delay, ct) => Task.Delay(delay, ct));
+        using var cts = new CancellationTokenSource();
+
+        var run = service.GetRepositoryAsync("octo", "hello", "ghp_token", cts.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await Task.Delay(30);
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(2)));
     }
 
     [Fact]

@@ -2004,15 +2004,26 @@ public sealed partial class MainViewModel : ObservableObject
                 continue;
             if (job.Item.State is AnalysisBatchItemState.Queued or AnalysisBatchItemState.Running)
                 job.Item.SetState(AnalysisBatchItemState.Canceling);
-            try
-            {
-                job.ItemCts?.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
         }
-        _analysisCts.Cancel();
+
+        // Linked item tokens are cancelled through the root token; CancelAsync keeps the UI thread
+        // responsive even if network/LLM stacks register many cancellation callbacks.
+        UpdateAnalysisProgress();
+        _ = CancelAsyncSafe(_analysisCts);
+    }
+
+    private static async Task CancelAsyncSafe(CancellationTokenSource cts)
+    {
+        try
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (AggregateException)
+        {
+        }
     }
 
     private async Task RunAnalysisAsync(IReadOnlyList<LinkRecord> rawTargets)
@@ -2243,7 +2254,7 @@ public sealed partial class MainViewModel : ObservableObject
         else
         {
             _batchFailed++;
-            job.Item.SetState(AnalysisBatchItemState.Failed);
+            job.Item.SetFailed(error);
         }
 
         if (!string.IsNullOrWhiteSpace(outcome?.Warning))
@@ -2282,9 +2293,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var total = Math.Max(1, _batchTotal);
         ProgressValue = Math.Clamp(_batchCompleted * 100d / total, 0, 100);
-        AnalyzingProgressText = _batchTotal > 0
-            ? _loc.Format("AnalyzingProgressFormat", Math.Min(_batchCompleted, _batchTotal), _batchTotal)
-            : _loc.Get("AnalysisQueued");
+        if (_batchTotal <= 0)
+        {
+            AnalyzingProgressText = _loc.Get("AnalysisQueued");
+            return;
+        }
+        var format = _batchCancelAllRequested && IsAnalyzing ? "AnalyzingCancelingFormat" : "AnalyzingProgressFormat";
+        AnalyzingProgressText = _loc.Format(format, Math.Min(_batchCompleted, _batchTotal), _batchTotal);
     }
 
     private sealed class AnalysisBatchJob

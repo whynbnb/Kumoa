@@ -49,13 +49,33 @@ public sealed class MafLinkAnalyzer : ILinkAnalyzer
                 ChatOptions = chatOptions,
             });
 
-            AgentResponse response = await agent.RunAsync(input, cancellationToken: ct).ConfigureAwait(false);
+            var runTask = agent.RunAsync(input, cancellationToken: ct);
+            AgentResponse response;
+            try
+            {
+                // WaitAsync guarantees prompt cancellation even if a transport ignores the token.
+                response = await runTask.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                ObserveFault(runTask);
+                throw;
+            }
             return response.Text ?? string.Empty;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             throw LlmErrors.Wrap(ex, provider.ApiKey);
         }
+    }
+
+    private static void ObserveFault(Task task)
+    {
+        _ = task.ContinueWith(
+            completed => _ = completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     public async Task<LlmProviderTestResult> TestAsync(LlmProviderConfig provider, ProxyOptions proxy, bool chinese, CancellationToken ct = default)

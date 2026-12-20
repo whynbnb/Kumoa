@@ -33,7 +33,28 @@ public sealed partial class PageMetadataService
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Kumoa/1.0; +bookmark metadata reader)");
             request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            var sendTask = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            HttpResponseMessage response;
+            try
+            {
+                response = await sendTask.WaitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (timeout.Token.IsCancellationRequested)
+            {
+                _ = sendTask.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsCompletedSuccessfully)
+                            completed.Result.Dispose();
+                        _ = completed.Exception;
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                throw;
+            }
+            using (response)
+            {
             if (!response.IsSuccessStatusCode)
                 return null;
 
@@ -59,6 +80,7 @@ public sealed partial class PageMetadataService
 
             var html = Decode(buffer.AsSpan(0, total), response.Content.Headers.ContentType?.CharSet);
             return Extract(html);
+            }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

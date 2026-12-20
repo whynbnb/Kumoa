@@ -37,6 +37,7 @@ public sealed partial class AnalysisBatchItemViewModel : ObservableObject
     public string Subtitle { get; }
 
     public AnalysisBatchItemState State { get; private set; } = AnalysisBatchItemState.Queued;
+    public string ErrorText { get; private set; } = string.Empty;
 
     public string StatusText => State switch
     {
@@ -64,6 +65,13 @@ public sealed partial class AnalysisBatchItemViewModel : ObservableObject
             return;
         State = state;
         OnPropertyChanged(string.Empty);
+    }
+
+    public void SetFailed(string? error)
+    {
+        ErrorText = error ?? string.Empty;
+        SetState(AnalysisBatchItemState.Failed);
+        OnPropertyChanged(nameof(ErrorText));
     }
 
     [RelayCommand]

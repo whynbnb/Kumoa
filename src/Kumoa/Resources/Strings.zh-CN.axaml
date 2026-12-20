@@ -41,6 +41,7 @@
   <x:String x:Key="FilterTagLabel">标签</x:String>
   <x:String x:Key="ClearFilters">清除</x:String>
   <x:String x:Key="AnalyzingProgressFormat">正在分析 {0} / {1}</x:String>
+  <x:String x:Key="AnalyzingCancelingFormat">正在取消… {0} / {1}</x:String>
   <x:String x:Key="AnalysisBatchTitle">分析队列</x:String>
   <x:String x:Key="AnalysisBatchCancelAll">全部取消</x:String>
   <x:String x:Key="AnalysisBatchHide">收起</x:String>

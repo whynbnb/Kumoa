@@ -1268,7 +1268,8 @@
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  TextTrimming="CharacterEllipsis" MaxLines="1" />
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="{Binding StatusText}" Classes="caption" />
+                        <TextBlock Text="{Binding StatusText}" Classes="caption"
+                                   ToolTip.Tip="{Binding ErrorText}" />
                         <TextBlock Text="{Binding Subtitle}" Classes="caption"
                                    TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="180" />
                       </StackPanel>

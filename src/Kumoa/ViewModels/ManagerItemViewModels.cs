@@ -116,6 +116,7 @@ public sealed partial class SnapshotItemViewModel : ObservableObject
         "auto-delete" => loc.Get("SnapshotKindAutoDelete"),
         "auto-restore" => loc.Get("SnapshotKindAutoRestore"),
         "auto-cleanup" => loc.Get("SnapshotKindAutoCleanup"),
+        "auto-sync" => loc.Get("SnapshotKindAutoSync"),
         _ => loc.Get("SnapshotKindAuto"),
     };
 

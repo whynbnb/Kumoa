@@ -16,7 +16,7 @@ public partial class LibraryManagerWindow : Window
         _viewModel = null!;
     }
 
-    public LibraryManagerWindow(AppServices services)
+    public LibraryManagerWindow(AppServices services, string initialTab = "overview")
     {
         InitializeComponent();
         _viewModel = new LibraryManagerViewModel(services);
@@ -40,8 +40,35 @@ public partial class LibraryManagerWindow : Window
             await dialog.ShowDialog(this);
             return dialog.AppliedAny;
         };
+        _viewModel.AddSyncSourceHandler = async () =>
+        {
+            var dialog = new SyncSourceEditorWindow(services, existing: null);
+            return await dialog.ShowDialog<bool>(this);
+        };
+        _viewModel.EditSyncSourceHandler = async sourceId =>
+        {
+            var source = await services.Repository.GetSyncSourceAsync(sourceId);
+            if (source is null)
+                return false;
+            var dialog = new SyncSourceEditorWindow(services, source);
+            return await dialog.ShowDialog<bool>(this);
+        };
+        _viewModel.OpenSyncBrowserHandler = async sourceId =>
+        {
+            var source = await services.Repository.GetSyncSourceAsync(sourceId);
+            if (source is null)
+                return false;
+            var dialog = new SyncBrowserWindow(services, source.Id, source.Name);
+            await dialog.ShowDialog(this);
+            return dialog.LibraryChanged;
+        };
 
-        Opened += async (_, _) => await _viewModel.InitializeAsync();
+        Opened += async (_, _) =>
+        {
+            await _viewModel.InitializeAsync();
+            if (!string.IsNullOrWhiteSpace(initialTab) && initialTab != "overview")
+                await _viewModel.OpenTabAsync(initialTab);
+        };
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();

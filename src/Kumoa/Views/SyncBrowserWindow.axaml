@@ -1,0 +1,126 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kumoa.ViewModels"
+        x:Class="Kumoa.Views.SyncBrowserWindow"
+        x:DataType="vm:SyncBrowserViewModel"
+        Title="{Binding WindowTitle}"
+        Icon="/Assets/icon.ico"
+        Width="1040" Height="780"
+        MinWidth="880" MinHeight="620"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBgBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="26,22,26,20">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Classes="h1" FontSize="21" Text="{Binding SourceName}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="muted" Text="{Binding SourceSubtitle}" VerticalAlignment="Center" />
+          <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipSync}" />
+        </StackPanel>
+        <TextBlock Classes="caption" Text="{Binding TargetFolderText}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Command="{Binding SyncNowCommand}" IsEnabled="{Binding !IsBusy}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+            <TextBlock Text="{DynamicResource SyncBrowserSyncButton}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Click="OnCloseClick" Content="{DynamicResource SettingsDone}" MinWidth="78" />
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+      <Border Classes="resultBanner" Classes.error="{Binding StatusIsError}" IsVisible="{Binding HasStatus}">
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+      </Border>
+      <Border Classes="resultBanner" IsVisible="{Binding IsBusy}">
+        <TextBlock Text="{Binding BusyText}" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+
+    <StackPanel Grid.Row="2" Spacing="10" Margin="0,0,0,10">
+      <Border Classes="softCard" Padding="12,9">
+        <TextBlock Classes="caption" Text="{DynamicResource SyncBrowserHint}" TextWrapping="Wrap" />
+      </Border>
+
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox Grid.Column="0" Text="{Binding SearchQuery, Mode=TwoWay}"
+                 PlaceholderText="{DynamicResource SyncBrowserSearchPlaceholder}" />
+        <ComboBox Grid.Column="1" Width="176" Margin="8,0,0,0"
+                  ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SyncBrowserFilterOption">
+              <TextBlock Text="{Binding DisplayName}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="ghost small" Command="{Binding SelectAllVisibleCommand}" IsEnabled="{Binding !IsBusy}"
+                  Content="{DynamicResource SyncBrowserSelectAll}" />
+          <Button Classes="ghost small" Command="{Binding DeselectAllCommand}" IsEnabled="{Binding !IsBusy}"
+                  Content="{DynamicResource SyncBrowserDeselectAll}" />
+          <TextBlock Classes="caption" Text="{Binding SelectedCountText}" VerticalAlignment="Center" Margin="4,0,0,0" />
+          <TextBlock Classes="caption" Text="{Binding CountText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Command="{Binding MergeAllCommand}" IsEnabled="{Binding CanMergeAny}"
+                  Content="{DynamicResource SyncBrowserMergeAllAction}" />
+          <Button Classes="primary" Command="{Binding MergeSelectedCommand}" IsEnabled="{Binding CanMergeSelected}"
+                  Content="{Binding MergeSelectedText}" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,6,0">
+        <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:SyncBrowserItemViewModel">
+              <Border Classes="softCard" Padding="12,10" Margin="0,0,0,8">
+                <Grid ColumnDefinitions="Auto,*">
+                  <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"
+                            VerticalAlignment="Top" Margin="0,2,8,0"
+                            ToolTip.Tip="{DynamicResource SyncBrowserSelectTooltip}" />
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                      <Border Grid.Column="1" Classes="statusPill"
+                              Classes.done="{Binding IsMergedItem}"
+                              Classes.analyzing="{Binding IsExistingItem}"
+                              Classes.failed="{Binding IsRemovedItem}"
+                              VerticalAlignment="Top" Margin="8,0,0,0">
+                        <TextBlock Text="{Binding StatusText}" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Classes="caption" Text="{Binding DisplayUrl}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Url}" />
+                    <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap"
+                               IsVisible="{Binding HasDescription}" />
+                    <TextBlock Classes="caption" Text="{Binding MetaText}" TextWrapping="Wrap"
+                               IsVisible="{Binding HasMeta}" />
+                    <TextBlock Classes="caption" Text="{Binding TopicsText}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding HasTopics}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="muted" Text="{DynamicResource SyncBrowserEmpty}" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" Margin="20,40,20,20" IsVisible="{Binding HasNoItems}" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Window>

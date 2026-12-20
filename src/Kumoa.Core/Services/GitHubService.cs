@@ -338,43 +338,205 @@ public sealed partial class GitHubService
         try
         {
             using var document = JsonDocument.Parse(response.Body);
-            var root = document.RootElement;
-            var topics = new List<string>();
-            if (root.TryGetProperty("topics", out var topicsElement) && topicsElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var topic in topicsElement.EnumerateArray())
-                {
-                    var value = topic.GetString();
-                    if (!string.IsNullOrWhiteSpace(value))
-                        topics.Add(value);
-                }
-            }
-
-            var language = GetString(root, "language");
-            var languages = await GetLanguagesAsync(owner, repo, token, ct).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(language) && languages.Count > 0)
-                language = languages[0].Name;
-
-            return new GitHubRepoInfo(
-                Owner: GetString(root, "owner", "login", fallback: owner),
-                Name: GetString(root, "name", fallback: repo),
-                FullName: GetString(root, "full_name", fallback: $"{owner}/{repo}"),
-                Description: GetString(root, "description"),
-                Stars: GetInt(root, "stargazers_count"),
-                Forks: GetInt(root, "forks_count"),
-                Language: language,
-                Topics: topics,
-                License: GetString(root, "license", "spdx_id") is { Length: > 0 } license && license != "NOASSERTION" ? license : string.Empty,
-                Homepage: GetString(root, "homepage"),
-                DefaultBranch: GetString(root, "default_branch"),
-                HtmlUrl: GetString(root, "html_url", fallback: $"https://github.com/{owner}/{repo}"),
-                Archived: root.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True,
-                Languages: languages);
+            var githubOwner = GetString(document.RootElement, "owner", "login", fallback: owner);
+            var githubRepo = GetString(document.RootElement, "name", fallback: repo);
+            var languages = await GetLanguagesAsync(githubOwner, githubRepo, token, ct).ConfigureAwait(false);
+            return ParseRepoInfo(document.RootElement, owner, repo, languages);
         }
         catch (JsonException ex)
         {
             throw new GitHubApiException(HttpStatusCode.BadGateway, $"Unexpected GitHub response: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Lists repositories starred by a GitHub user. When <paramref name="owner"/> is empty the
+    /// authenticated token account's stars are used (<c>/user/starred</c>); otherwise the public
+    /// stars of any GitHub user are returned via <c>/users/{owner}/starred</c>.
+    /// </summary>
+    public Task<IReadOnlyList<GitHubListRepository>> GetStarredRepositoriesAsync(
+        string? owner,
+        string? token,
+        CancellationToken ct = default)
+    {
+        var login = GitHubOwnerNames.Normalize(owner);
+        var endpoint = string.IsNullOrEmpty(login)
+            ? $"{ApiBase}/user/starred"
+            : $"{ApiBase}/users/{Uri.EscapeDataString(login)}/starred";
+        return GetRepoListAsync(
+            page => $"{endpoint}?per_page=100&page={page}",
+            token,
+            "application/vnd.github.star+json",
+            includeForks: true,
+            parseStarWrapper: true,
+            ct);
+    }
+
+    /// <summary>
+    /// Lists repositories owned by a GitHub user or organization. When <paramref name="owner"/>
+    /// is empty the authenticated token account's owned repositories are returned via
+    /// <c>/user/repos</c>; otherwise public repositories of the specified user are fetched, with a
+    /// fallback to the organization endpoint when the login belongs to an organization.
+    /// </summary>
+    public async Task<IReadOnlyList<GitHubListRepository>> GetRepositoriesAsync(
+        string? owner,
+        string? token,
+        bool includeForks,
+        CancellationToken ct = default)
+    {
+        var login = GitHubOwnerNames.Normalize(owner);
+        if (string.IsNullOrEmpty(login))
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                throw new GitHubApiException(HttpStatusCode.Unauthorized,
+                    "A GitHub token is required to list repositories of the current account.");
+            return await GetRepoListAsync(
+                page => $"{ApiBase}/user/repos?per_page=100&page={page}&sort=updated&affiliation=owner",
+                token,
+                "application/vnd.github+json",
+                includeForks,
+                parseStarWrapper: false,
+                ct).ConfigureAwait(false);
+        }
+
+        IReadOnlyList<GitHubListRepository>? userRepos = null;
+        try
+        {
+            userRepos = await GetRepoListAsync(
+                page => $"{ApiBase}/users/{Uri.EscapeDataString(login)}/repos?per_page=100&page={page}&sort=updated",
+                token,
+                "application/vnd.github+json",
+                includeForks,
+                parseStarWrapper: false,
+                ct).ConfigureAwait(false);
+            if (userRepos.Count > 0)
+                return userRepos;
+        }
+        catch (GitHubApiException ex) when (ex.IsNotFound)
+        {
+            // The login may be an organization rather than a user; try the org endpoint below.
+        }
+
+        try
+        {
+            var orgRepos = await GetRepoListAsync(
+                page => $"{ApiBase}/orgs/{Uri.EscapeDataString(login)}/repos?per_page=100&page={page}&sort=updated",
+                token,
+                "application/vnd.github+json",
+                includeForks,
+                parseStarWrapper: false,
+                ct).ConfigureAwait(false);
+            return orgRepos.Count > 0 || userRepos is null ? orgRepos : userRepos;
+        }
+        catch (GitHubApiException ex) when (ex.IsNotFound)
+        {
+            if (userRepos is not null)
+                return userRepos;
+            throw new GitHubApiException(HttpStatusCode.NotFound, "GitHub user or organization not found.");
+        }
+    }
+
+    private async Task<IReadOnlyList<GitHubListRepository>> GetRepoListAsync(
+        Func<int, string> urlForPage,
+        string? token,
+        string accept,
+        bool includeForks,
+        bool parseStarWrapper,
+        CancellationToken ct)
+    {
+        const int perPage = 100;
+        const int maxPages = 100;
+        var results = new List<GitHubListRepository>();
+        for (var page = 1; page <= maxPages; page++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var response = await SendAsync(urlForPage(page), token, accept, ct).ConfigureAwait(false);
+            if (!response.IsSuccess)
+                throw CreateException(response);
+
+            try
+            {
+                using var document = JsonDocument.Parse(response.Body);
+                if (document.RootElement.ValueKind != JsonValueKind.Array)
+                    throw new GitHubApiException(HttpStatusCode.BadGateway, "Unexpected GitHub response.");
+                var rawCount = document.RootElement.GetArrayLength();
+                foreach (var element in document.RootElement.EnumerateArray())
+                {
+                    var repoElement = element;
+                    DateTimeOffset? starredAt = null;
+                    if (parseStarWrapper &&
+                        element.ValueKind == JsonValueKind.Object &&
+                        element.TryGetProperty("repo", out var nested) &&
+                        nested.ValueKind == JsonValueKind.Object)
+                    {
+                        repoElement = nested;
+                        starredAt = GetDate(element, "starred_at");
+                    }
+                    if (repoElement.ValueKind != JsonValueKind.Object)
+                        continue;
+                    var isFork = repoElement.TryGetProperty("fork", out var forkElement) &&
+                                 forkElement.ValueKind == JsonValueKind.True;
+                    if (!includeForks && isFork)
+                        continue;
+                    var repo = ParseRepoInfo(repoElement);
+                    var updatedAt = GetDate(repoElement, "pushed_at") ?? GetDate(repoElement, "updated_at");
+                    results.Add(new GitHubListRepository(repo, isFork, starredAt, updatedAt));
+                }
+
+                if (rawCount < perPage)
+                    break;
+            }
+            catch (JsonException ex)
+            {
+                throw new GitHubApiException(HttpStatusCode.BadGateway, $"Unexpected GitHub response: {ex.Message}");
+            }
+        }
+
+        return results;
+    }
+
+    private static GitHubRepoInfo ParseRepoInfo(
+        JsonElement root,
+        string fallbackOwner = "",
+        string fallbackRepo = "",
+        IReadOnlyList<GitHubLanguageShare>? languages = null)
+    {
+        var owner = GetString(root, "owner", "login", fallback: fallbackOwner);
+        var name = GetString(root, "name", fallback: fallbackRepo);
+        var topics = new List<string>();
+        if (root.TryGetProperty("topics", out var topicsElement) && topicsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var topic in topicsElement.EnumerateArray())
+            {
+                var value = topic.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                    topics.Add(value);
+            }
+        }
+
+        var language = GetString(root, "language");
+        var languageShares = languages ?? [];
+        if (string.IsNullOrWhiteSpace(language) && languageShares.Count > 0)
+            language = languageShares[0].Name;
+        var license = GetString(root, "license", "spdx_id");
+        if (license == "NOASSERTION")
+            license = string.Empty;
+
+        return new GitHubRepoInfo(
+            Owner: owner,
+            Name: name,
+            FullName: GetString(root, "full_name", fallback: $"{owner}/{name}"),
+            Description: GetString(root, "description"),
+            Stars: GetInt(root, "stargazers_count"),
+            Forks: GetInt(root, "forks_count"),
+            Language: language,
+            Topics: topics,
+            License: license,
+            Homepage: GetString(root, "homepage"),
+            DefaultBranch: GetString(root, "default_branch"),
+            HtmlUrl: GetString(root, "html_url", fallback: $"https://github.com/{owner}/{name}"),
+            Archived: root.TryGetProperty("archived", out var archived) && archived.ValueKind == JsonValueKind.True,
+            Languages: languageShares);
     }
 
     /// <summary>

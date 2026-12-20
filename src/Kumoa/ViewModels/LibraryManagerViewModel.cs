@@ -37,6 +37,12 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
     /// <summary>Opens the deep link-cleanup panel with the selected scope and returns true when any link was updated.</summary>
     public Func<LinkCleanupScope, Task<bool>>? OpenDeepCleanHandler { get; set; }
+    /// <summary>Opens the add-sync-source dialog and returns true when a source was created.</summary>
+    public Func<Task<bool>>? AddSyncSourceHandler { get; set; }
+    /// <summary>Opens the edit-sync-source dialog and returns true when the source was updated.</summary>
+    public Func<string, Task<bool>>? EditSyncSourceHandler { get; set; }
+    /// <summary>Opens the sync browser dialog and returns true when links were added to the library.</summary>
+    public Func<string, Task<bool>>? OpenSyncBrowserHandler { get; set; }
 
     /// <summary>Raised after a restore or deletion actually changes library contents.</summary>
     public event EventHandler? LibraryChanged;
@@ -46,6 +52,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public ObservableCollection<TrashLinkItemViewModel> DeletedLinks { get; } = [];
     public ObservableCollection<TrashFolderItemViewModel> DeletedFolders { get; } = [];
     public ObservableCollection<ImportRunItemViewModel> ImportRuns { get; } = [];
+    public ObservableCollection<SyncSourceItemViewModel> SyncSources { get; } = [];
     public ObservableCollection<LinkCleanupScopeOption> CleanupScopeOptions { get; } = [];
     public ObservableCollection<LinkCleanupAnomalyItemViewModel> QuickCleanupAnomalies { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopCategories { get; } = [];
@@ -131,6 +138,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool HasNoTrashItems => DeletedLinks.Count == 0 && DeletedFolders.Count == 0;
     public bool HasImportRuns => ImportRuns.Count > 0;
     public bool HasNoImportRuns => ImportRuns.Count == 0;
+    public bool HasSyncSources => SyncSources.Count > 0;
+    public bool HasNoSyncSources => SyncSources.Count == 0;
+    public bool HasAnySyncSources => SyncSources.Count > 0;
     public string CleanupGroupCountText => _loc.Format("CleanupGroupCountFormat", CleanupGroups.Count);
 
     public bool HasTopCategories => TopCategories.Count > 0;
@@ -146,6 +156,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool IsLinkCleanupTab => _selectedTab == "linkcleanup";
     public bool IsTrashTab => _selectedTab == "trash";
     public bool IsImportsTab => _selectedTab == "imports";
+    public bool IsSyncTab => _selectedTab == "sync";
 
     public string PageTitle => _loc.Get(_selectedTab switch
     {
@@ -154,6 +165,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "linkcleanup" => "ManagerTitleLinkCleanup",
         "trash" => "ManagerTitleTrash",
         "imports" => "ManagerTitleImports",
+        "sync" => "ManagerTitleSync",
         _ => "ManagerTitleBackup",
     });
 
@@ -164,6 +176,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "linkcleanup" => "ManagerSubtitleLinkCleanup",
         "trash" => "ManagerSubtitleTrash",
         "imports" => "ManagerSubtitleImports",
+        "sync" => "ManagerSubtitleSync",
         _ => "ManagerSubtitleBackup",
     });
 
@@ -174,6 +187,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "linkcleanup" => "ManagerTipLinkCleanup",
         "trash" => "ManagerTipTrash",
         "imports" => "ManagerTipImports",
+        "sync" => "ManagerTipSync",
         _ => "ManagerTipBackup",
     });
 
@@ -212,13 +226,17 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             await LoadLinkCleanupSummaryAsync();
             await LoadTrashAsync();
             await LoadImportsAsync();
+            await LoadSyncSourcesAsync();
         });
     }
+
+    /// <summary>Switches to a manager tab (used by the sync toolbar shortcut).</summary>
+    public Task OpenTabAsync(string tab) => SelectTabAsync(tab);
 
     [RelayCommand]
     private async Task SelectTabAsync(string tab)
     {
-        if (tab is not ("overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports") || _selectedTab == tab)
+        if (tab is not ("overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync") || _selectedTab == tab)
             return;
         _selectedTab = tab;
         OnPropertyChanged(nameof(IsOverviewTab));
@@ -227,6 +245,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLinkCleanupTab));
         OnPropertyChanged(nameof(IsTrashTab));
         OnPropertyChanged(nameof(IsImportsTab));
+        OnPropertyChanged(nameof(IsSyncTab));
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageSubtitle));
         OnPropertyChanged(nameof(PageTip));
@@ -253,6 +272,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 break;
             case "imports":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadImportsAsync);
+                break;
+            case "sync":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSyncSourcesAsync);
                 break;
         }
     }
@@ -1043,6 +1065,139 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             SetStatus(_loc.Format("ImportRunUndoSuccessFormat", result.LinksRemoved, result.FoldersRemoved));
             if (result.LinksRemoved > 0 || result.FoldersRemoved > 0)
                 LibraryChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Remote link sync sources
+    // ---------------------------------------------------------------------
+
+    private async Task LoadSyncSourcesAsync()
+    {
+        var sources = await _services.Repository.GetSyncSourcesAsync();
+        SyncSources.Clear();
+        foreach (var source in sources)
+        {
+            SyncSources.Add(new SyncSourceItemViewModel(
+                source,
+                _loc,
+                BrowseSyncSourceAsync,
+                SyncSourceNowAsync,
+                EditSyncSourceAsync,
+                DeleteSyncSourceAsync));
+        }
+        OnPropertyChanged(nameof(HasSyncSources));
+        OnPropertyChanged(nameof(HasNoSyncSources));
+        OnPropertyChanged(nameof(HasAnySyncSources));
+    }
+
+    [RelayCommand]
+    private async Task AddSyncSourceAsync()
+    {
+        if (IsBusy || AddSyncSourceHandler is null)
+            return;
+        var saved = await AddSyncSourceHandler();
+        if (!saved)
+            return;
+        await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSyncSourcesAsync);
+        SetStatus(_loc.Get("SyncSourceSaved"));
+    }
+
+    [RelayCommand]
+    private async Task SyncAllSourcesAsync()
+    {
+        if (IsBusy)
+            return;
+        await RunBusyAsync(_loc.Get("ManagerSyncingSources"), async () =>
+        {
+            var sources = await _services.Repository.GetSyncSourcesAsync();
+            var succeeded = 0;
+            var failed = 0;
+            var newCount = 0;
+            foreach (var source in sources)
+            {
+                try
+                {
+                    var result = await _services.Sync.SyncSourceAsync(source.Id, _services.Settings.GitHubToken);
+                    succeeded++;
+                    newCount += result.NewCount;
+                }
+                catch (Exception)
+                {
+                    failed++;
+                }
+            }
+            await LoadSyncSourcesAsync();
+            SetStatus(_loc.Format("SyncSourcesSyncAllDoneFormat", succeeded, failed, newCount), isError: failed > 0 && succeeded == 0);
+        });
+    }
+
+    private async Task BrowseSyncSourceAsync(SyncSourceItemViewModel item)
+    {
+        if (IsBusy || OpenSyncBrowserHandler is null)
+            return;
+        var libraryChanged = await OpenSyncBrowserHandler(item.Id);
+        await RunBusyAsync(_loc.Get("ManagerLoading"), async () =>
+        {
+            await LoadSyncSourcesAsync();
+            if (!libraryChanged)
+                return;
+            await LoadStatsAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            await LoadTrashAsync();
+        });
+        if (libraryChanged)
+            LibraryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task EditSyncSourceAsync(SyncSourceItemViewModel item)
+    {
+        if (IsBusy || EditSyncSourceHandler is null)
+            return;
+        var saved = await EditSyncSourceHandler(item.Id);
+        if (!saved)
+            return;
+        await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSyncSourcesAsync);
+        SetStatus(_loc.Get("SyncSourceSaved"));
+    }
+
+    private async Task SyncSourceNowAsync(SyncSourceItemViewModel item)
+    {
+        if (IsBusy)
+            return;
+        await RunBusyAsync(_loc.Format("SyncSourceSyncingFormat", item.Name), async () =>
+        {
+            try
+            {
+                var result = await _services.Sync.SyncSourceAsync(item.Id, _services.Settings.GitHubToken);
+                await LoadSyncSourcesAsync();
+                SetStatus(_loc.Format("SyncSourceSyncSuccessFormat", result.SourceName, result.Total, result.NewCount, result.RemovedCount));
+            }
+            catch (Exception ex)
+            {
+                await LoadSyncSourcesAsync();
+                SetStatus(_loc.Format("SyncSourceSyncFailedFormat", ex.Message), isError: true);
+            }
+        });
+    }
+
+    private async Task DeleteSyncSourceAsync(SyncSourceItemViewModel item)
+    {
+        if (IsBusy)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(
+                _loc.Get("SyncSourceDeleteConfirmTitle"),
+                _loc.Format("SyncSourceDeleteConfirmMessageFormat", item.Name)))
+        {
+            return;
+        }
+        await RunBusyAsync(_loc.Get("ManagerDeleting"), async () =>
+        {
+            await _services.Repository.DeleteSyncSourceAsync(item.Id);
+            await LoadSyncSourcesAsync();
+            SetStatus(_loc.Get("SyncSourceDeleted"));
         });
     }
 

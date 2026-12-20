@@ -16,6 +16,8 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 | `kumoa_page_snapshot` | `PageSnapshotEntity` | 网页快照历史（标题、描述、站点名、正文摘录、可读正文 `Content`、抓取时间） | 追加日志，不删除 |
 | `kumoa_import_source` | `ImportSourceEntity` | 被追踪的收藏夹来源（浏览器、文件名、导入次数、上次导入清单 JSON） | 保留 |
 | `kumoa_import_run` | `ImportRunEntity` | 每次导入的结果与差异（新增/移除/移动/重命名，JSON）、新建文件夹、上次清单、撤销时间 | 保留（撤销只软删除其链接与空文件夹） |
+| `kumoa_sync_source` | `SyncSourceEntity` | GitHub 链接同步源配置（类型、用户/组织、目标收藏夹、手动/自动与间隔、上次同步状态与新增/移除计数） | 软删除（压缩时物理清理） |
+| `kumoa_sync_item` | `SyncItemEntity` | 从同步源拉取的暂存链接与 GitHub 元数据（是否仍在源中、排序、合并到的链接 `MergedLinkId`、首次/最近出现时间） | 软删除（压缩时物理清理） |
 
 ### 关键字段
 
@@ -31,15 +33,17 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。
 - `kumoa_import_source.LastManifestJson`：上一次导入该收藏夹时的完整书签/文件夹清单，用于识别同一来源并计算下一次导入的差异。
 - `kumoa_import_run.CreatedFolderIdsJson` / `PreviousManifestJson` / `ImportIndex` / `UndoneAtUtc`：该次导入新建的文件夹 id 列表、导入前的来源清单、来源内的单调导入序号与撤销时间。
+- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks`：同步源类型（`github-stars` / `github-repos`）、GitHub 用户名（空表示当前 Token 账号）、合并目标收藏夹、同步方式（`manual` / `auto`）与自动间隔。`LastAttemptAtUtc` 用于自动调度计时与失败退避，`LastSyncAtUtc` 只记录最近一次成功同步，`LastSyncError` 记录上次失败原因，`LastSyncNewCount` / `LastSyncRemovedCount` 记录上次同步的新增与移除数量。
+- `kumoa_sync_item.SourceId` / `NormalizedUrl` / `IsInSource` / `SortOrder` / `MergedLinkId` / `MergedAtUtc`：暂存项所属同步源、规范化 URL、是否仍在远端列表中、远端顺序、合并到的书签链接以及合并时间。同步刷新按 `(SourceId, NormalizedUrl)` 更新已有项并保留 `MergedLinkId`；远端已删除的项标记 `IsInSource = false` 而不物理删除。读取暂存项时会与活跃链接比对得到 `ExistingLinkId`，因此手动添加或导入的同 URL 链接会被识别为“书签库已有”且不会重复创建。
 
 ## 软删除（FreeSql AOP）
 
 `src/Kumoa.Core/Storage/SoftDeleteAop.cs` 订阅 `Orm.Aop.CommandBefore`：
 
-1. 捕获所有 `DELETE FROM "kumoa_link"` / `DELETE FROM "kumoa_folder"` 语句（无论来自仓库还是直接使用 FreeSql 的 `Delete<T>()`）。
+1. 捕获所有针对 `kumoa_link` / `kumoa_folder` / `kumoa_sync_source` / `kumoa_sync_item` 的 `DELETE FROM` 语句（无论来自仓库还是直接使用 FreeSql 的 `Delete<T>()`）。
 2. 将语句改写为 `UPDATE ... SET IsDeleted = 1, DeletedAtUtc = @ts, DeletedBatchId = @batch, Active*Key = NULL WHERE ...`，并保留原有 `WHERE` 条件与参数。
 3. 仓库的每次写操作通过 `RunWriteAsync` 进入一个软删除批次（`AsyncLocal` 上下文），批次 ID 与时间戳对所有被删除的行一致。
-4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)` 与 `FolderEntity` 的同名过滤器确保常规查询、更新、删除自动看不到回收站数据。
+4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)`，以及 `FolderEntity`、`SyncSourceEntity`、`SyncItemEntity` 的同名过滤器确保常规查询、更新、删除自动看不到回收站数据。
 5. 回收站操作通过 `DisableGlobalFilter("soft_delete")` 读取/恢复已删除行；**彻底的物理删除**（`PurgeLinkAsync`、`PurgeFolderAsync`、`CompactAsync`、备份恢复替换）会在 `BeginBypass()` 作用域内执行，跳过 AOP 改写。
 
 ## 删除、归档与恢复
@@ -48,7 +52,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - **恢复链接**：`RestoreLinksAsync`；若同一 URL 已存在活跃链接，或所在文件夹仍在回收站，则跳过并在结果中计数。
 - **恢复文件夹**：`RestoreFolderAsync`；按 `DeletedBatchId` 恢复该批次中该文件夹子树与其中的链接；若路径与活跃文件夹冲突则抛出 `DUPLICATE_FOLDER`。
 - **彻底删除**：单项 `PurgeLinkAsync` / `PurgeFolderAsync`。
-- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接与文件夹、清理无主标签关联与孤立标签，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。
+- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接与文件夹、清理无主标签关联与孤立标签、清理软删除的同步源与暂存项，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。
 
 ## 标签管理
 

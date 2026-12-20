@@ -47,6 +47,7 @@ public sealed class AppServices
     public LinkCheckerService LinkChecker { get; private set; } = null!;
     public MafLinkAnalyzer Analyzer { get; }
     public LinkAnalysisService Analysis { get; private set; } = null!;
+    public LinkSyncService Sync { get; private set; } = null!;
 
     public ProxyOptions NetworkProxy => ProxyOptions.FromSettings(Settings);
 
@@ -66,6 +67,7 @@ public sealed class AppServices
         LinkChecker = new LinkCheckerService(http);
         Analysis = new LinkAnalysisService(Repository, GitHub, Pages, Analyzer);
         Analysis.SetAiConcurrency(Settings.AnalysisConcurrency);
+        Sync = new LinkSyncService(Repository, GitHub);
     }
 
     public event EventHandler? SettingsChanged;

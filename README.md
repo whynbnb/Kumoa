@@ -14,6 +14,7 @@ Kumoa is a local-first, AI-assisted desktop bookmark manager built with **.NET 1
 
 - Import Netscape HTML, Chromium / Firefox / generic JSON and CSV exports, with folder hierarchy, import tracking, diffs and undo.
 - Add-link dialog can load page/GitHub details or preview an AI analysis before importing, with optional auto-focus of newly added or imported links (on by default).
+- GitHub link sync sources: track any user's starred repositories or user/org repositories, stage synced links separately without auto-merging, browse/filter and selectively merge them, and choose manual or interval-based automatic syncing per source.
 - Unlimited nested folders, tags with source tracking, favorites, archive, trash and manual drag sorting.
 - Optional AI analysis via Microsoft Agent Framework (`AIAgent`) with multiple OpenAI-compatible providers, per-provider temperature, context budget and concurrency, analysis history and offline page snapshots.
 - GitHub repository enrichment (stars, forks, language, license, topics, latest release / tag / commit, README) with DMCA handling: HTTP 451 skips the LLM, adds a `DMCA` tag and preserves all other tags.

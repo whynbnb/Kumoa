@@ -264,6 +264,9 @@
               </MenuFlyout>
             </Button.Flyout>
           </Button>
+          <Button Classes="icon addIcon" Click="OnSyncClick" ToolTip.Tip="{DynamicResource SyncButtonTooltip}">
+            <PathIcon Data="{StaticResource IconRefresh}" Width="17" Height="17" />
+          </Button>
           <Button Classes="icon importIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
             <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17" />
           </Button>

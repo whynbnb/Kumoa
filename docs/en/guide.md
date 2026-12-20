@@ -19,6 +19,7 @@
 - Manually add, edit and delete links; edit title, URL, folder, description/note and tags. Folder paths use `/` for any depth (e.g. `Dev / Tools / CLI`); missing folders are created on save.
 - **Preview before importing**: the Add link dialog offers **Load page** (reads the page title / description / fetch method or GitHub repository metadata) and **Analyze with AI** (previews the summary, category and tags from the active model) before you decide whether to save; cancelling writes nothing to the library. Saving persists the previewed page snapshot, GitHub metadata, analysis result, AI tags and analysis history together with the link.
 - **Focus after importing**: after adding a link or importing bookmark files, the newest added link is selected and focused automatically (clearing the current search and filters). Turn this off in **Settings → General → Focus new links after adding or importing** to only refresh the list while keeping the current filters and selection.
+- **GitHub link sync**: open "Data manager → Link sync" (or the sync button in the main toolbar) to add persistent sync sources for a **GitHub starred repositories list** (any public username, or leave empty for the current token account) or a **GitHub repositories list** (a user / organization, or leave empty for repositories owned by the current token account, with an optional include-forks switch). Synced links are stored only in a separate staging area and are **never merged into the library automatically**; in Browse & merge you can search, filter by status (all in source / pending / already in library / merged / removed) and merge checked links, or merge all unmerged links at once. Merging places links in the source's target folder with GitHub metadata and tags, and never duplicates URLs already in the library. Each source can be **Manual** (fetch only when Sync now is clicked) or **Auto** (every 6 hours / 12 hours / daily / every 3 days / weekly, checked at startup and while running); automatic syncing only refreshes staging. A snapshot is created before merging.
 - **Soft delete (trash)**: deleting a link or folder only soft-deletes it into "Data manager → Trash" while preserving tags and analysis data; items can be restored individually or as a group. Only explicit "Delete permanently" or "Empty trash and compact database" removes them from the database.
 - **Archive**: links can be archived (not deleted). Archived links are hidden from regular views and can be viewed or unarchived any time in the sidebar's "Archived" list.
 - Instant keyword search across title, URL, summary, description, tags, folder and GitHub metadata.
@@ -67,7 +68,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   - Import backup: replaces the current library; a snapshot is created automatically before restoring.
 - **Point-in-time snapshots**:
   - Create snapshots manually at any time.
-  - Automatic snapshots are taken only at **key moments**: before importing bookmarks, before restoring a backup/snapshot and before bulk link cleanup. Ordinary deletes (links/folders), bulk cleanup group deletes and undoing an import only move links to the trash (recoverable/undoable) and **no longer** create a snapshot each time; no daily snapshot is created on startup anymore (existing daily snapshots from older versions remain listed and usable).
+  - Automatic snapshots are taken only at **key moments**: before importing bookmarks, before restoring a backup/snapshot, before bulk link cleanup and before merging synced links. Ordinary deletes (links/folders), bulk cleanup group deletes and undoing an import only move links to the trash (recoverable/undoable) and **no longer** create a snapshot each time; no daily snapshot is created on startup anymore (existing daily snapshots from older versions remain listed and usable).
   - Snapshots live in `snapshots/` inside the data directory (mode `0600`) and are stored as **gzip-compressed compact JSON** (`.json.gz`, same structure as full backups, with unchanged default fields omitted and redundant computed fields removed) plus a lightweight `.meta` sidecar; at most the latest 30 automatic snapshots are kept and manual snapshots are never auto-removed. Pruning no longer deserializes every snapshot. Legacy uncompressed `.json` snapshots from older versions are converted to `.json.gz` in the background after startup, while reading, restoring and exporting remain fully compatible; **exported snapshots and full backups are still plain readable `.json` files**.
   - Any snapshot can be **restored / exported / deleted**; exported snapshot files can be imported as regular full backups.
 - **Bulk cleanup**:
@@ -79,6 +80,9 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 - **Import history**:
   - View every import of each tracked source (time, browser, file, imported/skipped counts) and the diff against the previous import.
   - Any run can be undone with **Undo this import** (links moved to the trash can be restored from the trash).
+- **Link sync**:
+  - Each source card shows its name, kind, account, target folder, sync mode (manual / auto and interval), last successful sync time, last added / removed counts, pending / merged / in-source counts and the last sync error.
+  - Actions: **Add sync source / Browse & merge / Sync now / Edit / Delete / Sync all now**. Deleting a source soft-deletes its staged items but never removes links already merged into the library.
 
 ### AI link analysis (Microsoft Agent Framework)
 
@@ -204,12 +208,12 @@ dotnet publish src/Kumoa/Kumoa.csproj -c Release -r linux-x64 --self-contained t
 ### Command-line arguments
 
 ```text
-Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--manage]
+Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--manage [overview|backup|cleanup|linkcleanup|trash|imports|sync]]
 ```
 
 - `--settings`: open the settings window on launch, optionally on a specific tab (default `providers`).
 - `--add-link`: open the "Add link" dialog on launch.
-- `--manage`: open the "Data manager" window (overview, backup and snapshots, bulk cleanup, trash and import history) on launch.
+- `--manage`: open the "Data manager" window on launch, optionally on a specific tab (`overview`, `backup`, `cleanup`, `linkcleanup`, `trash`, `imports`, `sync`; default `overview`).
 
 ### Tests
 
@@ -217,7 +221,7 @@ Kumoa [--settings [general|providers|network|github|about]] [--add-link] [--mana
 dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj
 ```
 
-Unit tests cover bookmark parsing (HTML / Chromium JSON / Firefox JSON / Safari / Pocket / generic JSON / CSV), URL normalization, GitHub URL detection, the FreeSql repository (CodeFirst schema and index sync, concurrent writes, tag-source semantics, folder add/rename/move/delete), FreeSql AOP soft delete with trash restore / purge / compaction, archive, batch move and tag editing, tag rename/merge/delete, manual ordering, broken link checks, analysis and page snapshot history, offline content snapshots, import tracking and diffs, undo import, full backup/restore and snapshot lifecycle, HTML export round-trip, CSV/Markdown export, statistics, LLM output parsing and repair, analysis orchestration (fixed categories, custom prompts and context budget), GitHub/page metadata services, proxy normalization and bypass logic, settings storage, secret encryption and config bundle import/export, and localization dictionary/resource reference integrity.
+Unit tests cover bookmark parsing (HTML / Chromium JSON / Firefox JSON / Safari / Pocket / generic JSON / CSV), URL normalization, GitHub URL detection, the FreeSql repository (CodeFirst schema and index sync, concurrent writes, tag-source semantics, folder add/rename/move/delete), FreeSql AOP soft delete with trash restore / purge / compaction, archive, batch move and tag editing, tag rename/merge/delete, manual ordering, broken link checks, analysis and page snapshot history, offline content snapshots, import tracking and diffs, undo import, full backup/restore and snapshot lifecycle, HTML export round-trip, CSV/Markdown export, statistics, LLM output parsing and repair, analysis orchestration (fixed categories, custom prompts and context budget), GitHub/page metadata services, GitHub list pagination parsing, link sync staging and selective merging, sync source soft delete and automatic scheduling, proxy normalization and bypass logic, settings storage, secret encryption and config bundle import/export, and localization dictionary/resource reference integrity.
 
 Optional live integration tests (skipped automatically when environment variables are missing):
 
@@ -361,7 +365,7 @@ All database access goes through **FreeSql** (`IFreeSql`); business reads and wr
 - Tables and indexes are declared with FreeSql attributes and synchronized automatically by `Orm.CodeFirst.SyncStructure(...)` in `LinkRepository.InitializeAsync()`; no handwritten SQL scripts are needed.
 - **Unique constraints apply only to active rows**: URL and folder-path unique indexes live on nullable `ActiveUrlKey` / `ActivePathKey`; soft delete clears them via AOP, so trashed rows never block recreating the same URL or folder.
 - **Soft-delete AOP**: `SoftDeleteAop` subscribes to `Orm.Aop.CommandBefore` and rewrites `DELETE FROM kumoa_link` / `DELETE FROM kumoa_folder` into updates setting `IsDeleted`, `DeletedAtUtc` and `DeletedBatchId`; each repository write shares one batch ID so folders and their contents can be restored as a batch. `Orm.GlobalFilter` registers the `soft_delete` filter so regular queries/updates/deletes exclude trash; trash queries, restore, purge and compaction operate via `DisableGlobalFilter` or an explicit bypass scope.
-- Archive, analysis history, page snapshots, import sources and import runs are all managed by FreeSql entities and CodeFirst; all business reads/writes use FreeSql `Select` / `Insert` / `Update` / `Delete`, with multi-step writes wrapped in `Orm.Ado.Transaction(...)`.
+- Archive, analysis history, page snapshots, import sources and import runs, sync sources and staged sync items are all managed by FreeSql entities and CodeFirst; all business reads/writes use FreeSql `Select` / `Insert` / `Update` / `Delete`, with multi-step writes wrapped in `Orm.Ado.Transaction(...)`.
 - Writes are serialized through a repository `SemaphoreSlim` to avoid `database is locked` when concurrent analysis tasks write to SQLite.
 - During development, compatibility with early handwritten SQLite schemas is not guaranteed; the database is created and evolved by FreeSql CodeFirst with no extra migration step, and `kumoa.db` can be deleted and recreated in development.
 - `LinkRepository.Orm` exposes the underlying `IFreeSql` instance for new entities or indexes to reuse CodeFirst sync, transactions and queries.

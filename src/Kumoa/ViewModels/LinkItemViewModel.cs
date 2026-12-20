@@ -459,6 +459,8 @@ public sealed partial class LinkItemViewModel : ObservableObject
     {
         "" => _loc.Get("SourceUnknown"),
         "Manual" => _loc.Get("SourceManual"),
+        "github-stars" => _loc.Get("SourceGitHubStars"),
+        "github-repos" => _loc.Get("SourceGitHubRepos"),
         _ => Model.SourceBrowser,
     };
 

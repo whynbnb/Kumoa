@@ -11,7 +11,7 @@ namespace Kumoa.Core.Storage;
 /// FreeSql-backed storage for links, tags and analysis state.
 /// Schema creation, migrations (CodeFirst.SyncStructure), indexes and CRUD all go through FreeSql.
 /// </summary>
-public sealed class LinkRepository
+public sealed partial class LinkRepository
 {
     private readonly string _databasePath;
     private readonly IFreeSql _fsql;
@@ -45,6 +45,8 @@ public sealed class LinkRepository
         // Soft-deleted rows are invisible to every normal query/update/delete.
         _fsql.GlobalFilter.Apply<LinkEntity>(SoftDeleteFilter, l => !l.IsDeleted);
         _fsql.GlobalFilter.Apply<FolderEntity>(SoftDeleteFilter, f => !f.IsDeleted);
+        _fsql.GlobalFilter.Apply<SyncSourceEntity>(SoftDeleteFilter, s => !s.IsDeleted);
+        _fsql.GlobalFilter.Apply<SyncItemEntity>(SoftDeleteFilter, i => !i.IsDeleted);
     }
 
     public string DatabasePath => _databasePath;
@@ -72,7 +74,9 @@ public sealed class LinkRepository
                 typeof(AnalysisHistoryEntity),
                 typeof(PageSnapshotEntity),
                 typeof(ImportSourceEntity),
-                typeof(ImportRunEntity));
+                typeof(ImportRunEntity),
+                typeof(SyncSourceEntity),
+                typeof(SyncItemEntity));
 
             // WAL is a persistent database setting, so one PRAGMA call is enough for all pooled connections.
             _fsql.Ado.ExecuteNonQuery("PRAGMA journal_mode = WAL;");
@@ -2107,6 +2111,16 @@ public sealed class LinkRepository
                     tagsPurged = _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
                 else
                     tagsPurged = _fsql.Delete<TagEntity>().Where(t => !usedTagIds.Contains(t.Id)).ExecuteAffrows();
+
+                // Explicit user-initiated compaction also purges soft-deleted sync sources/items.
+                _fsql.Delete<SyncItemEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(i => i.IsDeleted)
+                    .ExecuteAffrows();
+                _fsql.Delete<SyncSourceEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(s => s.IsDeleted)
+                    .ExecuteAffrows();
             });
 
             _fsql.Ado.ExecuteNonQuery("PRAGMA wal_checkpoint(TRUNCATE);");

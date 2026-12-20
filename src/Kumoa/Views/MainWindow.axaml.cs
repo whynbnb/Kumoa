@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private string? _scrollAnchorId;
     private double _scrollAnchorTop;
     private int _scrollAnchorGeneration;
+    private CancellationTokenSource? _autoSyncCts;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -71,11 +72,57 @@ public partial class MainWindow : Window
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        Opened += (_, _) => StartAutoSyncLoop();
         Closing += (_, _) =>
         {
+            _autoSyncCts?.Cancel();
             if (_viewModel.IsAnalyzing)
                 _viewModel.CancelAnalysisCommand.Execute(null);
         };
+    }
+
+    private void StartAutoSyncLoop()
+    {
+        if (_services is null)
+            return;
+        _autoSyncCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _autoSyncCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), cts.Token);
+                while (!cts.Token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var results = await _services.Sync.SyncDueSourcesAsync(_services.Settings.GitHubToken, cts.Token);
+                        var newCount = results.Sum(r => r.NewCount);
+                        if (results.Count > 0 && newCount > 0)
+                        {
+                            var sourceCount = results.Count;
+                            Dispatcher.UIThread.Post(() =>
+                                _viewModel?.ShowToast(_services.Localization.Format(
+                                    "ToastAutoSyncDoneFormat", sourceCount, newCount)));
+                        }
+                    }
+                    catch (OperationCanceledException) when (cts.Token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch
+                    {
+                        // Automatic sync is best effort; failures are stored on each source.
+                    }
+                    await Task.Delay(TimeSpan.FromMinutes(5), cts.Token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The window closed while the auto-sync loop was waiting.
+            }
+        });
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -639,7 +686,9 @@ public partial class MainWindow : Window
     public Task ShowAddLinkDialogAsync() => ShowLinkEditorAsync(null);
 
     /// <summary>Opens the data manager dialog (used by the --manage command line shortcut).</summary>
-    public Task ShowManagerDialogAsync() => OpenManagerAsync();
+    public Task ShowManagerDialogAsync(string initialTab = "overview") => OpenManagerAsync(initialTab);
+
+    private async void OnSyncClick(object? sender, RoutedEventArgs e) => await OpenManagerAsync("sync");
 
     private async void OnEditSelectedClick(object? sender, RoutedEventArgs e)
     {
@@ -684,7 +733,7 @@ public partial class MainWindow : Window
         await _viewModel.ReloadLinksAsync();
     }
 
-    private async Task OpenManagerAsync()
+    private async Task OpenManagerAsync(string initialTab = "overview")
     {
         if (_services is null || _managerOpen)
             return;
@@ -692,7 +741,7 @@ public partial class MainWindow : Window
         _managerOpen = true;
         try
         {
-            var window = new LibraryManagerWindow(_services);
+            var window = new LibraryManagerWindow(_services, initialTab);
             await window.ShowDialog(this);
         }
         finally

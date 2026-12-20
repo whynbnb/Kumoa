@@ -49,9 +49,11 @@ public partial class App : Application
             // Optional shortcuts:
             //   Kumoa --settings [general|providers|network|github|config|about]  opens a settings tab / About
             //   Kumoa --add-link                                            opens the add-link dialog
+            //   Kumoa --manage [overview|backup|cleanup|linkcleanup|trash|imports|sync]  opens the data manager
             var settingsTab = ResolveSettingsTab(StartupArgs);
             var addLink = StartupArgs.Contains("--add-link", StringComparer.OrdinalIgnoreCase);
             var manage = StartupArgs.Contains("--manage", StringComparer.OrdinalIgnoreCase);
+            var manageTab = ResolveManageTab(StartupArgs);
             if (settingsTab is not null || addLink || manage)
             {
                 window.Opened += async (_, _) =>
@@ -70,7 +72,7 @@ public partial class App : Application
                         await window.ShowAddLinkDialogAsync();
 
                     if (manage)
-                        await window.ShowManagerDialogAsync();
+                        await window.ShowManagerDialogAsync(manageTab);
                 };
             }
         }
@@ -88,6 +90,17 @@ public partial class App : Application
     {
         if (_mainWindow is not null)
             await _mainWindow.OpenSettingsFromMenuAsync("general");
+    }
+
+    private static string ResolveManageTab(string[] args)
+    {
+        var index = Array.IndexOf(args, "--manage");
+        if (index < 0)
+            return "overview";
+        var candidate = index + 1 < args.Length ? args[index + 1].ToLowerInvariant() : "overview";
+        return candidate is "overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync"
+            ? candidate
+            : "overview";
     }
 
     private static string? ResolveSettingsTab(string[] args)

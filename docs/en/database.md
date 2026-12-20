@@ -16,6 +16,8 @@ All persistence in Kumoa accesses SQLite through **FreeSql** (`IFreeSql`): entit
 | `kumoa_page_snapshot` | `PageSnapshotEntity` | Page snapshot history (title, description, site name, excerpt, readable `Content`, fetch time) | Append-only log, never deleted |
 | `kumoa_import_source` | `ImportSourceEntity` | Tracked bookmark source (browser, filename, import count, previous import manifest JSON) | Retained |
 | `kumoa_import_run` | `ImportRunEntity` | Each import's result and diff (added/removed/moved/renamed JSON), created folders, previous manifest, undo time | Retained (undo only soft-deletes its links and empty folders) |
+| `kumoa_sync_source` | `SyncSourceEntity` | GitHub link sync source config (kind, user/org, target folder, manual/auto mode and interval, last sync status and added/removed counts) | Soft delete (purged by compaction) |
+| `kumoa_sync_item` | `SyncItemEntity` | Staged links and GitHub metadata fetched from a sync source (still in source, order, merged link `MergedLinkId`, first/last seen) | Soft delete (purged by compaction) |
 
 ### Key fields
 
@@ -31,15 +33,17 @@ All persistence in Kumoa accesses SQLite through **FreeSql** (`IFreeSql`): entit
 - `kumoa_link.ActiveUrlKey`, `kumoa_folder.ActivePathKey`: equal to `NormalizedUrl` / `PathKey` only on active rows; soft delete clears them to `NULL` via AOP. The unique indexes `uk_kumoa_link_active_url` and `uk_kumoa_folder_active_path` are built on these columns. SQLite allows multiple `NULL`s in a unique index, so trashed rows never block re-adding the same URL or folder.
 - `kumoa_import_source.LastManifestJson`: the full bookmark/folder manifest from the last import of this source, used to recognize the source and compute the diff for the next import.
 - `kumoa_import_run.CreatedFolderIdsJson` / `PreviousManifestJson` / `ImportIndex` / `UndoneAtUtc`: IDs of folders created by that import, the source manifest before the import, the monotonic import sequence within the source, and the undo timestamp.
+- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks`: source kind (`github-stars` / `github-repos`), GitHub login (empty means the current token account), merge target folder, sync mode (`manual` / `auto`) and automatic interval. `LastAttemptAtUtc` drives automatic scheduling and failure backoff, `LastSyncAtUtc` records only the last successful sync, `LastSyncError` stores the last failure, and `LastSyncNewCount` / `LastSyncRemovedCount` record the last run's additions and removals.
+- `kumoa_sync_item.SourceId` / `NormalizedUrl` / `IsInSource` / `SortOrder` / `MergedLinkId` / `MergedAtUtc`: owning source, normalized URL, whether the item is still present remotely, remote order, merged library link and merge time. Refreshes upsert by `(SourceId, NormalizedUrl)` while preserving `MergedLinkId`; items removed remotely are marked `IsInSource = false` instead of being physically deleted. When reading items they are compared with active library links to fill `ExistingLinkId`, so links added or imported manually with the same URL show as "Already in library" and are never created twice.
 
 ## Soft delete (FreeSql AOP)
 
 `src/Kumoa.Core/Storage/SoftDeleteAop.cs` subscribes to `Orm.Aop.CommandBefore`:
 
-1. Intercepts every `DELETE FROM "kumoa_link"` / `DELETE FROM "kumoa_folder"` statement (whether from the repository or a direct FreeSql `Delete<T>()`).
+1. Intercepts every `DELETE FROM` statement targeting `kumoa_link` / `kumoa_folder` / `kumoa_sync_source` / `kumoa_sync_item` (whether from the repository or a direct FreeSql `Delete<T>()`).
 2. Rewrites the statement into `UPDATE ... SET IsDeleted = 1, DeletedAtUtc = @ts, DeletedBatchId = @batch, Active*Key = NULL WHERE ...`, preserving the original `WHERE` clause and parameters.
 3. Each repository write enters a soft-delete batch through `RunWriteAsync` (`AsyncLocal` context) so the batch ID and timestamp are identical for all deleted rows.
-4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)` and the matching filter on `FolderEntity` make regular queries, updates and deletes exclude trashed rows automatically.
+4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)` and the matching filters on `FolderEntity`, `SyncSourceEntity` and `SyncItemEntity` make regular queries, updates and deletes exclude trashed rows automatically.
 5. Trash operations read and restore deleted rows via `DisableGlobalFilter("soft_delete")`; **permanent physical deletion** (`PurgeLinkAsync`, `PurgeFolderAsync`, `CompactAsync`, backup restore replacement) runs inside a `BeginBypass()` scope that skips the AOP rewrite.
 
 ## Delete, archive and restore
@@ -48,7 +52,7 @@ All persistence in Kumoa accesses SQLite through **FreeSql** (`IFreeSql`): entit
 - **Restore links**: `RestoreLinksAsync`; if an active link with the same URL already exists, or the containing folder is still in the trash, the link is skipped and counted in the result.
 - **Restore folder**: `RestoreFolderAsync`; restores that folder's subtree and its links from the same `DeletedBatchId`; throws `DUPLICATE_FOLDER` if the path conflicts with an active folder.
 - **Delete permanently**: `PurgeLinkAsync` / `PurgeFolderAsync` for a single item.
-- **Compact database**: `CompactAsync` permanently deletes trashed links and folders, cleans orphan tag associations and orphan tags, and runs `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` to reclaim space.
+- **Compact database**: `CompactAsync` permanently deletes trashed links and folders, cleans orphan tag associations and orphan tags, purges soft-deleted sync sources/items, and runs `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` to reclaim space.
 
 ## Tag management
 

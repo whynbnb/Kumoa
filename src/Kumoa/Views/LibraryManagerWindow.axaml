@@ -68,6 +68,13 @@
               <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavImports}" FontSize="13" VerticalAlignment="Center" />
             </Grid>
           </RadioButton>
+          <RadioButton Classes="nav" GroupName="ManagerTabs" Command="{Binding SelectTabCommand}" CommandParameter="sync"
+                       IsChecked="{Binding IsSyncTab, Mode=OneWay}">
+            <Grid ColumnDefinitions="24,*">
+              <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{DynamicResource ManagerNavSync}" FontSize="13" VerticalAlignment="Center" />
+            </Grid>
+          </RadioButton>
         </StackPanel>
 
         <StackPanel Grid.Row="2">
@@ -520,6 +527,86 @@
                 </ItemsControl>
                 <TextBlock Classes="muted" Text="{DynamicResource ManagerNoImports}" TextWrapping="Wrap"
                            IsVisible="{Binding HasNoImportRuns}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============================== Remote link sync ============================== -->
+          <StackPanel IsVisible="{Binding IsSyncTab}" Spacing="14">
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="h3" Text="{DynamicResource ManagerSyncSection}" />
+                  <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipSync}" />
+                </StackPanel>
+                <TextBlock Classes="caption" Text="{DynamicResource ManagerSyncHint}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primary" Command="{Binding AddSyncSourceCommand}" IsEnabled="{Binding !IsBusy}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" />
+                      <TextBlock Text="{DynamicResource ManagerSyncAdd}" FontWeight="SemiBold" />
+                    </StackPanel>
+                  </Button>
+                  <Button Command="{Binding SyncAllSourcesCommand}" IsEnabled="{Binding !IsBusy}"
+                          IsVisible="{Binding HasSyncSources}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                      <TextBlock Text="{DynamicResource ManagerSyncAll}" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding SyncSources}" IsVisible="{Binding HasSyncSources}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SyncSourceItemViewModel">
+                      <Border Classes="softCard" Margin="0,0,0,9" Padding="13,11">
+                        <Grid ColumnDefinitions="Auto,*">
+                          <Border Grid.Column="0" Width="34" Height="34" CornerRadius="10"
+                                  Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Top">
+                            <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"
+                                         VerticalAlignment="Center" />
+                              <Border Grid.Column="1" Classes="badge accent" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <TextBlock Text="{Binding ModeText}" FontSize="11" />
+                              </Border>
+                            </Grid>
+                            <TextBlock Classes="caption" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+                            <TextBlock Classes="caption" Text="{Binding FolderText}" TextWrapping="Wrap" />
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock Classes="caption" Text="{Binding CountsText}" Margin="0,0,10,0" />
+                              <TextBlock Classes="caption" Text="{Binding NewRemovedText}" Margin="0,0,10,0" />
+                              <TextBlock Classes="caption" Text="{Binding LastSyncText}" />
+                            </WrapPanel>
+                            <TextBlock Classes="caption" Text="{Binding LastErrorText}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource DangerBrush}" IsVisible="{Binding HasError}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                              <Button Classes="primary small" Command="{Binding BrowseCommand}"
+                                      Content="{DynamicResource SyncSourceBrowseAction}" />
+                              <Button Classes="small" Command="{Binding SyncCommand}"
+                                      Content="{DynamicResource SyncSourceSyncAction}" />
+                              <Button Classes="ghost small" Command="{Binding EditCommand}"
+                                      Content="{DynamicResource SyncSourceEditAction}" />
+                              <Button Classes="danger small" Command="{Binding DeleteCommand}"
+                                      Content="{DynamicResource SyncSourceDeleteAction}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted" Text="{DynamicResource ManagerSyncEmpty}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasNoSyncSources}" />
               </StackPanel>
             </Border>
           </StackPanel>

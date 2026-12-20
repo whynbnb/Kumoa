@@ -396,3 +396,135 @@ public sealed class ImportRunEntity
     [Column(IsNullable = false)]
     public string PreviousManifestJson { get; set; } = "{}";
 }
+
+/// <summary>
+/// A configured remote link-sync source (GitHub starred repositories or owned repositories).
+/// Synced links are staged in <c>kumoa_sync_item</c> and never merged into the library automatically.
+/// </summary>
+[Table(Name = "kumoa_sync_source")]
+[Index("idx_kumoa_sync_source_kind", "Kind")]
+[Index("idx_kumoa_sync_source_deleted", "IsDeleted")]
+public sealed class SyncSourceEntity : ISoftDelete
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 256, IsNullable = false)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>github-stars or github-repos.</summary>
+    [Column(StringLength = 32, IsNullable = false)]
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>GitHub login; empty means the configured GitHub token's account.</summary>
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? Owner { get; set; }
+
+    /// <summary>Folder path used when merging staged links into the library.</summary>
+    [Column(StringLength = 512, IsNullable = true)]
+    public string? TargetFolder { get; set; }
+
+    /// <summary>manual or auto.</summary>
+    [Column(StringLength = 16, IsNullable = true)]
+    public string? SyncMode { get; set; }
+
+    public int? IntervalHours { get; set; }
+    public bool? IncludeForks { get; set; }
+
+    public DateTime? LastAttemptAtUtc { get; set; }
+    public DateTime? LastSyncAtUtc { get; set; }
+
+    [Column(StringLength = 1024, IsNullable = true)]
+    public string? LastSyncError { get; set; }
+
+    public int? LastSyncNewCount { get; set; }
+    public int? LastSyncRemovedCount { get; set; }
+
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? DeletedBatchId { get; set; }
+}
+
+/// <summary>
+/// One staged link fetched from a sync source. The user browses these items and decides which
+/// ones to merge into the main library; merging marks <see cref="MergedLinkId"/>.
+/// </summary>
+[Table(Name = "kumoa_sync_item")]
+[Index("idx_kumoa_sync_item_source", "SourceId")]
+[Index("idx_kumoa_sync_item_source_present", "SourceId,IsInSource")]
+[Index("idx_kumoa_sync_item_deleted", "IsDeleted")]
+public sealed class SyncItemEntity : ISoftDelete
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string SourceId { get; set; } = string.Empty;
+
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string Url { get; set; } = string.Empty;
+
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string NormalizedUrl { get; set; } = string.Empty;
+
+    [Column(StringLength = 1024, IsNullable = true)]
+    public string? Title { get; set; }
+
+    [Column(StringLength = 4000, IsNullable = true)]
+    public string? Description { get; set; }
+
+    [Column(StringLength = 512, IsNullable = true)]
+    public string? FullName { get; set; }
+
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? Owner { get; set; }
+
+    [Column(StringLength = 256, IsNullable = true)]
+    public string? RepoName { get; set; }
+
+    public int? Stars { get; set; }
+    public int? Forks { get; set; }
+
+    [Column(StringLength = 64, IsNullable = true)]
+    public string? Language { get; set; }
+
+    [Column(StringLength = 2000, IsNullable = true)]
+    public string? TopicsJson { get; set; }
+
+    [Column(StringLength = 64, IsNullable = true)]
+    public string? License { get; set; }
+
+    [Column(StringLength = 512, IsNullable = true)]
+    public string? Homepage { get; set; }
+
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? DefaultBranch { get; set; }
+
+    [Column(StringLength = 512, IsNullable = true)]
+    public string? HtmlUrl { get; set; }
+
+    public bool? Archived { get; set; }
+    public bool? IsFork { get; set; }
+    public bool? IsInSource { get; set; }
+    public int? SortOrder { get; set; }
+    public DateTime? StarredAtUtc { get; set; }
+    public DateTime? RemoteUpdatedAtUtc { get; set; }
+    public DateTime FirstSeenAtUtc { get; set; }
+    public DateTime LastSeenAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? MergedLinkId { get; set; }
+
+    public DateTime? MergedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? DeletedBatchId { get; set; }
+}

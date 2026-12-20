@@ -776,4 +776,9 @@
   <x:String x:Key="ListUpdatedAtFormat">更新于 {0}</x:String>
   <x:String x:Key="DetailMetaUpdated">更新时间</x:String>
   <x:String x:Key="MoreLanguagesFormat">+{0}</x:String>
+  <x:String x:Key="ListSummaryPending">尚未分析，点击“分析”生成摘要与标签。</x:String>
+  <x:String x:Key="ListSummaryAnalyzing">正在分析…</x:String>
+  <x:String x:Key="ListSummaryFailed">分析失败，可在详情面板查看原因或重新分析。</x:String>
+  <x:String x:Key="ListSummarySkipped">已跳过分析。</x:String>
+  <x:String x:Key="ListSummaryEmpty">暂无摘要。</x:String>
 </ResourceDictionary>

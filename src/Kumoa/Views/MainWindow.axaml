@@ -476,6 +476,21 @@
                           <TextBlock Text="{Binding MoreTagsText}" />
                         </Border>
                       </StackPanel>
+                      <ItemsControl ItemsSource="{Binding FallbackInfoChips}" IsVisible="{Binding HasFallbackInfoChips}"
+                                    VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="sys:String">
+                            <Border Classes="tag neutral">
+                              <TextBlock Text="{Binding}" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </Grid>
                   </StackPanel>
 

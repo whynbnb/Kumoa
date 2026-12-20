@@ -776,4 +776,9 @@ Design Inspiration</x:String>
   <x:String x:Key="ListUpdatedAtFormat">Updated {0}</x:String>
   <x:String x:Key="DetailMetaUpdated">Updated</x:String>
   <x:String x:Key="MoreLanguagesFormat">+{0}</x:String>
+  <x:String x:Key="ListSummaryPending">Not analyzed yet. Click Analyze to generate a summary and tags.</x:String>
+  <x:String x:Key="ListSummaryAnalyzing">Analyzing…</x:String>
+  <x:String x:Key="ListSummaryFailed">Analysis failed. See the details panel for the reason or re-analyze.</x:String>
+  <x:String x:Key="ListSummarySkipped">Analysis skipped.</x:String>
+  <x:String x:Key="ListSummaryEmpty">No summary yet.</x:String>
 </ResourceDictionary>

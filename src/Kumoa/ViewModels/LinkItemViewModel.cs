@@ -349,13 +349,30 @@ public sealed partial class LinkItemViewModel : ObservableObject
     /// <summary>GitHub cards already show owner/repo and description in the title, so the URL line is redundant.</summary>
     public bool ShowListUrl => !IsGitHub;
 
-    /// <summary>Hide the summary row completely when there is nothing meaningful to show.</summary>
-    public bool HasListSummary => HasSummary || (!IsGitHub && !string.IsNullOrWhiteSpace(Model.Description));
-    public string ListSummaryText => HasSummary
-        ? Model.Summary
-        : !IsGitHub && !string.IsNullOrWhiteSpace(Model.Description)
-            ? Model.Description
-            : string.Empty;
+    /// <summary>The summary row is always present so cards keep a stable height; it falls back to other useful text.</summary>
+    public bool HasListSummary => true;
+    public string ListSummaryText
+    {
+        get
+        {
+            if (HasSummary)
+                return Model.Summary;
+            if (!IsGitHub && !string.IsNullOrWhiteSpace(Model.Description))
+                return Model.Description;
+            if (IsGitHub && !string.IsNullOrWhiteSpace(Model.GitHubDescription))
+                return Model.GitHubDescription;
+            if (IsGitHub)
+                return DisplayUrl;
+            return Model.AnalysisStatus switch
+            {
+                AnalysisStatus.Analyzing => _loc.Get("ListSummaryAnalyzing"),
+                AnalysisStatus.Failed => _loc.Get("ListSummaryFailed"),
+                AnalysisStatus.Skipped => _loc.Get("ListSummarySkipped"),
+                AnalysisStatus.Done => _loc.Get("ListSummaryEmpty"),
+                _ => _loc.Get("ListSummaryPending"),
+            };
+        }
+    }
 
     public bool HasDescription => !string.IsNullOrWhiteSpace(Model.Description);
     public string DescriptionText => HasDescription ? Model.Description : _loc.Get("DetailNoDescription");
@@ -377,6 +394,24 @@ public sealed partial class LinkItemViewModel : ObservableObject
     public bool HasHiddenTags => HiddenTagCount > 0;
     public string MoreTagsText => _loc.Format("MoreTagsFormat", HiddenTagCount);
     public string TagsText => Model.Tags.Count > 0 ? string.Join(" · ", Model.Tags) : _loc.Get("DetailNoTags");
+
+    /// <summary>When a card has no tags yet, fill the reserved tag row with neutral information chips.</summary>
+    public bool HasFallbackInfoChips => !HasTags;
+    public IReadOnlyList<string> FallbackInfoChips
+    {
+        get
+        {
+            if (HasTags)
+                return [];
+            var chips = new List<string> { StatusText };
+            if (!string.IsNullOrWhiteSpace(Model.Category))
+                chips.Add(Model.Category);
+            var source = SourceText;
+            if (!string.IsNullOrWhiteSpace(source))
+                chips.Add(source);
+            return chips.Take(3).ToList();
+        }
+    }
 
     public bool IsFailedWithMessage => IsFailed && !string.IsNullOrWhiteSpace(Model.AnalysisError);
     public string AnalysisErrorText => string.IsNullOrWhiteSpace(Model.AnalysisError) ? _loc.Get("AnalysisFailedLabel") : Model.AnalysisError;

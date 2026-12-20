@@ -281,7 +281,7 @@ Settings → **General**:
 ## Project structure
 
 ```text
-Kumoa.sln
+Kumoa.slnx
 src/
   Kumoa.Core/                  # UI-independent core library (net10.0)
     Models/                    # LinkRecord, BookmarkEntry, config models, etc.

@@ -281,7 +281,7 @@ dotnet test tests/Kumoa.Core.Tests/Kumoa.Core.Tests.csproj --filter FullyQualifi
 ## 项目结构
 
 ```text
-Kumoa.sln
+Kumoa.slnx
 src/
   Kumoa.Core/                  # 与 UI 无关的核心库（net10.0）
     Models/                    # LinkRecord、BookmarkEntry、配置模型等

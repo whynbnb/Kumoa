@@ -586,6 +586,20 @@
                   <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ManagerTipLinkCleanup}" />
                 </StackPanel>
                 <TextBlock Classes="body" Text="{DynamicResource LinkCleanupHint}" TextWrapping="Wrap" />
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupScopeLabel}" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupScopeHint}" />
+                  </StackPanel>
+                  <ComboBox ItemsSource="{Binding CleanupScopeOptions}" SelectedItem="{Binding SelectedCleanupScopeOption, Mode=TwoWay}"
+                            Width="400" HorizontalAlignment="Left">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LinkCleanupScopeOption">
+                        <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
                 <Border Classes="softCard">
                   <StackPanel Spacing="4">
                     <TextBlock Text="{Binding QuickCleanupSummary}" FontSize="12.5"

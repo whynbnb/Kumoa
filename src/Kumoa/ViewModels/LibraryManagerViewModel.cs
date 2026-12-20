@@ -34,8 +34,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public Func<string, Task<string?>>? PickHtmlExportPath { get; set; }
     public Func<Task<string?>>? PickBackupImportPath { get; set; }
     public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
-    /// <summary>Opens the deep link-cleanup panel and returns true when any link was updated.</summary>
-    public Func<Task<bool>>? OpenDeepCleanHandler { get; set; }
+    /// <summary>Opens the deep link-cleanup panel with the selected scope and returns true when any link was updated.</summary>
+    public Func<LinkCleanupScope, Task<bool>>? OpenDeepCleanHandler { get; set; }
 
     /// <summary>Raised after a restore or deletion actually changes library contents.</summary>
     public event EventHandler? LibraryChanged;
@@ -45,6 +45,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public ObservableCollection<TrashLinkItemViewModel> DeletedLinks { get; } = [];
     public ObservableCollection<TrashFolderItemViewModel> DeletedFolders { get; } = [];
     public ObservableCollection<ImportRunItemViewModel> ImportRuns { get; } = [];
+    public ObservableCollection<LinkCleanupScopeOption> CleanupScopeOptions { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopCategories { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopDomains { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopTags { get; } = [];
@@ -106,6 +107,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string QuickCleanupSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial LinkCleanupScopeOption? SelectedCleanupScopeOption { get; set; }
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasSnapshots => Snapshots.Count > 0;
@@ -172,7 +176,19 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         _ = LoadCleanupGroupsSafeAsync();
     }
 
+    partial void OnSelectedCleanupScopeOptionChanged(LinkCleanupScopeOption? value)
+    {
+        if (!_initialized || _suppressCleanupScopeRefresh)
+            return;
+        _ = LoadLinkCleanupSummarySafeAsync();
+    }
+
     private bool _initialized;
+    private bool _suppressCleanupScopeRefresh;
+    private int _cleanupSummaryVersion;
+
+    private LinkCleanupScope CurrentCleanupScope => SelectedCleanupScopeOption?.Scope ?? LinkCleanupScopes.All;
+    private string CurrentCleanupScopeName => SelectedCleanupScopeOption?.Name ?? _loc.Get("NavAll");
 
     public async Task InitializeAsync()
     {
@@ -182,6 +198,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             await LoadStatsAsync();
             await LoadSnapshotsAsync();
             await LoadCleanupGroupsAsync();
+            await LoadLinkCleanupScopeOptionsAsync();
             await LoadLinkCleanupSummaryAsync();
             await LoadTrashAsync();
             await LoadImportsAsync();
@@ -215,7 +232,11 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadCleanupGroupsAsync);
                 break;
             case "linkcleanup":
-                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadLinkCleanupSummaryAsync);
+                await RunBusyAsync(_loc.Get("ManagerLoading"), async () =>
+                {
+                    await LoadLinkCleanupScopeOptionsAsync();
+                    await LoadLinkCleanupSummaryAsync();
+                });
                 break;
             case "trash":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadTrashAsync);
@@ -634,15 +655,53 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     // Link cleanup (manual URL cleanup)
     // ---------------------------------------------------------------------
 
+    private async Task LoadLinkCleanupScopeOptionsAsync()
+    {
+        var selectedScope = SelectedCleanupScopeOption?.Scope ?? LinkCleanupScopes.All;
+        var links = await _services.Repository.GetLinksAsync();
+        var folders = await _services.Repository.GetFoldersAsync();
+        var options = LinkCleanupScopeCatalog.Build(_loc, links, folders);
+        _suppressCleanupScopeRefresh = true;
+        try
+        {
+            CleanupScopeOptions.Clear();
+            foreach (var option in options)
+                CleanupScopeOptions.Add(option);
+            SelectedCleanupScopeOption = CleanupScopeOptions.FirstOrDefault(o => o.Scope == selectedScope)
+                                         ?? CleanupScopeOptions[0];
+        }
+        finally
+        {
+            _suppressCleanupScopeRefresh = false;
+        }
+    }
+
+    private async Task LoadLinkCleanupSummarySafeAsync()
+    {
+        try
+        {
+            await LoadLinkCleanupSummaryAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus(_loc.Format("ManagerOperationFailedFormat", ex.Message), isError: true);
+        }
+    }
+
     private async Task LoadLinkCleanupSummaryAsync()
     {
-        var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        var version = Interlocked.Increment(ref _cleanupSummaryVersion);
+        var scope = CurrentCleanupScope;
+        var scopeName = CurrentCleanupScopeName;
+        var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick, scope);
+        if (version != _cleanupSummaryVersion)
+            return;
         if (preview.TotalCount == 0)
-            QuickCleanupSummary = _loc.Get("LinkCleanupNone");
+            QuickCleanupSummary = _loc.Get("LinkCleanupNoneInScope");
         else if (preview.ConflictCount > 0)
-            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryWithConflictsFormat", preview.UpdateCount, preview.ConflictCount);
+            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryWithConflictsFormat", scopeName, preview.UpdateCount, preview.ConflictCount);
         else
-            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryFormat", preview.UpdateCount);
+            QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryFormat", scopeName, preview.UpdateCount);
     }
 
     [RelayCommand]
@@ -652,7 +711,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             return;
         await RunBusyAsync(_loc.Get("LinkCleanupRunning"), async () =>
         {
-            var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+            var scope = CurrentCleanupScope;
+            var scopeName = CurrentCleanupScopeName;
+            var preview = await _services.Repository.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick, scope);
             if (preview.UpdateCount == 0)
             {
                 await LoadLinkCleanupSummaryAsync();
@@ -665,13 +726,13 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             if (ConfirmAsync is not null &&
                 !await ConfirmAsync(
                     _loc.Get("LinkCleanupQuickConfirmTitle"),
-                    _loc.Format("LinkCleanupQuickConfirmMessageFormat", preview.UpdateCount, preview.ConflictCount)))
+                    _loc.Format("LinkCleanupQuickConfirmMessageFormat", scopeName, preview.UpdateCount, preview.ConflictCount)))
             {
                 return;
             }
 
             await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
-            var result = await _services.Repository.ApplyLinkCleanupAsync(LinkCleanupPresets.Quick);
+            var result = await _services.Repository.ApplyLinkCleanupAsync(LinkCleanupPresets.Quick, scope);
             await LoadLinkCleanupSummaryAsync();
             await LoadStatsAsync();
             await LoadCleanupGroupsAsync();
@@ -689,7 +750,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         if (IsBusy || OpenDeepCleanHandler is null)
             return;
 
-        var changed = await OpenDeepCleanHandler();
+        var changed = await OpenDeepCleanHandler(CurrentCleanupScope);
         await RunBusyAsync(_loc.Get("ManagerLoading"), async () =>
         {
             await LoadLinkCleanupSummaryAsync();

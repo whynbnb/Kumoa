@@ -34,9 +34,9 @@ public partial class LibraryManagerWindow : Window
             var dialog = new ConfirmWindow(title, message, loc.Get("ManagerConfirm"), loc.Get("Cancel"));
             return await dialog.ShowDialog<bool>(this);
         };
-        _viewModel.OpenDeepCleanHandler = async () =>
+        _viewModel.OpenDeepCleanHandler = async scope =>
         {
-            var dialog = new LinkCleanupWindow(services);
+            var dialog = new LinkCleanupWindow(services, initialScope: scope);
             await dialog.ShowDialog(this);
             return dialog.AppliedAny;
         };

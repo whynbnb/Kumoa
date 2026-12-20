@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Kumoa.Core.Models;
 using Kumoa.Services;
 using Kumoa.ViewModels;
 
@@ -16,10 +17,10 @@ public partial class LinkCleanupWindow : Window
         _viewModel = null!;
     }
 
-    public LinkCleanupWindow(AppServices services, string? linkId = null)
+    public LinkCleanupWindow(AppServices services, string? linkId = null, LinkCleanupScope? initialScope = null)
     {
         InitializeComponent();
-        _viewModel = new LinkCleanupViewModel(services, linkId);
+        _viewModel = new LinkCleanupViewModel(services, linkId, initialScope);
         DataContext = _viewModel;
         var loc = services.Localization;
 

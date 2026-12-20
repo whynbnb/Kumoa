@@ -124,6 +124,8 @@ public class LocalizationTests
                      "ProxyPriorityLabel", "ProxyPriorityHint", "ProxyPriorityAlways", "ProxyPriorityAlwaysDesc",
                      "ProxyPriorityPreferProxy", "ProxyPriorityPreferProxyDesc", "ProxyPriorityPreferDirect",
                      "ProxyPriorityPreferDirectDesc", "ProxyUrlRequiredWhenEnabled", "ProxyEnabledNoUrlStatus",
+                     "LinkCleanupScopeLabel", "LinkCleanupScopeHint", "LinkCleanupScopeFolderNameFormat",
+                     "LinkCleanupScopeUnfiled", "LinkCleanupScopeOptionFormat", "LinkCleanupNoneInScope",
                  })
         {
             Assert.True(zh.ContainsKey(key), $"Missing zh-CN key {key}");

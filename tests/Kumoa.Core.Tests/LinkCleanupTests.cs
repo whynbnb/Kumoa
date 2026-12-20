@@ -275,6 +275,77 @@ public class LinkCleanupTests
     }
 
     [Fact]
+    public async Task CleanupScopes_LimitPreviewAndApplyToCategoryOrFolderSubtree()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var parentFolder = await repo.AddFolderAsync(null, "Parent");
+        var childFolder = await repo.AddFolderAsync(parentFolder.Id, "Child");
+        var otherFolder = await repo.AddFolderAsync(null, "Other");
+
+        var parentLink = LinkFactory.CreateManual("https://example.com/a?utm_source=x", "A", "", "", []);
+        var childLink = LinkFactory.CreateManual("https://example.com/b?utm_source=x", "B", "", "", []);
+        var otherLink = LinkFactory.CreateManual("https://example.com/c?utm_source=x", "C", "", "", []);
+        var unfiledDoneLink = LinkFactory.CreateManual("https://example.com/d?utm_source=x", "D", "", "", []);
+        var archivedLink = LinkFactory.CreateManual("https://example.com/e?utm_source=x", "E", "", "", []);
+        var githubLink = LinkFactory.CreateManual(
+            "https://github.com/octo/repo/tree/main/x?utm_source=x", "GH", "", "", []);
+
+        foreach (var link in new[] { parentLink, childLink, otherLink, unfiledDoneLink, archivedLink, githubLink })
+            await repo.AddLinkAsync(link, []);
+
+        await repo.MoveLinksAsync([parentLink.Id], parentFolder.Id);
+        await repo.MoveLinksAsync([childLink.Id], childFolder.Id);
+        await repo.MoveLinksAsync([otherLink.Id, githubLink.Id], otherFolder.Id);
+        await repo.SetFavoriteAsync(childLink.Id, true);
+        await repo.UpdateLinkCheckAsync(parentLink.Id, LinkHealthStatus.Broken, 404, "not found", DateTimeOffset.UtcNow);
+        await repo.SetAnalysisStateAsync(unfiledDoneLink.Id, AnalysisStatus.Done);
+        await repo.SetArchivedAsync(archivedLink.Id, true);
+
+        static HashSet<string> Ids(LinkCleanupPreview preview) => preview.Changes.Select(c => c.LinkId).ToHashSet(StringComparer.Ordinal);
+        var rules = LinkCleanupPresets.Quick;
+
+        Assert.Equal(
+            new HashSet<string>([parentLink.Id, childLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Folder(parentFolder.Id))));
+        Assert.Equal(
+            new HashSet<string>([childLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Favorites)));
+        Assert.Equal(
+            new HashSet<string>([parentLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Broken)));
+        Assert.Equal(
+            new HashSet<string>([archivedLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Archived)));
+        Assert.Equal(
+            new HashSet<string>([githubLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.GitHub)));
+        Assert.Equal(
+            new HashSet<string>([unfiledDoneLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Unfiled)));
+        Assert.Equal(
+            new HashSet<string>([parentLink.Id, childLink.Id, otherLink.Id, githubLink.Id], StringComparer.Ordinal),
+            Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.Pending)));
+        var allIds = Ids(await repo.PreviewLinkCleanupAsync(rules, LinkCleanupScopes.All));
+        Assert.Contains(parentLink.Id, allIds);
+        Assert.DoesNotContain(archivedLink.Id, allIds);
+
+        var result = await repo.ApplyLinkCleanupAsync(rules, LinkCleanupScopes.Folder(parentFolder.Id));
+        Assert.Equal(2, result.Updated);
+        Assert.Equal(0, result.SkippedConflicts);
+
+        var links = await repo.GetLinksAsync();
+        Assert.Equal("https://example.com/a", Assert.Single(links, l => l.Id == parentLink.Id).Url);
+        Assert.Equal("https://example.com/b", Assert.Single(links, l => l.Id == childLink.Id).Url);
+        Assert.Contains("utm_source", Assert.Single(links, l => l.Id == otherLink.Id).Url);
+        Assert.Contains("utm_source", Assert.Single(links, l => l.Id == unfiledDoneLink.Id).Url);
+        Assert.Contains("utm_source", Assert.Single(links, l => l.Id == archivedLink.Id).Url);
+        Assert.Contains("utm_source", Assert.Single(links, l => l.Id == githubLink.Id).Url);
+    }
+
+    [Fact]
     public async Task NonHttpUrls_AreRejectedByCleaner()
     {
         Assert.False(LinkCleaner.TryCleanUrl("ftp://example.com/file", LinkCleanupPresets.Quick, out _));

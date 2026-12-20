@@ -29,6 +29,23 @@
     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="14" Margin="0,0,6,0">
 
+        <Border Classes="sectionCard" IsVisible="{Binding IsScopeSelectorVisible}">
+          <StackPanel Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupScopeLabel}" />
+              <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource LinkCleanupScopeHint}" />
+            </StackPanel>
+            <ComboBox ItemsSource="{Binding ScopeOptions}" SelectedItem="{Binding SelectedScopeOption, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LinkCleanupScopeOption">
+                  <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+        </Border>
+
         <Border Classes="sectionCard">
           <StackPanel Spacing="12">
             <StackPanel Orientation="Horizontal" Spacing="6">

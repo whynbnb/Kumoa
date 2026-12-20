@@ -114,14 +114,21 @@ public sealed class LinkRepository
     // ---------------------------------------------------------------------
 
     public Task<LinkCleanupPreview> PreviewLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
-        => PreviewLinkCleanupCoreAsync(rules, linkId: null, ct);
+        => PreviewLinkCleanupCoreAsync(rules, linkId: null, LinkCleanupScopes.All, ct);
+
+    public Task<LinkCleanupPreview> PreviewLinkCleanupAsync(
+        LinkCleanupRules rules,
+        LinkCleanupScope scope,
+        CancellationToken ct = default)
+        => PreviewLinkCleanupCoreAsync(rules, linkId: null, scope ?? LinkCleanupScopes.All, ct);
 
     public Task<LinkCleanupPreview> PreviewLinkCleanupForLinkAsync(string linkId, LinkCleanupRules rules, CancellationToken ct = default)
-        => PreviewLinkCleanupCoreAsync(rules, linkId, ct);
+        => PreviewLinkCleanupCoreAsync(rules, linkId, LinkCleanupScopes.All, ct);
 
     private async Task<LinkCleanupPreview> PreviewLinkCleanupCoreAsync(
         LinkCleanupRules rules,
         string? linkId,
+        LinkCleanupScope scope,
         CancellationToken ct)
     {
         var entities = await _fsql.Select<LinkEntity>()
@@ -129,21 +136,35 @@ public sealed class LinkRepository
             .OrderBy(l => l.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var changes = ComputeLinkCleanup(entities, rules);
+        var folders = scope.Kind == LinkCleanupScopeKind.Folder
+            ? await _fsql.Select<FolderEntity>().ToListAsync(ct).ConfigureAwait(false)
+            : null;
+        var target = BuildLinkCleanupTargetPredicate(scope, folders);
         if (!string.IsNullOrEmpty(linkId))
-            changes = changes.Where(c => string.Equals(c.LinkId, linkId, StringComparison.Ordinal)).ToList();
+        {
+            var singleId = linkId;
+            target = e => string.Equals(e.Id, singleId, StringComparison.Ordinal);
+        }
+        var changes = ComputeLinkCleanup(entities, rules, target);
         return new LinkCleanupPreview(changes);
     }
 
     public Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
-        => ApplyLinkCleanupCoreAsync(rules, linkId: null, ct);
+        => ApplyLinkCleanupCoreAsync(rules, linkId: null, LinkCleanupScopes.All, ct);
+
+    public Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(
+        LinkCleanupRules rules,
+        LinkCleanupScope scope,
+        CancellationToken ct = default)
+        => ApplyLinkCleanupCoreAsync(rules, linkId: null, scope ?? LinkCleanupScopes.All, ct);
 
     public Task<LinkCleanupApplyResult> ApplyLinkCleanupForLinkAsync(string linkId, LinkCleanupRules rules, CancellationToken ct = default)
-        => ApplyLinkCleanupCoreAsync(rules, linkId, ct);
+        => ApplyLinkCleanupCoreAsync(rules, linkId, LinkCleanupScopes.All, ct);
 
     private async Task<LinkCleanupApplyResult> ApplyLinkCleanupCoreAsync(
         LinkCleanupRules rules,
         string? linkId,
+        LinkCleanupScope scope,
         CancellationToken ct)
     {
         if (rules == LinkCleanupRules.None)
@@ -158,9 +179,16 @@ public sealed class LinkRepository
                     .OrderBy(l => l.ImportedAtUtc)
                     .OrderBy(l => l.Id)
                     .ToList();
-                var changes = ComputeLinkCleanup(entities, rules);
+                var folders = scope.Kind == LinkCleanupScopeKind.Folder
+                    ? _fsql.Select<FolderEntity>().ToList()
+                    : null;
+                var target = BuildLinkCleanupTargetPredicate(scope, folders);
                 if (!string.IsNullOrEmpty(linkId))
-                    changes = changes.Where(c => string.Equals(c.LinkId, linkId, StringComparison.Ordinal)).ToList();
+                {
+                    var singleId = linkId;
+                    target = e => string.Equals(e.Id, singleId, StringComparison.Ordinal);
+                }
+                var changes = ComputeLinkCleanup(entities, rules, target);
                 var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
                 var updated = 0;
                 var skipped = 0;
@@ -241,7 +269,56 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
-    private static List<LinkCleanupChange> ComputeLinkCleanup(IReadOnlyList<LinkEntity> entities, LinkCleanupRules rules)
+    private static Func<LinkEntity, bool> BuildLinkCleanupTargetPredicate(
+        LinkCleanupScope scope,
+        IReadOnlyList<FolderEntity>? folders)
+    {
+        scope ??= LinkCleanupScopes.All;
+        return scope.Kind switch
+        {
+            LinkCleanupScopeKind.Pending => e => !e.IsArchived &&
+                (e.AnalysisStatus == (int)AnalysisStatus.New || e.AnalysisStatus == (int)AnalysisStatus.Failed),
+            LinkCleanupScopeKind.Favorites => e => !e.IsArchived && e.IsFavorite,
+            LinkCleanupScopeKind.GitHub => e => !e.IsArchived && e.IsGitHub,
+            LinkCleanupScopeKind.Broken => e => !e.IsArchived && e.LinkHealthStatus == (int)LinkHealthStatus.Broken,
+            LinkCleanupScopeKind.Archived => e => e.IsArchived,
+            LinkCleanupScopeKind.Unfiled => e => !e.IsArchived && string.IsNullOrEmpty(e.FolderId),
+            LinkCleanupScopeKind.Folder => BuildFolderCleanupPredicate(scope.Value, folders),
+            _ => e => !e.IsArchived,
+        };
+    }
+
+    private static Func<LinkEntity, bool> BuildFolderCleanupPredicate(
+        string folderId,
+        IReadOnlyList<FolderEntity>? folders)
+    {
+        if (string.IsNullOrEmpty(folderId))
+            return e => !e.IsArchived && string.IsNullOrEmpty(e.FolderId);
+
+        var children = (folders ?? [])
+            .GroupBy(f => string.IsNullOrEmpty(f.ParentId) ? string.Empty : f.ParentId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(folderId);
+        while (pending.Count > 0)
+        {
+            var id = pending.Pop();
+            if (!ids.Add(id))
+                continue;
+            if (children.TryGetValue(id, out var nested))
+            {
+                foreach (var child in nested)
+                    pending.Push(child.Id);
+            }
+        }
+        return e => !e.IsArchived && !string.IsNullOrEmpty(e.FolderId) && ids.Contains(e.FolderId);
+    }
+
+    private static List<LinkCleanupChange> ComputeLinkCleanup(
+        IReadOnlyList<LinkEntity> entities,
+        LinkCleanupRules rules,
+        Func<LinkEntity, bool>? targetFilter = null)
     {
         var changes = new List<LinkCleanupChange>();
         if (rules == LinkCleanupRules.None)
@@ -259,6 +336,8 @@ public sealed class LinkRepository
         var claimed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entity in entities)
         {
+            if (targetFilter is not null && !targetFilter(entity))
+                continue;
             if (!LinkCleaner.TryCleanUrl(entity.Url, rules, out var newUrl))
                 continue;
 

@@ -27,14 +27,17 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly LocalizationService _loc;
     private readonly string? _linkId;
+    private readonly LinkCleanupScope _initialScope;
     private bool _suppressRuleRefresh;
+    private bool _suppressScopeRefresh;
     private int _previewVersion;
 
-    public LinkCleanupViewModel(AppServices services, string? linkId = null)
+    public LinkCleanupViewModel(AppServices services, string? linkId = null, LinkCleanupScope? initialScope = null)
     {
         _services = services;
         _loc = services.Localization;
         _linkId = string.IsNullOrWhiteSpace(linkId) ? null : linkId;
+        _initialScope = initialScope ?? LinkCleanupScopes.All;
         SubtitleText = _linkId is null
             ? _loc.Get("LinkCleanupWindowSubtitle")
             : _loc.Get("LinkCleanupWindowSubtitleSingle");
@@ -43,10 +46,21 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
 
     public string SubtitleText { get; }
     public bool IsSingleLink => _linkId is not null;
+    public bool IsScopeSelectorVisible => _linkId is null;
 
     public Func<string, string, Task<bool>>? ConfirmAsync { get; set; }
 
     public ObservableCollection<LinkCleanupChangeViewModel> Changes { get; } = [];
+    public ObservableCollection<LinkCleanupScopeOption> ScopeOptions { get; } = [];
+
+    [ObservableProperty]
+    public partial LinkCleanupScopeOption? SelectedScopeOption { get; set; }
+
+    private LinkCleanupScope CurrentScope => _linkId is null
+        ? SelectedScopeOption?.Scope ?? _initialScope
+        : LinkCleanupScopes.All;
+
+    private string CurrentScopeName => SelectedScopeOption?.Name ?? _loc.Get("NavAll");
 
     [ObservableProperty]
     public partial bool RemoveTrackingParameters { get; set; }
@@ -109,6 +123,13 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanApply));
 
+    partial void OnSelectedScopeOptionChanged(LinkCleanupScopeOption? value)
+    {
+        if (_suppressScopeRefresh)
+            return;
+        _ = RefreshPreviewSafeAsync();
+    }
+
     partial void OnRemoveTrackingParametersChanged(bool value) => OnRulesChanged();
     partial void OnRemoveAggressiveTrackingParametersChanged(bool value) => OnRulesChanged();
     partial void OnNormalizeGitHubRepositoryUrlChanged(bool value) => OnRulesChanged();
@@ -159,6 +180,25 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        if (_linkId is null)
+        {
+            var links = await _services.Repository.GetLinksAsync();
+            var folders = await _services.Repository.GetFoldersAsync();
+            var options = LinkCleanupScopeCatalog.Build(_loc, links, folders);
+            _suppressScopeRefresh = true;
+            try
+            {
+                ScopeOptions.Clear();
+                foreach (var option in options)
+                    ScopeOptions.Add(option);
+                SelectedScopeOption = ScopeOptions.FirstOrDefault(o => o.Scope == _initialScope)
+                                      ?? ScopeOptions[0];
+            }
+            finally
+            {
+                _suppressScopeRefresh = false;
+            }
+        }
         await RefreshPreviewAsync();
     }
 
@@ -199,7 +239,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         var version = Interlocked.Increment(ref _previewVersion);
         var rules = BuildRules();
         var preview = _linkId is null
-            ? await _services.Repository.PreviewLinkCleanupAsync(rules)
+            ? await _services.Repository.PreviewLinkCleanupAsync(rules, CurrentScope)
             : await _services.Repository.PreviewLinkCleanupForLinkAsync(_linkId, rules);
         if (version != _previewVersion)
             return;
@@ -244,13 +284,14 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
             return;
 
         var isSingleLink = _linkId is not null;
+        var scope = CurrentScope;
+        var scopeName = CurrentScopeName;
         if (ConfirmAsync is not null &&
             !await ConfirmAsync(
                 _loc.Get("LinkCleanupApplyConfirmTitle"),
-                _loc.Format(
-                    isSingleLink ? "LinkCleanupApplyConfirmMessageFormatSingle" : "LinkCleanupApplyConfirmMessageFormat",
-                    UpdateCount,
-                    ConflictCount)))
+                isSingleLink
+                    ? _loc.Format("LinkCleanupApplyConfirmMessageFormatSingle", UpdateCount, ConflictCount)
+                    : _loc.Format("LinkCleanupApplyConfirmMessageFormat", scopeName, UpdateCount, ConflictCount)))
         {
             return;
         }
@@ -265,7 +306,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
             if (!isSingleLink)
                 await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
             var result = _linkId is null
-                ? await _services.Repository.ApplyLinkCleanupAsync(rules)
+                ? await _services.Repository.ApplyLinkCleanupAsync(rules, scope)
                 : await _services.Repository.ApplyLinkCleanupForLinkAsync(_linkId, rules);
             if (result.Updated > 0)
                 AppliedAny = true;

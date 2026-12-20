@@ -1,7 +1,18 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Kumoa.App"
+             Name="Kumoa"
              RequestedThemeVariant="Default">
+
+  <!-- Native macOS application menu: replace Avalonia's default About item with Kumoa's own
+       settings and about entries. Standard system items (Services, Hide, Quit) are still
+       appended by Avalonia using the Kumoa application name. -->
+  <NativeMenu.Menu>
+    <NativeMenu>
+      <NativeMenuItem Header="{DynamicResource MenuAbout}" Click="OnAboutMenuClick" />
+      <NativeMenuItem Header="{DynamicResource MenuSettings}" Gesture="Meta+OemComma" Click="OnSettingsMenuClick" />
+    </NativeMenu>
+  </NativeMenu.Menu>
 
   <Application.Styles>
     <Fluent2Theme />

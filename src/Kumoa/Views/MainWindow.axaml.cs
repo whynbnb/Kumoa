@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly AppServices _services;
     private readonly MainViewModel _viewModel;
     private bool _settingsOpen;
+    private SettingsWindow? _settingsWindow;
     private bool _managerOpen;
     private bool _tagsOpen;
     private const string LinkDragPrefix = "kumoa-link:";
@@ -698,19 +699,32 @@ public partial class MainWindow : Window
         await _viewModel.ReloadLinksAsync();
     }
 
+    /// <summary>Opens the settings dialog from the native application menu.</summary>
+    public Task OpenSettingsFromMenuAsync(string tab) => OpenSettingsAsync(tab);
+
     private async Task OpenSettingsAsync(string tab)
     {
-        if (_services is null || _settingsOpen)
+        if (_services is null)
+            return;
+        if (_settingsWindow is { } existing)
+        {
+            existing.SelectTab(tab);
+            existing.Activate();
+            return;
+        }
+        if (_settingsOpen)
             return;
 
         _settingsOpen = true;
         try
         {
             var window = new SettingsWindow(_services, tab);
+            _settingsWindow = window;
             await window.ShowDialog(this);
         }
         finally
         {
+            _settingsWindow = null;
             _settingsOpen = false;
         }
     }

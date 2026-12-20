@@ -130,6 +130,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 ### Interface and personalization
 
 - A calm interface: common actions are directly visible, advanced settings live in the sidebar and settings window, and explanatory text is tucked into **info icon** tooltips.
+- The macOS application menu uses the **Kumoa** app name and includes **About Kumoa** (opens the About tab in Settings) and **Settings…** (`⌘,`, opens General settings), followed by standard system items (Services / Hide / Quit) labeled with Kumoa instead of Avalonia defaults.
 - Restrained warm-grey and ink-green palette, flat buttons and minimal decoration; core actions stay clear and direct.
 - Instant Simplified Chinese / English switching without restart; XAML uses `DynamicResource`, code uses `LocalizationService`.
 - **System / Light / Dark** themes applied instantly, with custom control styles (buttons, cards, tags, sidebar, switches, settings rows).

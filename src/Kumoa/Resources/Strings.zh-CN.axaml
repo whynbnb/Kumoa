@@ -249,6 +249,8 @@
 
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">关于 Kumoa</x:String>
+  <x:String x:Key="MenuAbout">关于 Kumoa</x:String>
+  <x:String x:Key="MenuSettings">设置…</x:String>
   <x:String x:Key="AboutDescription">Kumoa 帮助你导入浏览器收藏夹、整理链接，并按需用模型生成摘要与标签。所有数据都保存在本机。</x:String>
   <x:String x:Key="AboutRepository">项目仓库</x:String>
   <x:String x:Key="AboutRepositoryValue">github.com/whynbnb/Kumoa</x:String>

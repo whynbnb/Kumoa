@@ -249,6 +249,8 @@
 
   <!-- Settings: about -->
   <x:String x:Key="AboutTitle">About Kumoa</x:String>
+  <x:String x:Key="MenuAbout">About Kumoa</x:String>
+  <x:String x:Key="MenuSettings">Settings…</x:String>
   <x:String x:Key="AboutDescription">Kumoa imports browser bookmarks, keeps links organised and uses a model of your choice for summaries and tags. Everything stays on this device.</x:String>
   <x:String x:Key="AboutRepository">Repository</x:String>
   <x:String x:Key="AboutRepositoryValue">github.com/whynbnb/Kumoa</x:String>

@@ -12,6 +12,8 @@ public partial class App : Application
     /// <summary>Command line arguments captured before Avalonia starts.</summary>
     public static string[] StartupArgs { get; set; } = [];
 
+    private MainWindow? _mainWindow;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -28,6 +30,7 @@ public partial class App : Application
             var viewModel = new MainViewModel(services, initialLinks, initialFolders);
             var window = new MainWindow(services, viewModel);
             desktop.MainWindow = window;
+            _mainWindow = window;
 
             // Compress snapshots created by older versions in the background so large legacy
             // snapshot folders shrink without delaying startup.
@@ -69,6 +72,18 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private async void OnAboutMenuClick(object? sender, EventArgs e)
+    {
+        if (_mainWindow is not null)
+            await _mainWindow.OpenSettingsFromMenuAsync("about");
+    }
+
+    private async void OnSettingsMenuClick(object? sender, EventArgs e)
+    {
+        if (_mainWindow is not null)
+            await _mainWindow.OpenSettingsFromMenuAsync("general");
     }
 
     private static string? ResolveSettingsTab(string[] args)

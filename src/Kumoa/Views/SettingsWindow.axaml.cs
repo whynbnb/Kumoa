@@ -47,6 +47,9 @@ public partial class SettingsWindow : Window
         Opened += (_, _) => _viewModel.SelectTabCommand.Execute(initialTab);
     }
 
+    /// <summary>Switches the visible settings tab (used by the native application menu).</summary>
+    public void SelectTab(string tab) => _viewModel?.SelectTabCommand.Execute(tab);
+
     private async Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension)
     {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

@@ -198,10 +198,12 @@ public sealed partial class LinkItemViewModel : ObservableObject
     {
         get
         {
-            var chips = BuildLanguageChips(2);
+            var chips = BuildLanguageChips(1);
             return string.Join(" · ", chips.Select(c => c.HasPercent ? $"{c.Name} {c.PercentText}" : c.Name));
         }
     }
+    public string GitHubLanguagesTooltip => string.Join(" · ",
+        GitHubLanguageChips.Select(c => c.HasPercent ? $"{c.Name} {c.PercentText}" : c.Name));
     public string GitHubLicenseText => Model.GitHubLicense;
     public string CategoryText => Model.Category;
     public bool HasGitHubTopics => Model.GitHubTopics.Count > 0;
@@ -361,7 +363,7 @@ public sealed partial class LinkItemViewModel : ObservableObject
                 return Model.Description;
             if (IsGitHub && !string.IsNullOrWhiteSpace(Model.GitHubDescription))
                 return Model.GitHubDescription;
-            if (IsGitHub)
+            if (!string.IsNullOrWhiteSpace(Model.Url))
                 return DisplayUrl;
             return Model.AnalysisStatus switch
             {
@@ -387,10 +389,10 @@ public sealed partial class LinkItemViewModel : ObservableObject
             IEnumerable<string> tags = Model.Tags;
             if (IsDmca)
                 tags = tags.OrderByDescending(t => string.Equals(t, "DMCA", StringComparison.OrdinalIgnoreCase));
-            return tags.Take(4).ToList();
+            return tags.Take(3).ToList();
         }
     }
-    public int HiddenTagCount => Math.Max(0, Model.Tags.Count - 4);
+    public int HiddenTagCount => Math.Max(0, Model.Tags.Count - 3);
     public bool HasHiddenTags => HiddenTagCount > 0;
     public string MoreTagsText => _loc.Format("MoreTagsFormat", HiddenTagCount);
     public string TagsText => Model.Tags.Count > 0 ? string.Join(" · ", Model.Tags) : _loc.Get("DetailNoTags");
@@ -483,6 +485,19 @@ public sealed partial class LinkItemViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(Model.FolderPath))
                 pieces.Add(Model.FolderPath);
             return string.Join("  ·  ", pieces);
+        }
+    }
+
+    /// <summary>Full URL and language breakdown shown when hovering the compact meta line.</summary>
+    public string ListMetaTooltip
+    {
+        get
+        {
+            var lines = new List<string> { Model.Url };
+            if (HasGitHubRepo && !string.IsNullOrWhiteSpace(GitHubLanguagesTooltip))
+                lines.Add(GitHubLanguagesTooltip);
+            lines.Add(ListMetaText);
+            return string.Join("\n", lines);
         }
     }
 

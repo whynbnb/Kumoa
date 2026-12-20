@@ -444,21 +444,36 @@
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding Title}" />
-                    <TextBlock Text="{Binding DisplayUrl}" Classes="caption" IsVisible="{Binding ShowListUrl}"
-                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    <!-- Summary and tag rows keep a fixed minimum height so analysis finishing never changes a card's height. -->
+                    <!-- Summary and the combined tag/meta rows keep fixed heights so analysis never changes a card's height. -->
                     <Grid MinHeight="19">
                       <TextBlock Text="{Binding ListSummaryText}" Classes="muted" IsVisible="{Binding HasListSummary}"
                                  TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                  VerticalAlignment="Center"
                                  ToolTip.Tip="{Binding ListSummaryText}" />
                     </Grid>
-                    <TextBlock Text="{Binding ListMetaText}" Classes="caption" IsVisible="{Binding HasListMeta}"
-                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding ListMetaText}" />
-                    <Grid MinHeight="24" Margin="0,2,0,0">
-                      <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTags}" VerticalAlignment="Center">
-                        <ItemsControl ItemsSource="{Binding VisibleTags}">
+                    <Grid MinHeight="24" Margin="0,2,0,0" ColumnDefinitions="Auto,*">
+                      <Panel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTags}" VerticalAlignment="Center">
+                          <ItemsControl ItemsSource="{Binding VisibleTags}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="6" />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="sys:String">
+                                <Border Classes="tag">
+                                  <TextBlock Text="{Binding}" />
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <Border Classes="tag neutral" IsVisible="{Binding HasHiddenTags}">
+                            <TextBlock Text="{Binding MoreTagsText}" />
+                          </Border>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding FallbackInfoChips}" IsVisible="{Binding HasFallbackInfoChips}"
+                                      VerticalAlignment="Center">
                           <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                               <StackPanel Orientation="Horizontal" Spacing="6" />
@@ -466,31 +481,18 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="sys:String">
-                              <Border Classes="tag">
+                              <Border Classes="tag neutral">
                                 <TextBlock Text="{Binding}" />
                               </Border>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border Classes="tag neutral" IsVisible="{Binding HasHiddenTags}">
-                          <TextBlock Text="{Binding MoreTagsText}" />
-                        </Border>
-                      </StackPanel>
-                      <ItemsControl ItemsSource="{Binding FallbackInfoChips}" IsVisible="{Binding HasFallbackInfoChips}"
-                                    VerticalAlignment="Center">
-                        <ItemsControl.ItemsPanel>
-                          <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="6" />
-                          </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="sys:String">
-                            <Border Classes="tag neutral">
-                              <TextBlock Text="{Binding}" />
-                            </Border>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
+                      </Panel>
+                      <TextBlock Grid.Column="1" Text="{Binding ListMetaText}" Classes="caption" IsVisible="{Binding HasListMeta}"
+                                 Margin="10,0,0,0" VerticalAlignment="Center"
+                                 HorizontalAlignment="Stretch" TextAlignment="Right"
+                                 TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding ListMetaTooltip}" />
                     </Grid>
                   </StackPanel>
 

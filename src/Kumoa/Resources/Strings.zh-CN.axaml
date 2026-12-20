@@ -265,7 +265,7 @@
   <!-- Dialogs & toasts -->
   <x:String x:Key="ImportPickerTitle">选择书签导出文件（HTML / JSON / CSV）</x:String>
   <x:String x:Key="ConfirmDeleteTitle">删除链接？</x:String>
-  <x:String x:Key="ConfirmDeleteMessageFormat">将把 {0} 个链接移到回收站，可在“数据管理 → 回收站”中恢复；删除前会自动保存快照。</x:String>
+  <x:String x:Key="ConfirmDeleteMessageFormat">将把 {0} 个链接移到回收站，可在“数据管理 → 回收站”中恢复。</x:String>
   <x:String x:Key="Delete">删除</x:String>
   <x:String x:Key="ToastImportedFormat">已导入 {0} 个链接，跳过 {1} 个重复项。</x:String>
   <x:String x:Key="ToastImportedWithFoldersFormat">已导入 {0} 个链接、{1} 个文件夹，跳过 {2} 个重复项。</x:String>
@@ -303,7 +303,7 @@
   <x:String x:Key="ManagerSubtitleBackup">导出完整备份或书签，管理本地时间切片快照。</x:String>
   <x:String x:Key="ManagerSubtitleCleanup">按分类、收藏夹、标签或域名快速删除整组链接。</x:String>
   <x:String x:Key="ManagerTipBackup">完整备份（JSON）包含目录树、链接、标签来源、摘要和 GitHub 信息。快照保存在本机数据目录的 snapshots 文件夹中，可随时恢复。</x:String>
-  <x:String x:Key="ManagerTipCleanup">删除只是移到回收站，可在回收站中恢复；删除前会自动创建当前书签库的快照。</x:String>
+  <x:String x:Key="ManagerTipCleanup">删除只是移到回收站，可在回收站中恢复；需要回滚时可先在“备份与快照”中手动创建快照。</x:String>
   <x:String x:Key="ManagerLoading">正在加载…</x:String>
   <x:String x:Key="ManagerCreatingSnapshot">正在创建快照…</x:String>
   <x:String x:Key="ManagerExporting">正在导出…</x:String>
@@ -318,7 +318,7 @@
   <x:String x:Key="ManagerImportBackup">导入备份恢复</x:String>
   <x:String x:Key="ManagerExportHtml">导出书签 HTML</x:String>
   <x:String x:Key="ManagerSnapshotsSection">时间切片快照</x:String>
-  <x:String x:Key="ManagerSnapshotsHint">每天首次启动以及导入、删除、恢复之前会自动保存快照；也可以随时手动创建。</x:String>
+  <x:String x:Key="ManagerSnapshotsHint">仅在关键操作前（导入、恢复备份/快照、批量清理链接）自动保存快照；删除可通过回收站恢复，不再为每次删除或每日启动自动备份。也可以随时手动创建快照。</x:String>
   <x:String x:Key="ManagerNoSnapshots">还没有快照，点击“创建快照”保存当前状态。</x:String>
   <x:String x:Key="SnapshotKindManual">手动</x:String>
   <x:String x:Key="SnapshotKindAuto">自动</x:String>
@@ -363,7 +363,7 @@
   <x:String x:Key="CleanupUnknownDomain">未知域名</x:String>
   <x:String x:Key="CleanupDeleteButtonFormat">删除 {0} 个</x:String>
   <x:String x:Key="CleanupDeleteConfirmTitle">删除整组链接？</x:String>
-  <x:String x:Key="CleanupDeleteConfirmMessageFormat">将把「{0}」分组的 {1} 个链接移到回收站，可在回收站中恢复。操作前会自动保存快照。是否继续？</x:String>
+  <x:String x:Key="CleanupDeleteConfirmMessageFormat">将把「{0}」分组的 {1} 个链接移到回收站，可在回收站中恢复。是否继续？</x:String>
   <x:String x:Key="CleanupDeletedFormat">已将「{0}」分组的 {1} 个链接移到回收站。</x:String>
   <x:String x:Key="CleanupNothingToDelete">该分组中没有可删除的链接。</x:String>
   <x:String x:Key="ExportBackupPickerTitle">导出完整备份</x:String>
@@ -391,7 +391,7 @@
   <x:String x:Key="FolderMoveRoot">根目录（顶层）</x:String>
   <x:String x:Key="FolderMoveSelectError">请选择目标位置。</x:String>
   <x:String x:Key="FolderDeleteConfirmTitle">删除文件夹？</x:String>
-  <x:String x:Key="FolderDeleteConfirmMessageFormat">将把「{0}」、其中的 {2} 个链接及其 {1} 个子文件夹移到回收站，可在数据管理中恢复；操作前会自动保存快照。是否继续？</x:String>
+  <x:String x:Key="FolderDeleteConfirmMessageFormat">将把「{0}」、其中的 {2} 个链接及其 {1} 个子文件夹移到回收站，可在数据管理中恢复。是否继续？</x:String>
   <x:String x:Key="FolderDuplicateError">同级目录下已存在同名文件夹。</x:String>
   <x:String x:Key="FolderMoveInvalidError">不能把文件夹移动到它自己或子文件夹中。</x:String>
   <x:String x:Key="FolderNotFoundError">找不到这个文件夹，可能已被删除。</x:String>
@@ -674,7 +674,7 @@
   <x:String x:Key="ImportRunUndoAction">撤销此次导入</x:String>
   <x:String x:Key="ImportRunUndoneBadge">已撤销</x:String>
   <x:String x:Key="ImportRunUndoConfirmTitle">撤销此次导入？</x:String>
-  <x:String x:Key="ImportRunUndoConfirmMessage">将把这次导入新增的链接移入回收站，并移除仍为空的导入文件夹；如果这是该收藏夹最近一次导入，会同时恢复导入前的来源清单，方便下次重新导入。操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="ImportRunUndoConfirmMessage">将把这次导入新增的链接移入回收站，并移除仍为空的导入文件夹；如果这是该收藏夹最近一次导入，会同时恢复导入前的来源清单，方便下次重新导入。是否继续？</x:String>
   <x:String x:Key="ManagerUndoingImport">正在撤销导入…</x:String>
   <x:String x:Key="ImportRunUndoSuccessFormat">已撤销导入：移除 {0} 个链接、{1} 个新建的空文件夹。</x:String>
   <x:String x:Key="ImportRunUndoAlready">这次导入已经撤销过了。</x:String>
@@ -743,13 +743,13 @@
   <x:String x:Key="ManagerNavLinkCleanup">链接清理</x:String>
   <x:String x:Key="ManagerTitleLinkCleanup">链接清理</x:String>
   <x:String x:Key="ManagerSubtitleLinkCleanup">手动清理链接中的追踪参数、GitHub 子页面等，不会自动执行。</x:String>
-  <x:String x:Key="ManagerTipLinkCleanup">链接清理只会在你点击“快速清理”或“深度清理”并确认后执行，修改前会自动创建快照。被清理的链接会保留标签、摘要与文件夹位置。</x:String>
+  <x:String x:Key="ManagerTipLinkCleanup">链接清理只会在你点击“快速清理”或“深度清理”并确认后执行，批量清理前会自动创建快照，单个链接清理可通过提示条撤销。被清理的链接会保留标签、摘要与文件夹位置。</x:String>
   <x:String x:Key="LinkCleanupSection">清理链接网址</x:String>
   <x:String x:Key="LinkCleanupHint">快速清理会移除常见追踪参数并把 GitHub 仓库子页面归并到仓库主目录；深度清理会打开独立面板，可选择不同风格与规则并预览每一项修改后再应用。</x:String>
   <x:String x:Key="LinkCleanupQuickRulesSummary">快速清理规则：移除追踪参数（如 utm_*、spm_id_from、fbclid）+ GitHub 仓库子页面归并到主目录并统一标题为 owner/repo</x:String>
   <x:String x:Key="LinkCleanupQuickButton">快速清理</x:String>
   <x:String x:Key="LinkCleanupDeepButton">深度清理…</x:String>
-  <x:String x:Key="LinkCleanupManualNotice">链接清理不会自动运行。修改前会自动保存快照，清理后的链接仍保留标签、AI 摘要、文件夹与 GitHub 信息。</x:String>
+  <x:String x:Key="LinkCleanupManualNotice">链接清理不会自动运行。批量清理前会自动保存快照，单个链接清理可通过提示条撤销；清理后的链接仍保留标签、AI 摘要、文件夹与 GitHub 信息。</x:String>
   <x:String x:Key="LinkCleanupRunning">正在清理链接…</x:String>
   <x:String x:Key="LinkCleanupNone">没有需要清理的链接。</x:String>
   <x:String x:Key="LinkCleanupNoCandidates">没有需要清理的链接。</x:String>
@@ -757,7 +757,7 @@
   <x:String x:Key="LinkCleanupQuickSummaryWithConflictsFormat">快速清理可更新 {0} 个链接，另有 {1} 个链接与现有网址冲突将跳过。</x:String>
   <x:String x:Key="LinkCleanupAllConflictsFormat">有 {0} 个链接可以清理，但清理后的网址与现有链接冲突，已全部跳过。</x:String>
   <x:String x:Key="LinkCleanupQuickConfirmTitle">快速清理链接？</x:String>
-  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">将更新 {0} 个链接（移除追踪参数、把 GitHub 子页面归并到主目录并统一非自定义的 GitHub 标题为 owner/repo），另有 {1} 个链接因与现有网址冲突而跳过。操作前会自动保存快照，标签、摘要与文件夹不会改变。是否继续？</x:String>
+  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">将更新 {0} 个链接（移除追踪参数、把 GitHub 子页面归并到主目录并统一非自定义的 GitHub 标题为 owner/repo），另有 {1} 个链接因与现有网址冲突而跳过。批量清理前会自动保存快照，标签、摘要与文件夹不会改变。是否继续？</x:String>
   <x:String x:Key="LinkCleanupAppliedFormat">已更新 {0} 个链接的网址，跳过 {1} 个冲突链接。</x:String>
   <x:String x:Key="LinkCleanupDeepApplied">深度清理已完成。</x:String>
   <x:String x:Key="LinkCleanupWindowTitle">深度清理链接</x:String>
@@ -793,7 +793,8 @@
   <x:String x:Key="LinkCleanupConflictBadge">冲突跳过</x:String>
   <x:String x:Key="LinkCleanupConflictTooltip">清理后的网址已存在其他链接，为避免重复会跳过该链接。</x:String>
   <x:String x:Key="LinkCleanupApplyConfirmTitle">应用链接清理？</x:String>
-  <x:String x:Key="LinkCleanupApplyConfirmMessageFormat">将修改 {0} 个链接的网址，跳过 {1} 个冲突链接。操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="LinkCleanupApplyConfirmMessageFormat">将修改 {0} 个链接的网址，跳过 {1} 个冲突链接。批量清理前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="LinkCleanupApplyConfirmMessageFormatSingle">将修改 {0} 个链接的网址，跳过 {1} 个冲突链接。单个链接清理可通过提示条撤销，是否继续？</x:String>
   <x:String x:Key="LinkCleanupApplying">正在清理链接…</x:String>
   <x:String x:Key="LinkCleanupApplyButton">应用修改</x:String>
   <x:String x:Key="LinkCleanupApplyButtonFormat">应用修改（{0}）</x:String>
@@ -821,10 +822,10 @@
   <x:String x:Key="ListSummarySkipped">已跳过分析。</x:String>
   <x:String x:Key="ListSummaryEmpty">暂无摘要。</x:String>
   <x:String x:Key="LinkCleanupSingleConfirmTitle">快速清理此链接？</x:String>
-  <x:String x:Key="LinkCleanupConfirmIntro">将清理以下内容，操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="LinkCleanupConfirmIntro">将清理以下内容，是否继续？</x:String>
   <x:String x:Key="LinkCleanupConfirmUrlLabel">网址</x:String>
   <x:String x:Key="LinkCleanupConfirmTitleLabel">标题</x:String>
   <x:String x:Key="LinkCleanupConfirmBefore">清理前</x:String>
   <x:String x:Key="LinkCleanupConfirmAfter">清理后</x:String>
-  <x:String x:Key="LinkCleanupConfirmSnapshotNote">操作前会自动保存快照，清理后可通过提示条撤销。</x:String>
+  <x:String x:Key="LinkCleanupConfirmSnapshotNote">清理后可通过提示条撤销。</x:String>
 </ResourceDictionary>

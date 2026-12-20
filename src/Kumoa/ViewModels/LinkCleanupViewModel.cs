@@ -243,10 +243,14 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         if (IsBusy || UpdateCount == 0)
             return;
 
+        var isSingleLink = _linkId is not null;
         if (ConfirmAsync is not null &&
             !await ConfirmAsync(
                 _loc.Get("LinkCleanupApplyConfirmTitle"),
-                _loc.Format("LinkCleanupApplyConfirmMessageFormat", UpdateCount, ConflictCount)))
+                _loc.Format(
+                    isSingleLink ? "LinkCleanupApplyConfirmMessageFormatSingle" : "LinkCleanupApplyConfirmMessageFormat",
+                    UpdateCount,
+                    ConflictCount)))
         {
             return;
         }
@@ -256,7 +260,10 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         try
         {
             var rules = BuildRules();
-            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
+            // Bulk cleanup can touch thousands of links, so keep a safety snapshot. Single-link
+            // cleanup is small and reversible through its undo toast.
+            if (!isSingleLink)
+                await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
             var result = _linkId is null
                 ? await _services.Repository.ApplyLinkCleanupAsync(rules)
                 : await _services.Repository.ApplyLinkCleanupForLinkAsync(_linkId, rules);

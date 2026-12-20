@@ -142,63 +142,6 @@ public sealed class BackupService
         return await SaveSnapshotAsync(backup, label, kind, ct).ConfigureAwait(false);
     }
 
-    public async Task EnsureDailySnapshotAsync(string label, CancellationToken ct = default)
-    {
-        bool hasToday;
-        await _snapshotGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            hasToday = await HasDailySnapshotTodayAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            _snapshotGate.Release();
-        }
-
-        if (!hasToday)
-            await CreateSafetySnapshotAsync(label, "auto-daily", ct).ConfigureAwait(false);
-    }
-
-    private async Task<bool> HasDailySnapshotTodayAsync(CancellationToken ct)
-    {
-        if (!Directory.Exists(SnapshotsDirectory))
-            return false;
-        var today = DateTimeOffset.Now.Date;
-        foreach (var path in EnumerateSnapshotFiles())
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                var info = new FileInfo(path);
-                var meta = await TryReadSnapshotMetaAsync(path, info, ct).ConfigureAwait(false);
-                if (meta is null)
-                {
-                    var header = await TryReadSnapshotHeaderAsync(path, info, ct).ConfigureAwait(false);
-                    if (header is null)
-                        continue;
-                    meta = new SnapshotMeta
-                    {
-                        CreatedAtUtc = header.CreatedAtUtc,
-                        Label = header.Label,
-                        Kind = header.Kind,
-                    };
-                }
-                var created = ResolveCreatedAt(meta.CreatedAtUtc, info);
-                if (string.Equals(meta.Kind, "auto-daily", StringComparison.Ordinal) &&
-                    created.ToLocalTime().Date == today)
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-            {
-                // Ignore unreadable snapshots here; listing/restoring reports them separately.
-            }
-        }
-
-        return false;
-    }
-
     public async Task<LibraryBackup> ReadSnapshotAsync(string snapshotId, CancellationToken ct = default)
     {
         await _snapshotGate.WaitAsync(ct).ConfigureAwait(false);

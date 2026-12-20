@@ -1266,7 +1266,6 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
         try
         {
             var removedLinkIds = _allLinks
@@ -2241,8 +2240,6 @@ public sealed partial class MainViewModel : ObservableObject
         if (ConfirmDeleteAsync is not null && !await ConfirmDeleteAsync(ids.Count))
             return;
 
-        await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
-
         try
         {
             await _services.Repository.DeleteLinksAsync(ids);
@@ -2835,7 +2832,6 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeCleanup"), "auto-cleanup");
             var result = await _services.Repository.ApplyLinkCleanupForLinkAsync(linkId, LinkCleanupPresets.Quick);
             await ReloadLinksAsync(linkId);
             if (result.Updated == 0)

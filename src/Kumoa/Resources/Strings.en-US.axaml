@@ -265,7 +265,7 @@
   <!-- Dialogs & toasts -->
   <x:String x:Key="ImportPickerTitle">Choose bookmark export files (HTML / JSON / CSV)</x:String>
   <x:String x:Key="ConfirmDeleteTitle">Delete links?</x:String>
-  <x:String x:Key="ConfirmDeleteMessageFormat">Moves {0} link(s) to the trash where they can be restored from Data manager → Trash. A snapshot is saved first.</x:String>
+  <x:String x:Key="ConfirmDeleteMessageFormat">Moves {0} link(s) to the trash where they can be restored from Data manager → Trash.</x:String>
   <x:String x:Key="Delete">Delete</x:String>
   <x:String x:Key="ToastImportedFormat">Imported {0} links and skipped {1} duplicates.</x:String>
   <x:String x:Key="ToastImportedWithFoldersFormat">Imported {0} links and {1} folders, skipped {2} duplicates.</x:String>
@@ -303,7 +303,7 @@
   <x:String x:Key="ManagerSubtitleBackup">Export full backups or bookmark HTML, and manage local time-slice snapshots.</x:String>
   <x:String x:Key="ManagerSubtitleCleanup">Quickly delete whole groups of links by category, folder, tag or domain.</x:String>
   <x:String x:Key="ManagerTipBackup">A full JSON backup contains the folder tree, links, tag sources, summaries and GitHub metadata. Snapshots are stored in the snapshots folder inside the local data directory and can be restored at any time.</x:String>
-  <x:String x:Key="ManagerTipCleanup">Deleting moves links to the trash where they can be restored; a snapshot of the current library is created automatically before each cleanup.</x:String>
+  <x:String x:Key="ManagerTipCleanup">Deleting moves links to the trash where they can be restored; create a snapshot manually in Backup &amp; snapshots first if you want a rollback point.</x:String>
   <x:String x:Key="ManagerLoading">Loading…</x:String>
   <x:String x:Key="ManagerCreatingSnapshot">Creating snapshot…</x:String>
   <x:String x:Key="ManagerExporting">Exporting…</x:String>
@@ -318,7 +318,7 @@
   <x:String x:Key="ManagerImportBackup">Import backup</x:String>
   <x:String x:Key="ManagerExportHtml">Export HTML</x:String>
   <x:String x:Key="ManagerSnapshotsSection">Time-slice snapshots</x:String>
-  <x:String x:Key="ManagerSnapshotsHint">Snapshots are saved automatically on the first launch each day and before imports, deletions and restores. You can also create one manually at any time.</x:String>
+  <x:String x:Key="ManagerSnapshotsHint">Snapshots are saved automatically only at key moments (before imports, restores of backups/snapshots and bulk link cleanup). Deletions are recoverable from the trash and no longer create a snapshot each time; no daily startup snapshot is taken. You can also create one manually at any time.</x:String>
   <x:String x:Key="ManagerNoSnapshots">No snapshots yet. Click “Create snapshot” to save the current state.</x:String>
   <x:String x:Key="SnapshotKindManual">Manual</x:String>
   <x:String x:Key="SnapshotKindAuto">Auto</x:String>
@@ -363,7 +363,7 @@
   <x:String x:Key="CleanupUnknownDomain">Unknown domain</x:String>
   <x:String x:Key="CleanupDeleteButtonFormat">Delete {0}</x:String>
   <x:String x:Key="CleanupDeleteConfirmTitle">Delete this group of links?</x:String>
-  <x:String x:Key="CleanupDeleteConfirmMessageFormat">Moves {1} links from “{0}” to the trash (recoverable from the trash). The current library is saved as a snapshot first. Continue?</x:String>
+  <x:String x:Key="CleanupDeleteConfirmMessageFormat">Moves {1} links from “{0}” to the trash (recoverable from the trash). Continue?</x:String>
   <x:String x:Key="CleanupDeletedFormat">Moved {1} links from “{0}” to the trash.</x:String>
   <x:String x:Key="CleanupNothingToDelete">There are no links to delete in this group.</x:String>
   <x:String x:Key="ExportBackupPickerTitle">Export full backup</x:String>
@@ -391,7 +391,7 @@
   <x:String x:Key="FolderMoveRoot">Root (top level)</x:String>
   <x:String x:Key="FolderMoveSelectError">Choose a destination.</x:String>
   <x:String x:Key="FolderDeleteConfirmTitle">Delete folder?</x:String>
-  <x:String x:Key="FolderDeleteConfirmMessageFormat">Moves “{0}”, its {1} subfolders and {2} links inside to the trash (recoverable from the data manager). A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="FolderDeleteConfirmMessageFormat">Moves “{0}”, its {1} subfolders and {2} links inside to the trash (recoverable from the data manager). Continue?</x:String>
   <x:String x:Key="FolderDuplicateError">A folder with this name already exists here.</x:String>
   <x:String x:Key="FolderMoveInvalidError">A folder cannot be moved into itself or one of its subfolders.</x:String>
   <x:String x:Key="FolderNotFoundError">This folder could not be found; it may have been deleted.</x:String>
@@ -674,7 +674,7 @@ Design Inspiration</x:String>
   <x:String x:Key="ImportRunUndoAction">Undo import</x:String>
   <x:String x:Key="ImportRunUndoneBadge">Undone</x:String>
   <x:String x:Key="ImportRunUndoConfirmTitle">Undo this import?</x:String>
-  <x:String x:Key="ImportRunUndoConfirmMessage">Links added by this import are moved to the trash and folders created by it that are still empty are removed. If this was the latest import of the collection, its previous manifest is restored so the file can be imported again. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="ImportRunUndoConfirmMessage">Links added by this import are moved to the trash and folders created by it that are still empty are removed. If this was the latest import of the collection, its previous manifest is restored so the file can be imported again. Continue?</x:String>
   <x:String x:Key="ManagerUndoingImport">Undoing import…</x:String>
   <x:String x:Key="ImportRunUndoSuccessFormat">Import undone: removed {0} links and {1} newly created empty folders.</x:String>
   <x:String x:Key="ImportRunUndoAlready">This import was already undone.</x:String>
@@ -743,13 +743,13 @@ Design Inspiration</x:String>
   <x:String x:Key="ManagerNavLinkCleanup">Link cleanup</x:String>
   <x:String x:Key="ManagerTitleLinkCleanup">Link cleanup</x:String>
   <x:String x:Key="ManagerSubtitleLinkCleanup">Manually clean tracking parameters, GitHub subpages and more. Never runs automatically.</x:String>
-  <x:String x:Key="ManagerTipLinkCleanup">Link cleanup only runs after you click Quick cleanup or Deep cleanup and confirm; a snapshot is created first. Tags, summaries and folder locations are preserved.</x:String>
+  <x:String x:Key="ManagerTipLinkCleanup">Link cleanup only runs after you click Quick cleanup or Deep cleanup and confirm; bulk cleanup creates a snapshot first, while single-link cleanup can be undone from the toast. Tags, summaries and folder locations are preserved.</x:String>
   <x:String x:Key="LinkCleanupSection">Clean up link URLs</x:String>
   <x:String x:Key="LinkCleanupHint">Quick cleanup removes common tracking parameters and collapses GitHub repository subpages to the repository root. Deep cleanup opens a separate panel with selectable styles and rules, a preview of every change and manual confirmation.</x:String>
   <x:String x:Key="LinkCleanupQuickRulesSummary">Quick cleanup rules: remove tracking parameters (utm_*, spm_id_from, fbclid, …), collapse GitHub repository subpages to the repository root and unify non-customized GitHub titles to owner/repo</x:String>
   <x:String x:Key="LinkCleanupQuickButton">Quick cleanup</x:String>
   <x:String x:Key="LinkCleanupDeepButton">Deep cleanup…</x:String>
-  <x:String x:Key="LinkCleanupManualNotice">Link cleanup never runs automatically. A snapshot is saved before changes, and cleaned links keep their tags, AI summaries, folders and GitHub metadata.</x:String>
+  <x:String x:Key="LinkCleanupManualNotice">Link cleanup never runs automatically. Bulk cleanup saves a snapshot first, single-link cleanup can be undone from the toast, and cleaned links keep their tags, AI summaries, folders and GitHub metadata.</x:String>
   <x:String x:Key="LinkCleanupRunning">Cleaning links…</x:String>
   <x:String x:Key="LinkCleanupNone">No links need cleanup.</x:String>
   <x:String x:Key="LinkCleanupNoCandidates">No links need cleanup.</x:String>
@@ -757,7 +757,7 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupQuickSummaryWithConflictsFormat">Quick cleanup can update {0} link(s); {1} more conflict with existing URLs and will be skipped.</x:String>
   <x:String x:Key="LinkCleanupAllConflictsFormat">{0} link(s) could be cleaned, but all cleaned URLs conflict with existing links and were skipped.</x:String>
   <x:String x:Key="LinkCleanupQuickConfirmTitle">Quick clean links?</x:String>
-  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">This will update {0} link(s) (remove tracking parameters, collapse GitHub subpages to the repository root and unify non-customized GitHub titles to owner/repo) and skip {1} conflicting link(s). A snapshot is saved first; tags, summaries and folders are unchanged. Continue?</x:String>
+  <x:String x:Key="LinkCleanupQuickConfirmMessageFormat">This will update {0} link(s) (remove tracking parameters, collapse GitHub subpages to the repository root and unify non-customized GitHub titles to owner/repo) and skip {1} conflicting link(s). Bulk cleanup saves a snapshot first; tags, summaries and folders are unchanged. Continue?</x:String>
   <x:String x:Key="LinkCleanupAppliedFormat">Updated {0} link URL(s) and skipped {1} conflicting link(s).</x:String>
   <x:String x:Key="LinkCleanupDeepApplied">Deep cleanup finished.</x:String>
   <x:String x:Key="LinkCleanupWindowTitle">Deep clean links</x:String>
@@ -793,7 +793,8 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupConflictBadge">Conflict, skipped</x:String>
   <x:String x:Key="LinkCleanupConflictTooltip">The cleaned URL already exists on another link, so this link is skipped to avoid duplicates.</x:String>
   <x:String x:Key="LinkCleanupApplyConfirmTitle">Apply link cleanup?</x:String>
-  <x:String x:Key="LinkCleanupApplyConfirmMessageFormat">This will update {0} link URL(s) and skip {1} conflicting link(s). A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="LinkCleanupApplyConfirmMessageFormat">This will update {0} link URL(s) and skip {1} conflicting link(s). Bulk cleanup saves a snapshot first. Continue?</x:String>
+  <x:String x:Key="LinkCleanupApplyConfirmMessageFormatSingle">This will update {0} link URL(s) and skip {1} conflicting link(s). Single-link cleanup can be undone from the toast. Continue?</x:String>
   <x:String x:Key="LinkCleanupApplying">Cleaning links…</x:String>
   <x:String x:Key="LinkCleanupApplyButton">Apply changes</x:String>
   <x:String x:Key="LinkCleanupApplyButtonFormat">Apply changes ({0})</x:String>
@@ -821,10 +822,10 @@ Design Inspiration</x:String>
   <x:String x:Key="ListSummarySkipped">Analysis skipped.</x:String>
   <x:String x:Key="ListSummaryEmpty">No summary yet.</x:String>
   <x:String x:Key="LinkCleanupSingleConfirmTitle">Quick clean this link?</x:String>
-  <x:String x:Key="LinkCleanupConfirmIntro">The following will be cleaned. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="LinkCleanupConfirmIntro">The following will be cleaned. Continue?</x:String>
   <x:String x:Key="LinkCleanupConfirmUrlLabel">URL</x:String>
   <x:String x:Key="LinkCleanupConfirmTitleLabel">Title</x:String>
   <x:String x:Key="LinkCleanupConfirmBefore">Before</x:String>
   <x:String x:Key="LinkCleanupConfirmAfter">After</x:String>
-  <x:String x:Key="LinkCleanupConfirmSnapshotNote">A snapshot is saved first; you can undo the cleanup from the toast afterwards.</x:String>
+  <x:String x:Key="LinkCleanupConfirmSnapshotNote">You can undo the cleanup from the toast afterwards.</x:String>
 </ResourceDictionary>

@@ -23,18 +23,6 @@ public partial class App : Application
         {
             var services = new AppServices(this);
             services.Initialize();
-            try
-            {
-                services.Backup
-                    .EnsureDailySnapshotAsync(services.Localization.Get("SnapshotLabelDaily"))
-                    .GetAwaiter()
-                    .GetResult();
-            }
-            catch (Exception)
-            {
-                // A snapshot failure must not prevent the app from starting.
-            }
-
             var initialLinks = services.Repository.GetLinksAsync().GetAwaiter().GetResult();
             var initialFolders = services.Repository.GetFoldersAsync().GetAwaiter().GetResult();
             var viewModel = new MainViewModel(services, initialLinks, initialFolders);

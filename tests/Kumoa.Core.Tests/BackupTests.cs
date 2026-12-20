@@ -184,29 +184,6 @@ public class BackupTests
     }
 
     [Fact]
-    public async Task EnsureDailySnapshot_DetectsLegacyDailySnapshotWithoutSidecar()
-    {
-        using var temp = new TempDirectory();
-        var (repo, _) = await CreateSeededAsync(temp);
-        var snapshotsDir = Path.Combine(temp.Path, "snapshots");
-        var service = new BackupService(repo, snapshotsDir, "test");
-
-        var daily = await service.CreateSafetySnapshotAsync("Daily", "auto-daily");
-        Assert.NotNull(daily);
-        File.Delete(daily!.FilePath + ".meta");
-        var before = CountSnapshotFiles(snapshotsDir);
-
-        await service.EnsureDailySnapshotAsync("Daily");
-
-        Assert.Equal(before, CountSnapshotFiles(snapshotsDir));
-    }
-
-    private static int CountSnapshotFiles(string directory)
-        => Directory.EnumerateFiles(directory)
-            .Count(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
-                           path.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase));
-
-    [Fact]
     public async Task Snapshots_AreCompressed_AndLegacyPlainJsonSnapshotsMigrateCleanly()
     {
         using var temp = new TempDirectory();
@@ -241,7 +218,7 @@ public class BackupTests
     }
 
     [Fact]
-    public async Task SafetyAndDailySnapshots_SkipEmptyLibrary_AndDailyIsCreatedOnce()
+    public async Task SafetySnapshots_SkipEmptyLibrary_AndSaveAtKeyMoments()
     {
         using var temp = new TempDirectory();
         var dbPath = Path.Combine(temp.Path, "kumoa.db");
@@ -249,21 +226,20 @@ public class BackupTests
         await repo.InitializeAsync();
         var service = new BackupService(repo, Path.Combine(temp.Path, "snapshots"), "test");
 
-        Assert.Null(await service.CreateSafetySnapshotAsync("Before", "auto-import"));
+        Assert.Null(await service.CreateSafetySnapshotAsync("Before import", "auto-import"));
         Assert.Empty(await service.ListSnapshotsAsync());
 
         await repo.ImportAsync(
             [new BookmarkEntry { Url = "https://example.com/", Title = "Example", FolderPath = "F", FolderSegments = ["F"] }],
             [Folder("F", 0)]);
 
-        await service.EnsureDailySnapshotAsync("Daily");
-        await service.EnsureDailySnapshotAsync("Daily");
-        await service.CreateSafetySnapshotAsync("Before delete", "auto-delete");
+        await service.CreateSafetySnapshotAsync("Before import", "auto-import");
+        await service.CreateSafetySnapshotAsync("Before restore", "auto-restore");
 
         var snapshots = await service.ListSnapshotsAsync();
         Assert.Equal(2, snapshots.Count);
-        Assert.Single(snapshots, s => s.Kind == "auto-daily");
-        Assert.Single(snapshots, s => s.Kind == "auto-delete");
+        Assert.Single(snapshots, s => s.Kind == "auto-import");
+        Assert.Single(snapshots, s => s.Kind == "auto-restore");
     }
 
     [Fact]

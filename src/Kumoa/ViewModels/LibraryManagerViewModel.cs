@@ -567,8 +567,6 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 return;
             }
 
-            // Snapshot failure aborts the deletion so a safety copy always exists.
-            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
             await _services.Repository.DeleteLinksAsync(ids);
             await LoadCleanupGroupsAsync();
             await LoadSnapshotsAsync();
@@ -890,7 +888,6 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
 
         await RunBusyAsync(_loc.Get("ManagerUndoingImport"), async () =>
         {
-            await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
             var result = await _services.Repository.UndoImportRunAsync(runId);
             await LoadImportsAsync();
             await LoadStatsAsync();

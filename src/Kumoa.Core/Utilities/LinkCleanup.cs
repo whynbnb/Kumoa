@@ -156,6 +156,50 @@ public static class LinkCleaner
         return true;
     }
 
+    /// <summary>
+    /// Extracts the author's project description from a browser-style GitHub bookmark title such as
+    /// "GitHub – owner/repo: description" or "owner/repo: description". The description becomes
+    /// the canonical subtitle when the title is unified to owner/repo.
+    /// </summary>
+    public static bool TryExtractGitHubDescription(string? title, string owner, string repo, out string description)
+    {
+        description = string.Empty;
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repo))
+            return false;
+
+        var text = title.Trim();
+        foreach (var prefix in new[] { "GitHub - ", "GitHub – ", "GitHub — ", "GitHub | ", "GitHub: " })
+        {
+            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                text = text[prefix.Length..].Trim();
+                break;
+            }
+        }
+
+        var fullName = $"{owner}/{repo}";
+        if (!text.StartsWith(fullName, StringComparison.OrdinalIgnoreCase))
+            return false;
+        text = text[fullName.Length..].TrimStart();
+        if (text.StartsWith(':') || text.StartsWith('：'))
+            text = text[1..].Trim();
+        else if (text.StartsWith("- ", StringComparison.Ordinal) ||
+                 text.StartsWith("– ", StringComparison.Ordinal) ||
+                 text.StartsWith("— ", StringComparison.Ordinal))
+            text = text[2..].Trim();
+        else
+            return false;
+
+        const string suffix = "· GitHub";
+        if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            text = text[..^suffix.Length].TrimEnd();
+        if (text.Length == 0)
+            return false;
+
+        description = text;
+        return true;
+    }
+
     /// <summary>Returns the canonical owner/repo title for a GitHub repository link.</summary>
     public static bool TryGetCanonicalGitHubTitle(string? url, out string title)
     {

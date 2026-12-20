@@ -1,15 +1,18 @@
 namespace Kumoa.Core.Models;
 
-/// <summary>A single link whose URL and/or title would change under a cleanup rule set.</summary>
+/// <summary>A single link whose URL, title and/or GitHub description would change under a cleanup rule set.</summary>
 public sealed record LinkCleanupChange(
     string LinkId,
     string Title,
     string OldUrl,
     string NewUrl,
     bool Conflict,
-    string NewTitle)
+    string NewTitle,
+    string OldGitHubDescription = "",
+    string NewGitHubDescription = "")
 {
     public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
+    public bool HasDescriptionChange => !string.Equals(OldGitHubDescription, NewGitHubDescription, StringComparison.Ordinal);
 }
 
 /// <summary>Preview of all URL changes for the selected cleanup rules.</summary>

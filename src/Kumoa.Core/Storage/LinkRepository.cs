@@ -185,6 +185,8 @@ public sealed class LinkRepository
                     entity.Domain = UrlNormalizer.GetDomain(change.NewUrl);
                     if (!string.IsNullOrWhiteSpace(change.NewTitle))
                         entity.Title = change.NewTitle;
+                    if (change.HasDescriptionChange)
+                        entity.GitHubDescription = change.NewGitHubDescription;
                     if (GitHubUrl.TryParseRepo(change.NewUrl, out var owner, out var repo))
                     {
                         entity.IsGitHub = true;
@@ -202,8 +204,8 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Directly updates a link URL and optional title (used to undo a single-link cleanup).</summary>
-    public async Task<bool> SetLinkUrlAsync(string linkId, string url, string? title = null, CancellationToken ct = default)
+    /// <summary>Directly updates a link URL and optional title/GitHub description (used to undo a single-link cleanup).</summary>
+    public async Task<bool> SetLinkUrlAsync(string linkId, string url, string? title = null, string? githubDescription = null, CancellationToken ct = default)
     {
         if (!UrlNormalizer.TryNormalize(url, out var normalized, out var uri) || uri is null)
             throw new ArgumentException("A valid HTTP(S) URL is required.", nameof(url));
@@ -231,6 +233,8 @@ public sealed class LinkRepository
                 entity.Domain = domain;
                 if (!string.IsNullOrWhiteSpace(title))
                     entity.Title = title.Trim();
+                if (githubDescription is not null)
+                    entity.GitHubDescription = githubDescription;
                 entity.IsGitHub = isGitHubHost;
                 entity.GitHubOwner = hasRepo ? owner : string.Empty;
                 entity.GitHubRepo = hasRepo ? repo : string.Empty;
@@ -263,17 +267,26 @@ public sealed class LinkRepository
                 continue;
 
             var newTitle = entity.Title;
+            var newDescription = entity.GitHubDescription ?? string.Empty;
             if (rules.HasFlag(LinkCleanupRules.NormalizeGitHubTitle) &&
                 entity.TitleCustomized != true &&
                 LinkCleaner.TryGetCanonicalGitHubTitle(newUrl, out var canonicalTitle) &&
                 !string.Equals(entity.Title, canonicalTitle, StringComparison.Ordinal))
             {
                 newTitle = canonicalTitle;
+                // Keep the author's project description from browser-style titles as the subtitle.
+                if (string.IsNullOrWhiteSpace(newDescription) &&
+                    GitHubUrl.TryParseRepo(newUrl, out var descOwner, out var descRepo) &&
+                    LinkCleaner.TryExtractGitHubDescription(entity.Title, descOwner, descRepo, out var extracted))
+                {
+                    newDescription = extracted;
+                }
             }
 
             var urlChanged = !string.Equals(newUrl, entity.Url, StringComparison.Ordinal);
             var titleChanged = !string.Equals(newTitle, entity.Title, StringComparison.Ordinal);
-            if (!urlChanged && !titleChanged)
+            var descriptionChanged = !string.Equals(newDescription, entity.GitHubDescription ?? string.Empty, StringComparison.Ordinal);
+            if (!urlChanged && !titleChanged && !descriptionChanged)
                 continue;
 
             var conflict = false;
@@ -287,7 +300,15 @@ public sealed class LinkRepository
                     claimed.Add(normalized);
             }
 
-            changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict, newTitle));
+            changes.Add(new LinkCleanupChange(
+                entity.Id,
+                entity.Title,
+                entity.Url,
+                newUrl,
+                conflict,
+                newTitle,
+                entity.GitHubDescription ?? string.Empty,
+                newDescription));
         }
 
         return changes;

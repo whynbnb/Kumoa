@@ -37,6 +37,15 @@ public partial class LinkCleanupConfirmWindow : Window
         NewTitleText.Text = change.NewTitle;
         ToolTip.SetTip(NewTitleText, change.NewTitle);
 
+        SubtitleSection.IsVisible = change.HasDescriptionChange;
+        SubtitleSectionLabel.Text = loc.Get("LinkCleanupConfirmSubtitleLabel");
+        SubtitleBeforeLabel.Text = loc.Get("LinkCleanupConfirmBefore");
+        SubtitleAfterLabel.Text = loc.Get("LinkCleanupConfirmAfter");
+        OldSubtitleText.Text = change.OldGitHubDescription;
+        ToolTip.SetTip(OldSubtitleText, change.OldGitHubDescription);
+        NewSubtitleText.Text = change.NewGitHubDescription;
+        ToolTip.SetTip(NewSubtitleText, change.NewGitHubDescription);
+
         SnapshotNoteText.Text = loc.Get("LinkCleanupConfirmSnapshotNote");
         ConfirmButton.Content = loc.Get("LinkCleanupConfirmAction");
         CancelButton.Content = loc.Get("Cancel");

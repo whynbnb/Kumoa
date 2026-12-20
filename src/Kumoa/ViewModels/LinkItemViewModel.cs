@@ -357,12 +357,13 @@ public sealed partial class LinkItemViewModel : ObservableObject
     {
         get
         {
+            // For GitHub repositories the author's project description is the subtitle; the AI summary stays in the details panel.
+            if (IsGitHub && !string.IsNullOrWhiteSpace(Model.GitHubDescription))
+                return Model.GitHubDescription;
             if (HasSummary)
                 return Model.Summary;
             if (!IsGitHub && !string.IsNullOrWhiteSpace(Model.Description))
                 return Model.Description;
-            if (IsGitHub && !string.IsNullOrWhiteSpace(Model.GitHubDescription))
-                return Model.GitHubDescription;
             if (!string.IsNullOrWhiteSpace(Model.Url))
                 return DisplayUrl;
             return Model.AnalysisStatus switch

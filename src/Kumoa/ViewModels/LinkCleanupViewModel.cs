@@ -11,6 +11,7 @@ namespace Kumoa.ViewModels;
 public sealed record LinkCleanupChangeViewModel(
     string Title,
     string NewTitle,
+    string NewSubtitle,
     string OldUrl,
     string NewUrl,
     bool Conflict,
@@ -18,6 +19,7 @@ public sealed record LinkCleanupChangeViewModel(
     string StatusText)
 {
     public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
+    public bool HasSubtitleChange => !string.IsNullOrWhiteSpace(NewSubtitle);
 }
 
 /// <summary>Deep link-cleanup panel: selectable styles/rules with a live preview before applying.</summary>
@@ -212,6 +214,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
             Changes.Add(new LinkCleanupChangeViewModel(
                 change.Title,
                 change.NewTitle,
+                change.HasDescriptionChange ? change.NewGitHubDescription : string.Empty,
                 change.OldUrl,
                 change.NewUrl,
                 change.Conflict,

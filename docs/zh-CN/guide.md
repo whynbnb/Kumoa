@@ -180,7 +180,7 @@ scripts/build-macos-app.sh            # 默认当前架构：osx-arm64 或 osx-x
 open dist/Kumoa.app
 ```
 
-脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名并打包 `dist/Kumoa-1.0-<rid>.zip`。产物位于 `.gitignore` 中，可随时重新生成。
+脚本会发布自包含的 Release 版本，生成带 `Info.plist`、图标和 `me.whynbnb.Kumoa` Bundle ID 的 `dist/Kumoa.app`，进行 ad-hoc 签名，并打包 `dist/Kumoa-1.0-<rid>.zip` 与带“应用程序”快捷方式的 `dist/Kumoa-1.0-<rid>.dmg`。产物位于 `.gitignore` 中，可随时重新生成。
 
 ### 其他平台
 
@@ -304,8 +304,8 @@ tests/
 samples/                       # Chromium / Firefox HTML 与 Chromium JSON 示例
 scripts/
   icon-artwork.png             # 清理后的像素画图标源图（透明背景）
-  generate_icons.py            # 使用 Pillow 从源图生成多平台图标（macOS 使用安全留白）
-  build-macos-app.sh           # 构建 macOS .app 与 zip
+  generate_icons.py            # 使用 Pillow 从源图生成多平台图标（macOS 使用安全区构图）
+  build-macos-app.sh           # 构建 macOS .app、zip 与 dmg
 ```
 
 ## 架构说明

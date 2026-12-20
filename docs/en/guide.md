@@ -180,7 +180,7 @@ scripts/build-macos-app.sh            # current architecture by default: osx-arm
 open dist/Kumoa.app
 ```
 
-The script publishes a self-contained Release build, creates `dist/Kumoa.app` with `Info.plist`, icon and `me.whynbnb.Kumoa` bundle ID, ad-hoc signs it and packages `dist/Kumoa-1.0-<rid>.zip` (also includes `Contents/Resources/LICENSE`). Artifacts are ignored by `.gitignore` and can be regenerated at any time.
+The script publishes a self-contained Release build, creates `dist/Kumoa.app` with `Info.plist`, icon and `me.whynbnb.Kumoa` bundle ID, ad-hoc signs it, and packages `dist/Kumoa-1.0-<rid>.zip` plus `dist/Kumoa-1.0-<rid>.dmg` with an Applications shortcut (both include `Contents/Resources/LICENSE`). Artifacts are ignored by `.gitignore` and can be regenerated at any time.
 
 ### Other platforms
 
@@ -304,8 +304,8 @@ tests/
 samples/                       # Chromium / Firefox HTML and Chromium JSON samples
 scripts/
   icon-artwork.png             # Cleaned pixel-art icon source (transparent background)
-  generate_icons.py            # Generates multi-platform icons from the source with Pillow (macOS uses safe padding)
-  build-macos-app.sh           # Builds the macOS .app and zip
+  generate_icons.py            # Generates multi-platform icons from the source with Pillow (macOS uses safe-area layout)
+  build-macos-app.sh           # Builds the macOS .app, zip and dmg
 ```
 
 ## Architecture

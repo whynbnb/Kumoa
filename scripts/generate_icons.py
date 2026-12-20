@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "src" / "Kumoa" / "Assets"
@@ -99,27 +99,39 @@ def make_generic_icon(artwork: Image.Image) -> Image.Image:
     return canvas
 
 
+def _full_bleed_tile(artwork: Image.Image, size: int) -> Image.Image:
+    """Renders the artwork on a full-bleed square gradient (no transparent edges).
+
+    macOS 26+ wraps legacy .icns artwork in the system glass squircle, so a square
+    canvas lets the system apply the mask while the artwork stays inside the safe area.
+    """
+    scale_up = 2
+    s = size * scale_up
+    tile = Image.new("RGBA", (s, s))
+    draw = ImageDraw.Draw(tile)
+    for y in range(s):
+        t = y / max(1, s - 1)
+        draw.line(
+            (0, y, s, y),
+            fill=(
+                int(round(TILE_TOP[0] + (TILE_BOTTOM[0] - TILE_TOP[0]) * t)),
+                int(round(TILE_TOP[1] + (TILE_BOTTOM[1] - TILE_TOP[1]) * t)),
+                int(round(TILE_TOP[2] + (TILE_BOTTOM[2] - TILE_TOP[2]) * t)),
+                255,
+            ),
+        )
+    max_w = int(s * (1 - 2 * ARTWORK_PADDING))
+    max_h = int(s * (1 - 2 * ARTWORK_PADDING - 0.02))
+    scale = min(max_w / artwork.width, max_h / artwork.height)
+    aw, ah = max(1, int(round(artwork.width * scale))), max(1, int(round(artwork.height * scale)))
+    art = artwork.resize((aw, ah), Image.LANCZOS)
+    tile.alpha_composite(art, ((s - aw) // 2, (s - ah) // 2 - int(s * 0.004)))
+    return tile.resize((size, size), Image.LANCZOS)
+
+
 def make_macos_icon(artwork: Image.Image) -> Image.Image:
-    """1024px macOS icon: 824px tile centered in the 1024 canvas with a soft drop shadow."""
-    canvas_size = 1024
-    tile_size = 824
-    offset = (canvas_size - tile_size) // 2
-    tile = _compose_tile(artwork, tile_size)
-
-    # Soft shadow derived from the tile silhouette.
-    shadow = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-    silhouette = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-    silhouette.paste(tile, (offset, offset))
-    alpha = silhouette.getchannel("A")
-    dark = Image.new("RGBA", (canvas_size, canvas_size), (20, 24, 48, 0))
-    dark.putalpha(alpha.point(lambda v: int(v * 0.16)))
-    shadow.alpha_composite(dark, (0, 12))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(18))
-
-    canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-    canvas.alpha_composite(shadow)
-    canvas.alpha_composite(tile, (offset, offset))
-    return canvas
+    """1024px macOS icon: full-bleed square whose artwork respects the macOS safe area."""
+    return _full_bleed_tile(artwork, 1024)
 
 
 def main() -> int:

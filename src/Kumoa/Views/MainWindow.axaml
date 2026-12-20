@@ -440,11 +440,19 @@
                   </Grid>
 
                   <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding Title}" />
-                    <!-- Summary and the combined tag/meta rows keep fixed heights so analysis never changes a card's height. -->
+                    <!-- Row 1: main title and metadata subtitle on the same line. -->
+                    <Grid ColumnDefinitions="Auto,*" MinHeight="20">
+                      <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" MaxWidth="300"
+                                 TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding Title}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding ListSubtitleText}" IsVisible="{Binding HasListSubtitle}"
+                                 Classes="muted" FontSize="12.5" Margin="10,0,0,0"
+                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                 TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding ListSubtitleText}" VerticalAlignment="Center" />
+                    </Grid>
+                    <!-- Row 2: AI summary (fixed height so analysis never changes a card's height). -->
                     <Grid MinHeight="19">
                       <TextBlock Text="{Binding ListSummaryText}" Classes="muted" IsVisible="{Binding HasListSummary}"
                                  TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"

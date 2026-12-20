@@ -351,20 +351,28 @@ public sealed partial class LinkItemViewModel : ObservableObject
     /// <summary>GitHub cards already show owner/repo and description in the title, so the URL line is redundant.</summary>
     public bool ShowListUrl => !IsGitHub;
 
-    /// <summary>The summary row is always present so cards keep a stable height; it falls back to other useful text.</summary>
+    /// <summary>Inline subtitle on the title row, based on link metadata (never the AI summary).</summary>
+    public string ListSubtitleText
+    {
+        get
+        {
+            if (IsGitHub)
+                return Model.GitHubDescription.Trim();
+            if (!string.IsNullOrWhiteSpace(Model.Description))
+                return Model.Description;
+            return DisplayUrl;
+        }
+    }
+    public bool HasListSubtitle => !string.IsNullOrWhiteSpace(ListSubtitleText);
+
+    /// <summary>The AI summary row is always present so cards keep a stable height; it falls back to a status hint.</summary>
     public bool HasListSummary => true;
     public string ListSummaryText
     {
         get
         {
-            // The card subtitle comes from link metadata analysis (GitHub repo description or the
-            // page description/notes), never from the AI summary which lives in the details panel.
-            if (IsGitHub && !string.IsNullOrWhiteSpace(Model.GitHubDescription))
-                return Model.GitHubDescription;
-            if (!string.IsNullOrWhiteSpace(Model.Description))
-                return Model.Description;
-            if (!string.IsNullOrWhiteSpace(Model.Url))
-                return DisplayUrl;
+            if (HasSummary)
+                return Model.Summary;
             return Model.AnalysisStatus switch
             {
                 AnalysisStatus.Analyzing => _loc.Get("ListSummaryAnalyzing"),

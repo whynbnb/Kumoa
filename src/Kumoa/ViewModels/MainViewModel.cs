@@ -203,7 +203,36 @@ public sealed partial class MainViewModel : ObservableObject
 
     public int AllCount => _allLinks.Count(l => !l.IsArchived);
     public int PendingCount => _allLinks.Count(l => !l.IsArchived && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
-    public int AnalyzedCount => _allLinks.Count(l => !l.IsArchived && l.AnalysisStatus == AnalysisStatus.Done);
+    /// <summary>Links under the currently selected sidebar view/folder/tag (ignores search and detail filters).</summary>
+    private IEnumerable<LinkRecord> EnumerateDirectoryLinks()
+    {
+        IEnumerable<LinkRecord> query = _allLinks;
+        if (_folderFilter is not null)
+        {
+            var folderIds = GetFolderSubtreeIds(_folderFilter);
+            return query.Where(l => !l.IsArchived && folderIds.Contains(l.FolderId));
+        }
+        if (_tagFilter is not null)
+        {
+            var tagFilter = _tagFilter;
+            return query.Where(l => !l.IsArchived &&
+                l.Tags.Any(t => string.Equals(t, tagFilter, StringComparison.OrdinalIgnoreCase)));
+        }
+        return _filterKind switch
+        {
+            "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
+            "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
+            "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
+            "broken" => query.Where(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken),
+            "archived" => query.Where(l => l.IsArchived),
+            _ => query.Where(l => !l.IsArchived),
+        };
+    }
+
+    /// <summary>Pending (not yet analyzed or failed) links in the current directory, shown in the header and primary button.</summary>
+    public int ScopedPendingCount => EnumerateDirectoryLinks()
+        .Count(l => !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
+    public int AnalyzedCount => EnumerateDirectoryLinks().Count(l => l.AnalysisStatus == AnalysisStatus.Done);
     public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && l.IsFavorite);
     public int GitHubCount => _allLinks.Count(l => !l.IsArchived && l.IsGitHub);
     public int BrokenCount => _allLinks.Count(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken);
@@ -333,7 +362,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string HeaderSubtitle => _loc.Format("HeaderSubtitleFormat", AnalyzedCount, PendingCount);
+    public string HeaderSubtitle => _loc.Format("HeaderSubtitleFormat", AnalyzedCount, ScopedPendingCount);
     public string HeaderCountText => _loc.Format("HeaderCountFormat", FilteredCount);
     public string SelectedCountText => _loc.Format("SelectedCountFormat", SelectedCount);
 
@@ -351,7 +380,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasActiveProvider => _services.ActiveProvider is not null;
     public bool IsManualSort => SelectedSort?.Key == "manual";
     public bool ShowAnalyzeButton => AllCount > 0 || IsAnalyzing;
-    public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || PendingCount > 0);
+    public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || ScopedPendingCount > 0);
 
     public string AnalyzePrimaryLabel
     {
@@ -359,8 +388,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (SelectedCount > 0)
                 return _loc.Format("AnalyzeSelectedFormat", SelectedCount);
-            if (PendingCount > 0)
-                return _loc.Format("AnalyzePendingFormat", PendingCount);
+            if (ScopedPendingCount > 0)
+                return _loc.Format("AnalyzePendingFormat", ScopedPendingCount);
             return _loc.Get(AllCount == 0 ? "DetailAnalyze" : "AllAnalyzed");
         }
     }
@@ -564,6 +593,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(AllCount));
         OnPropertyChanged(nameof(PendingCount));
+        OnPropertyChanged(nameof(ScopedPendingCount));
         OnPropertyChanged(nameof(AnalyzedCount));
         OnPropertyChanged(nameof(FavoriteCount));
         OnPropertyChanged(nameof(GitHubCount));
@@ -1713,7 +1743,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else
         {
-            targets = _allLinks
+            targets = EnumerateDirectoryLinks()
                 .Where(l => !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed)
                 .ToList();
         }

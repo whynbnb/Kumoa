@@ -92,7 +92,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   - Every LLM analysis (success or failure) appends an analysis history entry (summary, category, tags, provider, model, time, error). The details panel lists history and lets you "Apply" a previous successful summary, category and LLM tags.
   - Page title, description, site name, excerpt and readable content fetched during analysis are stored as page snapshot history, browsable by time in the details panel; snapshots with content can be opened with "Read content" in the offline reader. You can also capture the current page manually with "Capture page snapshot".
 - Summaries, tags and categories follow the current interface language (Chinese or English); the provider name and model of each analysis are recorded on the link.
-- Automatic/manual analysis: the primary button analyzes all pending links (unanalyzed or previously failed) by default; with links checked it becomes "Analyze selected" (including re-analysis). Single links can be re-analyzed from the details panel.
+- Automatic/manual analysis: the primary button analyzes pending links (unanalyzed or previously failed) in the **current directory** (the selected view, folder with its subfolders, or tag) by default; with links checked it becomes "Analyze selected" (including re-analysis). Single links can be re-analyzed from the details panel.
 - Auto-analysis after import can be enabled in settings; progress and cancellation are supported.
 
 ### GitHub enrichment
@@ -265,7 +265,7 @@ Settings → **Network** → enter the address (e.g. `http://127.0.0.1:7890` or 
 
 ### 5. Analyze links
 
-- With nothing checked, the primary button **Analyze N pending** analyzes all unanalyzed or previously failed links; if no model is configured, the Models settings page opens automatically.
+- With nothing checked, the primary button **Analyze N pending** analyzes all unanalyzed or previously failed links in the current directory (the selected view, folder with its subfolders, or tag); the analyzed / pending counts under the header title use the same scope; if no model is configured, the Models settings page opens automatically.
 - With one or more links checked, the batch bar appears and the primary button becomes **Analyze selected N** (re-analyzes completed links too); you can also batch move to a folder, add / remove tags or delete.
 - **Analyze / Re-analyze** in the details panel applies to the current link.
 - Analysis progress is shown in the bottom status bar and can be **cancelled** at any time; completed results are kept and cancelled or unstarted links return to pending.

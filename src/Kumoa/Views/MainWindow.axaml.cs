@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         viewModel.ListResetRequested += ScrollLinkListToTop;
         viewModel.ListRebuildStarting += CaptureLinkListAnchor;
         viewModel.ListRebuildCompleted += RestoreLinkListAnchor;
+        viewModel.LinkNavigationRequested += ScrollToLink;
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -169,6 +170,26 @@ public partial class MainWindow : Window
 
     private ScrollViewer? FindLinkListScrollViewer()
         => LinkList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
+    private void ScrollToLink(string linkId)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_viewModel is null)
+                return;
+            var index = -1;
+            for (var i = 0; i < _viewModel.Links.Count; i++)
+            {
+                if (string.Equals(_viewModel.Links[i].Id, linkId, StringComparison.Ordinal))
+                {
+                    index = i;
+                    break;
+                }
+            }
+            if (index >= 0)
+                LinkList.ScrollIntoView(index);
+        }, DispatcherPriority.ContextIdle);
+    }
 
     /// <summary>Remembers the top visible link row and its pixel offset before the list updates in place.</summary>
     private void CaptureLinkListAnchor()

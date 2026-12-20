@@ -46,6 +46,7 @@
   <x:String x:Key="AnalysisBatchCancelAll">全部取消</x:String>
   <x:String x:Key="AnalysisBatchHide">收起</x:String>
   <x:String x:Key="AnalysisBatchCancelItem">取消此项</x:String>
+  <x:String x:Key="AnalysisBatchOpenTooltip">跳转到该链接</x:String>
   <x:String x:Key="AnalysisBatchStatusTooltip">点击显示或隐藏分析队列</x:String>
   <x:String x:Key="AnalysisBatchQueued">等待中</x:String>
   <x:String x:Key="AnalysisBatchRunning">分析中</x:String>

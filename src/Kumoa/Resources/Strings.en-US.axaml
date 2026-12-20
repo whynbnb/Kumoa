@@ -46,6 +46,7 @@
   <x:String x:Key="AnalysisBatchCancelAll">Cancel all</x:String>
   <x:String x:Key="AnalysisBatchHide">Collapse</x:String>
   <x:String x:Key="AnalysisBatchCancelItem">Cancel this item</x:String>
+  <x:String x:Key="AnalysisBatchOpenTooltip">Jump to this link</x:String>
   <x:String x:Key="AnalysisBatchStatusTooltip">Click to show or hide the analysis queue</x:String>
   <x:String x:Key="AnalysisBatchQueued">Queued</x:String>
   <x:String x:Key="AnalysisBatchRunning">Analyzing</x:String>

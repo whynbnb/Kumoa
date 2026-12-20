@@ -116,6 +116,9 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action? ListRebuildStarting;
     public event Action? ListRebuildCompleted;
 
+    /// <summary>Raised after navigating to a link from the floating batch queue so the list can scroll it into view.</summary>
+    public event Action<string>? LinkNavigationRequested;
+
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<AnalysisBatchItemViewModel> BatchItems { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
@@ -1956,6 +1959,43 @@ public sealed partial class MainViewModel : ObservableObject
         if (!CanToggleBatchPanel)
             return;
         IsBatchPanelOpen = !IsBatchPanelOpen;
+    }
+
+    [RelayCommand]
+    private void NavigateToBatchItem(string? linkId)
+    {
+        if (string.IsNullOrEmpty(linkId))
+            return;
+        var record = _allLinks.FirstOrDefault(l => string.Equals(l.Id, linkId, StringComparison.Ordinal));
+        if (record is null)
+            return;
+
+        var alreadyVisible = Links.Any(l => string.Equals(l.Id, linkId, StringComparison.Ordinal));
+        if (!alreadyVisible)
+            ClearFiltersForNavigation(record);
+
+        var item = Links.FirstOrDefault(l => string.Equals(l.Id, linkId, StringComparison.Ordinal));
+        if (item is null)
+            return;
+
+        _currentLinkId = linkId;
+        SelectedLink = item;
+        LinkNavigationRequested?.Invoke(linkId);
+    }
+
+    private void ClearFiltersForNavigation(LinkRecord record)
+    {
+        _suppressViewRefresh = true;
+        SearchQuery = string.Empty;
+        _suppressViewRefresh = false;
+        _filterKind = record.IsArchived ? "archived" : "all";
+        _folderFilter = null;
+        _tagFilter = null;
+        ResetDetailFilterSelections();
+        NotifyFilterFlags();
+        RefreshFilterOptions();
+        _currentLinkId = record.Id;
+        RebuildView(resetScroll: true);
     }
 
     [RelayCommand]

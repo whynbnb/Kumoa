@@ -1253,30 +1253,37 @@
           <ItemsControl ItemsSource="{Binding BatchItems}" Margin="7,0,7,7">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:AnalysisBatchItemViewModel">
-                <Border Classes="batchRow" Padding="7,6">
-                  <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Border Classes="batchDot"
-                            Classes.running="{Binding IsRunning}"
-                            Classes.canceling="{Binding IsCanceling}"
-                            Classes.done="{Binding IsDone}"
-                            Classes.failed="{Binding IsFailed}"
-                            Classes.skipped="{Binding IsSkipped}"
-                            Classes.canceled="{Binding IsCanceled}"
-                            VerticalAlignment="Center" Margin="0,0,9,0" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                      <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 TextTrimming="CharacterEllipsis" MaxLines="1" />
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="{Binding StatusText}" Classes="caption"
-                                   ToolTip.Tip="{Binding ErrorText}" />
-                        <TextBlock Text="{Binding Subtitle}" Classes="caption"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="180" />
-                      </StackPanel>
-                    </StackPanel>
-                    <Button Grid.Column="2" Classes="batchCancel" Command="{Binding CancelCommand}"
+                <Border Classes="batchRow" Padding="4,4,6,4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <Button Grid.Column="0" Classes="batchRowMain"
+                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).NavigateToBatchItemCommand}"
+                            CommandParameter="{Binding LinkId}"
+                            ToolTip.Tip="{DynamicResource AnalysisBatchOpenTooltip}">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="batchDot"
+                                Classes.running="{Binding IsRunning}"
+                                Classes.canceling="{Binding IsCanceling}"
+                                Classes.done="{Binding IsDone}"
+                                Classes.failed="{Binding IsFailed}"
+                                Classes.skipped="{Binding IsSkipped}"
+                                Classes.canceled="{Binding IsCanceled}"
+                                VerticalAlignment="Center" Margin="3,0,9,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                          <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding StatusText}" Classes="caption"
+                                       ToolTip.Tip="{Binding ErrorText}" />
+                            <TextBlock Text="{Binding Subtitle}" Classes="caption"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="170" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Classes="batchCancel" Command="{Binding CancelCommand}"
                             IsVisible="{Binding CanCancel}" ToolTip.Tip="{DynamicResource AnalysisBatchCancelItem}"
-                            VerticalAlignment="Center">
+                            VerticalAlignment="Center" Margin="4,0,0,0">
                       <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
                     </Button>
                   </Grid>

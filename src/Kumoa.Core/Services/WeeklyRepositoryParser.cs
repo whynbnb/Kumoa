@@ -7,8 +7,8 @@ using Kumoa.Core.Utilities;
 namespace Kumoa.Core.Services;
 
 /// <summary>
-/// Parses the markdown issue files of the supported weekly repositories (HelloGitHub and
-/// 科技爱好者周刊) into curated content links. Only links inside list items of content sections are
+/// Parses the markdown issue files of the supported weekly repositories (HelloGitHub,
+/// 科技爱好者周刊 and 学习周刊) into curated content links. Only links inside content sections are
 /// extracted; navigation, sponsor, subscription and repository maintenance links are ignored.
 /// </summary>
 public static partial class WeeklyRepositoryParser
@@ -28,6 +28,24 @@ public static partial class WeeklyRepositoryParser
         @"^HelloGitHub(?<num>\d+)\.md$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex WeeklyIssueFileRegex = new(
         @"^issue-(?<num>\d+)\.md$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex EryajfIssueFileRegex = new(
+        @"总第\s*(?<num>\d+)\s*期", RegexOptions.Compiled);
+    private static readonly Regex EryajfSeparatorRegex = new(
+        @"^\s*-{3,}\s*$", RegexOptions.Compiled);
+    private static readonly Regex EryajfDescriptionLabelRegex = new(
+        @"(?:项目说明|简单说明|说明|简介)\s*[：:]\s*(?<text>.*)$", RegexOptions.Compiled);
+    private static readonly Regex EryajfSectionNumberRegex = new(
+        @"^\s*\d+\s*[，,、.．]\s*", RegexOptions.Compiled);
+    private static readonly Regex WeeklyImageAssetMonthRegex = new(
+        @"asset/(?<year>20\d{2})(?<month>0[1-9]|1[0-2])/", RegexOptions.Compiled);
+    private static readonly Regex WeeklyImageDateRegex = new(
+        @"bg(?<year>20\d{2})(?<month>0[1-9]|1[0-2])(?<day>\d{2})", RegexOptions.Compiled);
+    private static readonly Regex FrontMatterDateRegex = new(
+        @"(?m)^date:\s*(?<year>20\d{2})-(?<month>\d{1,2})", RegexOptions.Compiled);
+    private static readonly Regex FrontMatterTitleRegex = new(
+        @"(?m)^title:\s*(?<title>.+?)\s*$", RegexOptions.Compiled);
+    private static readonly Regex FrontMatterYearRegex = new(
+        @"(?m)^\s*-\s*(?<year>20\d{2})年\s*$", RegexOptions.Compiled);
     private static readonly Regex ImageMarkdownRegex = new(
         @"!\[[^\]]*\]\([^)]*\)", RegexOptions.Compiled);
     private static readonly Regex HtmlTagRegex = new(
@@ -80,13 +98,17 @@ public static partial class WeeklyRepositoryParser
         {
             LinkSyncKinds.HelloGitHubWeekly => WeeklyRepositoryFormat.HelloGitHub,
             LinkSyncKinds.RuanYifengWeekly => WeeklyRepositoryFormat.RuanYifeng,
+            LinkSyncKinds.EryajfWeekly => WeeklyRepositoryFormat.Eryajf,
             _ => null,
         };
 
     public static (string Owner, string Repo) RepositoryFor(string kind)
-        => LinkSyncKinds.Normalize(kind) == LinkSyncKinds.RuanYifengWeekly
-            ? ("ruanyf", "weekly")
-            : ("521xueweihan", "HelloGitHub");
+        => LinkSyncKinds.Normalize(kind) switch
+        {
+            LinkSyncKinds.RuanYifengWeekly => ("ruanyf", "weekly"),
+            LinkSyncKinds.EryajfWeekly => ("eryajf", "learning-weekly"),
+            _ => ("521xueweihan", "HelloGitHub"),
+        };
 
     /// <summary>Checks whether a path inside the repository archive is one of the issue files.</summary>
     public static bool TryGetIssueNumber(string kind, string? path, out int issueNumber)
@@ -124,6 +146,16 @@ public static partial class WeeklyRepositoryParser
                    issueNumber > 0;
         }
 
+        if (LinkSyncKinds.Normalize(kind) == LinkSyncKinds.EryajfWeekly)
+        {
+            if (!fileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var match = EryajfIssueFileRegex.Match(fileName);
+            return match.Success &&
+                   int.TryParse(match.Groups["num"].Value, out issueNumber) &&
+                   issueNumber > 0;
+        }
+
         return false;
     }
 
@@ -141,11 +173,15 @@ public static partial class WeeklyRepositoryParser
         var text = (markdown ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
         if (text.Length > 0 && text[0] == '\uFEFF')
             text = text[1..];
+        if (format == WeeklyRepositoryFormat.Eryajf)
+            return ParseEryajfIssue(text, issueNumber);
+
         var lines = text.Split('\n');
 
         var issueTitle = ExtractIssueTitle(lines);
         if (issueTitle.Length == 0)
             issueTitle = $"#{issueNumber}";
+        var (issueYear, issueMonth) = ResolveIssueDate(format, text, issueNumber);
 
         var results = new List<WeeklyParsedLink>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -158,7 +194,7 @@ public static partial class WeeklyRepositoryParser
         {
             if (current is null)
                 return;
-            ParseBlock(format, current, issueTitle, issueNumber, results, seen);
+            ParseBlock(format, current, issueTitle, issueNumber, issueYear, issueMonth, results, seen);
             current = null;
         }
 
@@ -220,9 +256,13 @@ public static partial class WeeklyRepositoryParser
     {
         if (section.Length == 0)
             return false;
-        return format == WeeklyRepositoryFormat.HelloGitHub
-            ? SkippedHelloGitHubSections.Contains(section)
-            : SkippedWeeklySections.Contains(section);
+        if (format == WeeklyRepositoryFormat.HelloGitHub)
+            return SkippedHelloGitHubSections.Contains(section);
+        if (format == WeeklyRepositoryFormat.RuanYifeng)
+            return SkippedWeeklySections.Contains(section);
+        var normalized = CleanInlineText(section);
+        return normalized.Contains("前言", StringComparison.Ordinal) ||
+               normalized is "声明" or "申明";
     }
 
     private static string? TryGetItemStart(WeeklyRepositoryFormat format, string line)
@@ -252,6 +292,8 @@ public static partial class WeeklyRepositoryParser
         ItemBlock block,
         string issueTitle,
         int issueNumber,
+        int? issueYear,
+        int? issueMonth,
         List<WeeklyParsedLink> results,
         HashSet<string> seen)
     {
@@ -271,30 +313,332 @@ public static partial class WeeklyRepositoryParser
 
         foreach (var link in links)
         {
-            if (!TryPrepareContentUrl(link.Destination, format, out var url, out var normalized, out var uri) || uri is null)
-                continue;
-            if (!seen.Add(normalized))
-                continue;
-
             var title = CleanInlineText(link.Label);
-            if (title.Length == 0)
-                title = UrlNormalizer.GetDomain(url);
-            if (title.Length == 0)
-                continue;
-            title = Truncate(title, MaxTitleLength);
-
-            var hasGitHub = GitHubUrl.TryParseRepo(url, out var owner, out var repo);
-            results.Add(new WeeklyParsedLink(
-                Url: url,
-                NormalizedUrl: normalized,
-                Title: title,
-                Description: Truncate(description, MaxDescriptionLength),
-                IssueTitle: issueTitle,
-                IssueNumber: issueNumber,
-                Section: block.Section,
-                GitHubOwner: hasGitHub ? owner : string.Empty,
-                GitHubRepo: hasGitHub ? repo : string.Empty));
+            EmitParsedLink(format, link, title, description, block.Section, issueTitle,
+                issueNumber, issueYear, issueMonth, results, seen);
         }
+    }
+
+    private static void EmitParsedLink(
+        WeeklyRepositoryFormat format,
+        MarkdownLink link,
+        string title,
+        string description,
+        string section,
+        string issueTitle,
+        int issueNumber,
+        int? issueYear,
+        int? issueMonth,
+        List<WeeklyParsedLink> results,
+        HashSet<string> seen)
+    {
+        if (!TryPrepareContentUrl(link.Destination, format, out var url, out var normalized, out var uri) || uri is null)
+            return;
+        if (!seen.Add(normalized))
+            return;
+
+        title = CleanInlineText(title);
+        if (title.Length == 0)
+            title = UrlNormalizer.GetDomain(url);
+        if (title.Length == 0)
+            return;
+        title = Truncate(title, MaxTitleLength);
+
+        var hasGitHub = GitHubUrl.TryParseRepo(url, out var owner, out var repo);
+        results.Add(new WeeklyParsedLink(
+            Url: url,
+            NormalizedUrl: normalized,
+            Title: title,
+            Description: Truncate(description, MaxDescriptionLength),
+            IssueTitle: issueTitle,
+            IssueNumber: issueNumber,
+            Section: section,
+            GitHubOwner: hasGitHub ? owner : string.Empty,
+            GitHubRepo: hasGitHub ? repo : string.Empty,
+            IssueYear: issueYear,
+            IssueMonth: issueMonth));
+    }
+
+    private static (int? Year, int? Month) ResolveIssueDate(
+        WeeklyRepositoryFormat format,
+        string content,
+        int issueNumber)
+    {
+        if (format == WeeklyRepositoryFormat.HelloGitHub)
+        {
+            if (issueNumber <= 0)
+                return (null, null);
+            // HelloGitHub publishes monthly; issue 128 was released in November 2026.
+            const int anchorIssue = 128;
+            const int anchorMonths = 2026 * 12 + 10;
+            var months = anchorMonths - (anchorIssue - issueNumber);
+            var year = months / 12;
+            var month = months % 12 + 1;
+            return year is >= 2000 and <= 2100 ? (year, month) : (null, null);
+        }
+
+        if (format == WeeklyRepositoryFormat.RuanYifeng)
+            return ExtractRuanYifengIssueDate(content);
+        return (null, null);
+    }
+
+    private static (int? Year, int? Month) ExtractRuanYifengIssueDate(string content)
+    {
+        var match = WeeklyImageAssetMonthRegex.Match(content);
+        if (!match.Success)
+            match = WeeklyImageDateRegex.Match(content);
+        if (!match.Success)
+            return (null, null);
+        return int.TryParse(match.Groups["year"].Value, out var year) &&
+               int.TryParse(match.Groups["month"].Value, out var month) &&
+               year is >= 2000 and <= 2100 && month is >= 1 and <= 12
+            ? (year, month)
+            : (null, null);
+    }
+
+    private static IReadOnlyList<WeeklyParsedLink> ParseEryajfIssue(string text, int issueNumber)
+    {
+        var (body, frontMatterTitle, year, month) = ExtractEryajfFrontMatter(text);
+        var issueTitle = CleanInlineText(frontMatterTitle);
+        var bodyLines = body.Split('\n');
+        if (issueTitle.Length == 0)
+            issueTitle = ExtractIssueTitle(bodyLines);
+        if (issueTitle.Length == 0)
+            issueTitle = $"学习周刊-总第{issueNumber}期";
+
+        var results = new List<WeeklyParsedLink>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(body))
+            return results;
+
+        var sections = new List<(string Heading, List<string> Lines)>();
+        var currentHeading = string.Empty;
+        var currentLines = new List<string>();
+        var inFence = false;
+        char fenceChar = '\0';
+        foreach (var rawLine in bodyLines)
+        {
+            var trimmed = rawLine.TrimStart();
+            if (trimmed.StartsWith("```", StringComparison.Ordinal) ||
+                trimmed.StartsWith("~~~", StringComparison.Ordinal))
+            {
+                var marker = trimmed[0];
+                if (!inFence)
+                {
+                    inFence = true;
+                    fenceChar = marker;
+                }
+                else if (marker == fenceChar)
+                {
+                    inFence = false;
+                }
+                continue;
+            }
+            if (inFence)
+                continue;
+
+            var heading = HeadingRegex.Match(rawLine);
+            if (heading.Success && heading.Groups["level"].Value.Length is >= 2 and <= 3)
+            {
+                sections.Add((currentHeading, currentLines));
+                currentHeading = CleanHeading(heading.Groups["text"].Value);
+                currentLines = [];
+                continue;
+            }
+            currentLines.Add(rawLine);
+        }
+        sections.Add((currentHeading, currentLines));
+
+        foreach (var (heading, lines) in sections)
+        {
+            if (IsSkippedSection(WeeklyRepositoryFormat.Eryajf, heading))
+                continue;
+
+            if (heading.Contains("项目：", StringComparison.Ordinal) ||
+                heading.Contains("项目:", StringComparison.Ordinal))
+            {
+                ParseEryajfProjectHeadingSection(
+                    heading, lines, issueTitle, issueNumber, year, month, results, seen);
+            }
+            else
+            {
+                ParseEryajfLegacySection(
+                    heading, lines, issueTitle, issueNumber, year, month, results, seen);
+            }
+        }
+        return results;
+    }
+
+    private static void ParseEryajfProjectHeadingSection(
+        string heading,
+        List<string> lines,
+        string issueTitle,
+        int issueNumber,
+        int? issueYear,
+        int? issueMonth,
+        List<WeeklyParsedLink> results,
+        HashSet<string> seen)
+    {
+        if (lines.Count == 0)
+            return;
+
+        var separator = heading.IndexOfAny(['：', ':']);
+        var projectName = separator >= 0 ? heading[(separator + 1)..].Trim() : string.Empty;
+        var description = ExtractEryajfDescription(lines);
+        if (description.Length == 0)
+            description = BuildDescription(CleanBlockText(string.Join("\n", lines)), projectName);
+
+        var addressLines = new List<string>();
+        foreach (var line in lines)
+        {
+            var plain = line.Replace("**", string.Empty, StringComparison.Ordinal);
+            if (plain.Contains("地址", StringComparison.Ordinal) && plain.Contains("](", StringComparison.Ordinal))
+                addressLines.Add(line);
+        }
+        var sourceText = addressLines.Count > 0 ? string.Join("\n", addressLines) : string.Join("\n", lines);
+        var links = ExtractLinks(sourceText);
+        foreach (var link in links)
+        {
+            var label = CleanInlineText(link.Label);
+            var title = projectName.Length > 0 &&
+                        (label.Length == 0 || label.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                ? projectName
+                : label.Length > 0 ? label : projectName;
+            EmitParsedLink(WeeklyRepositoryFormat.Eryajf, link, title, description, "项目",
+                issueTitle, issueNumber, issueYear, issueMonth, results, seen);
+        }
+    }
+
+    private static void ParseEryajfLegacySection(
+        string heading,
+        List<string> lines,
+        string issueTitle,
+        int issueNumber,
+        int? issueYear,
+        int? issueMonth,
+        List<WeeklyParsedLink> results,
+        HashSet<string> seen)
+    {
+        if (lines.Count == 0)
+            return;
+
+        var sectionName = EryajfSectionNumberRegex.Replace(CleanInlineText(heading), string.Empty).Trim();
+        if (sectionName.Length == 0)
+            sectionName = CleanInlineText(heading);
+
+        var blocks = new List<List<string>>();
+        var current = new List<string>();
+        foreach (var line in lines)
+        {
+            if (EryajfSeparatorRegex.IsMatch(line))
+            {
+                if (current.Count > 0)
+                {
+                    blocks.Add(current);
+                    current = [];
+                }
+                continue;
+            }
+
+            // Some historical issues omit separators between project/blog entries; a new address
+            // bullet starts a new block in that case.
+            var trimmedLine = line.TrimStart();
+            if (trimmedLine.StartsWith("-", StringComparison.Ordinal) &&
+                (trimmedLine.Contains("项目地址", StringComparison.Ordinal) ||
+                 trimmedLine.Contains("博客地址", StringComparison.Ordinal)) &&
+                current.Any(l => l.Contains("](", StringComparison.Ordinal)))
+            {
+                blocks.Add(current);
+                current = [];
+            }
+            current.Add(line);
+        }
+        if (current.Count > 0)
+            blocks.Add(current);
+
+        foreach (var block in blocks)
+        {
+            var blockMarkdown = string.Join("\n", block);
+            var links = ExtractLinks(blockMarkdown);
+            if (links.Count == 0)
+                continue;
+
+            var firstTitle = CleanInlineText(links[0].Label);
+            var description = ExtractEryajfDescription(block);
+            if (description.Length == 0)
+            {
+                var cleaned = CleanBlockText(blockMarkdown);
+                description = BuildDescription(cleaned, firstTitle);
+                description = Regex.Replace(description, @"^(?:项目地址|博客地址|相关文章)\s*[：:]\s*", string.Empty).Trim();
+            }
+
+            foreach (var link in links)
+            {
+                var title = CleanInlineText(link.Label);
+                if (title.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    title.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (GitHubUrl.TryParseRepo(title, out var owner, out var repo))
+                        title = $"{owner}/{repo}";
+                }
+                EmitParsedLink(WeeklyRepositoryFormat.Eryajf, link, title, description, sectionName,
+                    issueTitle, issueNumber, issueYear, issueMonth, results, seen);
+            }
+        }
+    }
+
+    private static string ExtractEryajfDescription(IEnumerable<string> lines)
+    {
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
+            if (line.Length == 0 || line.StartsWith(":::", StringComparison.Ordinal))
+                continue;
+            var match = EryajfDescriptionLabelRegex.Match(line);
+            if (!match.Success)
+                continue;
+            var text = CleanBlockText(match.Groups["text"].Value);
+            if (text.Length > 0)
+                return text;
+        }
+        return string.Empty;
+    }
+
+    private static (string Body, string Title, int? Year, int? Month) ExtractEryajfFrontMatter(string text)
+    {
+        if (!text.StartsWith("---\n", StringComparison.Ordinal))
+            return (text, string.Empty, null, null);
+
+        var end = text.IndexOf("\n---", 4, StringComparison.Ordinal);
+        if (end < 0)
+            return (text, string.Empty, null, null);
+
+        var frontMatter = text[4..end];
+        var body = end + 4 < text.Length ? text[(end + 4)..] : string.Empty;
+        var title = string.Empty;
+        int? year = null;
+        int? month = null;
+
+        var titleMatch = FrontMatterTitleRegex.Match(frontMatter);
+        if (titleMatch.Success)
+            title = titleMatch.Groups["title"].Value.Trim().Trim('"', '\'');
+        var dateMatch = FrontMatterDateRegex.Match(frontMatter);
+        if (dateMatch.Success &&
+            int.TryParse(dateMatch.Groups["year"].Value, out var parsedYear) &&
+            int.TryParse(dateMatch.Groups["month"].Value, out var parsedMonth) &&
+            parsedYear is >= 2000 and <= 2100 && parsedMonth is >= 1 and <= 12)
+        {
+            year = parsedYear;
+            month = parsedMonth;
+        }
+        else
+        {
+            var yearMatch = FrontMatterYearRegex.Match(frontMatter);
+            if (yearMatch.Success && int.TryParse(yearMatch.Groups["year"].Value, out parsedYear))
+                year = parsedYear;
+        }
+
+        return (body, title, year, month);
     }
 
     private static string ExtractIssueTitle(string[] lines)
@@ -324,7 +668,8 @@ public static partial class WeeklyRepositoryParser
 
     private static string BuildDescription(string cleanedText, string firstTitle)
     {
-        var text = cleanedText;
+        var text = cleanedText.TrimStart();
+        text = Regex.Replace(text, @"^(?:[-*+]\s+)+", string.Empty);
         if (firstTitle.Length > 0 && text.StartsWith(firstTitle, StringComparison.Ordinal))
         {
             text = text[firstTitle.Length..];
@@ -651,6 +996,14 @@ public static partial class WeeklyRepositoryParser
         if (IsHelloGitHubHost(host))
             return true;
 
+        if (format == WeeklyRepositoryFormat.Eryajf && host == "wiki.eryajf.net")
+        {
+            var path = uri.AbsolutePath.Trim('/').ToLowerInvariant();
+            return path.Length == 0 ||
+                   path.StartsWith("learning-weekly", StringComparison.Ordinal) ||
+                   path.StartsWith("reward", StringComparison.Ordinal);
+        }
+
         if (host is not ("github.com" or "www.github.com"))
             return false;
 
@@ -668,12 +1021,27 @@ public static partial class WeeklyRepositoryParser
             return repo.Equals("HelloGitHub", StringComparison.OrdinalIgnoreCase);
         }
 
-        if (!owner.Equals("ruanyf", StringComparison.OrdinalIgnoreCase))
-            return false;
-        if (segments.Length < 2)
-            return true;
-        var weeklyRepo = Uri.UnescapeDataString(segments[1]);
-        return weeklyRepo.Equals("weekly", StringComparison.OrdinalIgnoreCase);
+        if (format == WeeklyRepositoryFormat.RuanYifeng)
+        {
+            if (!owner.Equals("ruanyf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (segments.Length < 2)
+                return true;
+            var weeklyRepo = Uri.UnescapeDataString(segments[1]);
+            return weeklyRepo.Equals("weekly", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (format == WeeklyRepositoryFormat.Eryajf)
+        {
+            if (!owner.Equals("eryajf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (segments.Length < 2)
+                return true;
+            var repo = Uri.UnescapeDataString(segments[1]);
+            return repo.Equals("learning-weekly", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     private static string Truncate(string value, int maxLength)

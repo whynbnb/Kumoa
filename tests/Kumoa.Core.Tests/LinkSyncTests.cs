@@ -477,6 +477,8 @@ public class LinkSyncTests
         Assert.DoesNotContain("@someone", alpha.Description);
         Assert.Equal("《HelloGitHub》第 128 期", alpha.IssueTitle);
         Assert.Equal(128, alpha.IssueNumber);
+        Assert.Equal(2026, alpha.IssueYear);
+        Assert.Equal(11, alpha.IssueMonth);
         Assert.Equal("Python 项目", alpha.Section);
         Assert.True(alpha.IsGitHubRepository);
         Assert.Equal("octo", alpha.GitHubOwner);
@@ -506,7 +508,7 @@ public class LinkSyncTests
             本杂志[开源](https://github.com/ruanyf/weekly)，欢迎[投稿](https://github.com/ruanyf/weekly/issues)。合作请[邮件联系](mailto:yifeng.ruan@gmail.com)。
 
             ## 封面图
-            ![](https://cdn.example.com/cover.webp)
+            ![](https://cdn.beekka.com/blogimg/asset/202612/bg2026121719.webp)
             （[via](https://via.example.com/cover)）
 
             ## 科技动态
@@ -561,6 +563,8 @@ public class LinkSyncTests
         Assert.Equal("科技动态", inline.Section);
         Assert.Equal("科技爱好者周刊（第 424 期）：Awesome 仓库不再 awesome", inline.IssueTitle);
         Assert.Equal(424, inline.IssueNumber);
+        Assert.Equal(2026, inline.IssueYear);
+        Assert.Equal(12, inline.IssueMonth);
 
         var article = links.Single(l => l.Url == "https://living.example.com/post");
         Assert.Equal("一个法国人在深圳的项目", article.Title);
@@ -591,6 +595,14 @@ public class LinkSyncTests
             LinkSyncKinds.RuanYifengWeekly, "weekly-master/docs/subjects/go.md", out _));
         Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
             LinkSyncKinds.GitHubStars, "weekly-master/docs/issue-424.md", out _));
+
+        Assert.True(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.EryajfWeekly,
+            "learning-weekly-main/docs/06.2026年/23学习周刊-总第266期-2026年第23周.md",
+            out var eryajf));
+        Assert.Equal(266, eryajf);
+        Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.EryajfWeekly, "learning-weekly-main/README.md", out _));
     }
 
     private static byte[] CreateZipArchive(params (string Path, string Content)[] files)
@@ -693,11 +705,12 @@ public class LinkSyncTests
         Assert.True(alphaLink.IsGitHub);
         Assert.Equal("octo", alphaLink.GitHubOwner);
         Assert.Equal("alpha", alphaLink.GitHubRepo);
-        Assert.Equal("Weekly / HelloGitHub", alphaLink.FolderPath);
+        Assert.Equal("Weekly / HelloGitHub / 《HelloGitHub》第 2 期", alphaLink.FolderPath);
         Assert.Equal(LinkSyncKinds.HelloGitHubWeekly, alphaLink.SourceBrowser);
         Assert.Contains("github", alphaLink.Tags);
 
         var docsLink = links.Single(l => l.Url == "https://docs.example.com/alpha");
+        Assert.Equal("Weekly / HelloGitHub / 《HelloGitHub》第 1 期", docsLink.FolderPath);
         Assert.False(docsLink.IsGitHub);
         Assert.Equal(string.Empty, docsLink.GitHubOwner);
         Assert.Equal(string.Empty, docsLink.GitHubRepo);
@@ -718,5 +731,249 @@ public class LinkSyncTests
         var removed = (await repo.GetSyncItemsAsync(source.Id, includeRemoved: true))
             .Single(i => i.Url == "https://docs.example.com/alpha");
         Assert.False(removed.IsInSource);
+    }
+
+    [Fact]
+    public void WeeklyParser_Eryajf_ParsesLegacySections_WithFrontMatterDate_AndNoMaintenanceLinks()
+    {
+        var markdown = """
+            ---
+            title: 学习周刊-总第290期-2026年第47周
+            date: 2026-11-19 22:37:19
+            categories:
+              - 周刊
+              - 学习周刊
+              - 2026年
+            ---
+
+            ### 前言
+            周刊维护在：[https://github.com/eryajf/learning-weekly](https://github.com/eryajf/learning-weekly)，请提交 issue。
+            [RSS](https://wiki.eryajf.net/learning-weekly.xml)
+
+            ### 1，优秀项目
+            ------
+            - 项目地址：[cindy](https://github.com/makecindy/cindy)
+            - 项目说明：一个基于 TypeScript 开发的开源 AI 助手。
+              ![](https://t.eryajf.net/imgs/2026/10/example.webp)
+            - 相关文章：[README](https://github.com/makecindy/cindy/blob/main/README.md)
+            ---
+            - 项目地址：[site](https://example.com/tool)
+            - 项目说明：一个网站工具。
+            ---
+
+            ### 2，优秀文章
+            ---
+            - [一篇好文章](https://example.com/post)
+            - 如题，值得阅读。
+            ---
+            - [向作者说明](https://github.com/eryajf/learning-weekly/issues/123)
+
+            ### 3，优秀博客
+            ---
+            - 博客地址：[Example Blog](https://blog.example.com/)
+            - 简单说明：一个技术博客。
+            ---
+
+            ::: note 申明
+            Copyright [二丫讲梵](https://wiki.eryajf.net) 版权所有
+            :::
+            """;
+
+        var links = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.EryajfWeekly, markdown, 290);
+
+        Assert.Equal(5, links.Count);
+        Assert.Equal("学习周刊-总第290期-2026年第47周", links[0].IssueTitle);
+        Assert.Equal(290, links[0].IssueNumber);
+        Assert.Equal(2026, links[0].IssueYear);
+        Assert.Equal(11, links[0].IssueMonth);
+
+        var project = links.Single(l => l.Url == "https://github.com/makecindy/cindy");
+        Assert.Equal("cindy", project.Title);
+        Assert.Equal("一个基于 TypeScript 开发的开源 AI 助手。", project.Description);
+        Assert.Equal("优秀项目", project.Section);
+        Assert.True(project.IsGitHubRepository);
+        Assert.Equal("makecindy", project.GitHubOwner);
+        Assert.Equal("cindy", project.GitHubRepo);
+
+        var readme = links.Single(l => l.Url == "https://github.com/makecindy/cindy/blob/main/README.md");
+        Assert.Equal("README", readme.Title);
+        Assert.Equal("一个基于 TypeScript 开发的开源 AI 助手。", readme.Description);
+
+        var article = links.Single(l => l.Url == "https://example.com/post");
+        Assert.Equal("一篇好文章", article.Title);
+        Assert.Contains("如题", article.Description);
+        Assert.Equal("优秀文章", article.Section);
+
+        var blog = links.Single(l => l.Url == "https://blog.example.com/");
+        Assert.Equal("Example Blog", blog.Title);
+        Assert.Equal("一个技术博客。", blog.Description);
+        Assert.Equal("优秀博客", blog.Section);
+
+        Assert.DoesNotContain(links, l => l.Url.Contains("eryajf/learning-weekly"));
+        Assert.DoesNotContain(links, l => l.Url.Contains("learning-weekly.xml"));
+        Assert.DoesNotContain(links, l => l.Url == "https://wiki.eryajf.net");
+        Assert.DoesNotContain(links, l => l.Url.Contains("t.eryajf.net"));
+    }
+
+    [Fact]
+    public void WeeklyParser_Eryajf_ParsesMarkdownProjectHeadingFormat()
+    {
+        var markdown = """
+            ---
+            title: 学习周刊-总第263期-2026年第20周
+            date: 2026-05-14 21:59:53
+            ---
+
+            ### 前言
+            周刊维护在：[https://github.com/eryajf/learning-weekly](https://github.com/eryajf/learning-weekly)
+
+            ## 🤖 项目：Chorus-AIDLC/Chorus
+
+            ![cover](https://t.eryajf.net/t/202603/08/example.png)
+
+            **🔗 地址：** [https://github.com/Chorus-AIDLC/Chorus](https://github.com/Chorus-AIDLC/Chorus/blob/main/README.zh.md)
+
+            **🏷️ 标签**： #AGPL-3-0 #TypeScript
+
+            **📝 简介：** 一个 AI Agent 协作平台。
+
+            ## 📱 项目：QingGeTech/OneDroid
+
+            **🔗 地址：** [https://github.com/QingGeTech/OneDroid](https://github.com/QingGeTech/OneDroid)
+
+            **📝 简介：** 一个 Android 工具箱。
+            """;
+
+        var links = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.EryajfWeekly, markdown, 263);
+
+        Assert.Equal(2, links.Count);
+        var chorus = links.Single(l => l.Url == "https://github.com/Chorus-AIDLC/Chorus/blob/main/README.zh.md");
+        Assert.Equal("Chorus-AIDLC/Chorus", chorus.Title);
+        Assert.Equal("一个 AI Agent 协作平台。", chorus.Description);
+        Assert.Equal("项目", chorus.Section);
+        Assert.True(chorus.IsGitHubRepository);
+        Assert.Equal("Chorus-AIDLC", chorus.GitHubOwner);
+        Assert.Equal("Chorus", chorus.GitHubRepo);
+        Assert.Equal(263, chorus.IssueNumber);
+        Assert.Equal(2026, chorus.IssueYear);
+        Assert.Equal(5, chorus.IssueMonth);
+
+        var oneDroid = links.Single(l => l.Url == "https://github.com/QingGeTech/OneDroid");
+        Assert.Equal("QingGeTech/OneDroid", oneDroid.Title);
+        Assert.Equal("一个 Android 工具箱。", oneDroid.Description);
+    }
+
+    [Fact]
+    public void WeeklyParser_ResolvesIssueDates_ForHistoricalAndFutureFormats()
+    {
+        var hg = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.HelloGitHubWeekly, """
+            # 《HelloGitHub》第 100 期
+            ## 内容
+            ### Python 项目
+            1、[alpha](https://github.com/octo/alpha)：项目
+            """, 100);
+        Assert.Equal(2024, hg[0].IssueYear);
+        Assert.Equal(7, hg[0].IssueMonth);
+
+        var ruanyfOld = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.RuanYifengWeekly, """
+            # 每周分享第 1 期
+            ![](http://www.ruanyifeng.com/blogimg/asset/2018/bg2018042301.png)
+            ## 新闻
+            1、[alpha](https://example.com/alpha)
+            """, 1);
+        Assert.Equal(2018, ruanyfOld[0].IssueYear);
+        Assert.Equal(4, ruanyfOld[0].IssueMonth);
+    }
+
+    private static SyncItemRecord WeeklyItem(
+        string url,
+        string title,
+        string issueTitle,
+        int issueNumber,
+        int year,
+        int month)
+    {
+        return new SyncItemRecord
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Url = url,
+            NormalizedUrl = UrlNormalizerForTest(url),
+            Title = title,
+            Description = "Weekly description",
+            IsInSource = true,
+            IssueTitle = issueTitle,
+            IssueNumber = issueNumber,
+            IssueYear = year,
+            IssueMonth = month,
+            FirstSeenAtUtc = DateTimeOffset.UtcNow,
+            LastSeenAtUtc = DateTimeOffset.UtcNow,
+        };
+    }
+
+    [Fact]
+    public async Task WeeklyMerge_DefaultsToIssueFolders_AndSupportsYearMonthFlatLayouts()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var source = await repo.CreateSyncSourceAsync(new SyncSourceRecord
+        {
+            Name = "学习周刊",
+            Kind = LinkSyncKinds.EryajfWeekly,
+            TargetFolder = "学习周刊",
+            FolderLayout = "",
+        });
+        Assert.Equal(WeeklyFolderLayouts.Issue, source.FolderLayout);
+        await repo.ApplySyncSnapshotAsync(source.Id, [
+            WeeklyItem("https://example.com/a", "A", "学习周刊-总第2期", 2, 2026, 5),
+            WeeklyItem("https://example.com/b", "B", "学习周刊-总第1期", 1, 2025, 12),
+            WeeklyItem("https://example.com/c", "C", "学习周刊-总第2期：A/B", 2, 2026, 5),
+        ]);
+        var items = await repo.GetSyncItemsAsync(source.Id);
+        var mergeIssue = await repo.MergeSyncItemsAsync(source.Id, items.Select(i => i.Id).ToList());
+        Assert.Equal(3, mergeIssue.Added);
+        var links = await repo.GetLinksAsync();
+        Assert.Equal("学习周刊 / 学习周刊-总第2期", links.Single(l => l.Url == "https://example.com/a").FolderPath);
+        Assert.Equal("学习周刊 / 学习周刊-总第1期", links.Single(l => l.Url == "https://example.com/b").FolderPath);
+        Assert.Equal("学习周刊 / 学习周刊-总第2期：A B", links.Single(l => l.Url == "https://example.com/c").FolderPath);
+
+        source.FolderLayout = WeeklyFolderLayouts.Year;
+        await repo.UpdateSyncSourceAsync(source);
+        await repo.ApplySyncSnapshotAsync(source.Id, [
+            WeeklyItem("https://example.com/d", "D", "学习周刊-总第3期", 3, 2026, 6),
+            WeeklyItem("https://example.com/e", "E", "学习周刊-总第4期", 4, 2025, 1),
+        ]);
+        var yearItems = await repo.GetSyncItemsAsync(source.Id);
+        await repo.MergeSyncItemsAsync(source.Id, yearItems.Select(i => i.Id).ToList());
+        links = await repo.GetLinksAsync();
+        Assert.Equal("学习周刊 / 2026", links.Single(l => l.Url == "https://example.com/d").FolderPath);
+        Assert.Equal("学习周刊 / 2025", links.Single(l => l.Url == "https://example.com/e").FolderPath);
+
+        source.FolderLayout = WeeklyFolderLayouts.Month;
+        await repo.UpdateSyncSourceAsync(source);
+        await repo.ApplySyncSnapshotAsync(source.Id, [
+            WeeklyItem("https://example.com/f", "F", "学习周刊-总第5期", 5, 2026, 6),
+            WeeklyItem("https://example.com/g", "G", "学习周刊-总第6期", 6, 2025, 1),
+        ]);
+        var monthItems = await repo.GetSyncItemsAsync(source.Id);
+        await repo.MergeSyncItemsAsync(source.Id, monthItems.Select(i => i.Id).ToList());
+        links = await repo.GetLinksAsync();
+        Assert.Equal("学习周刊 / 2026-06", links.Single(l => l.Url == "https://example.com/f").FolderPath);
+        Assert.Equal("学习周刊 / 2025-01", links.Single(l => l.Url == "https://example.com/g").FolderPath);
+
+        source.FolderLayout = WeeklyFolderLayouts.Flat;
+        await repo.UpdateSyncSourceAsync(source);
+        await repo.ApplySyncSnapshotAsync(source.Id, [
+            WeeklyItem("https://example.com/h", "H", "学习周刊-总第7期", 7, 2026, 7),
+        ]);
+        var flatItems = await repo.GetSyncItemsAsync(source.Id);
+        await repo.MergeSyncItemsAsync(source.Id, flatItems.Select(i => i.Id).ToList());
+        links = await repo.GetLinksAsync();
+        Assert.Equal("学习周刊", links.Single(l => l.Url == "https://example.com/h").FolderPath);
+
+        var persisted = await repo.GetSyncSourceAsync(source.Id);
+        Assert.NotNull(persisted);
+        Assert.Equal(WeeklyFolderLayouts.Flat, persisted!.FolderLayout);
     }
 }

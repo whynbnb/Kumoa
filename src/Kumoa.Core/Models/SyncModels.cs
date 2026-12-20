@@ -15,13 +15,16 @@ public static class LinkSyncKinds
     /// <summary>Issues published in ruanyf/weekly (科技爱好者周刊).</summary>
     public const string RuanYifengWeekly = "ruanyf-weekly";
 
+    /// <summary>Issues published in eryajf/learning-weekly (学习周刊).</summary>
+    public const string EryajfWeekly = "eryajf-weekly";
+
     public static bool IsValid(string? kind)
-        => kind is GitHubStars or GitHubRepos or HelloGitHubWeekly or RuanYifengWeekly;
+        => kind is GitHubStars or GitHubRepos or HelloGitHubWeekly or RuanYifengWeekly or EryajfWeekly;
 
     public static bool IsWeekly(string? kind)
     {
         var normalized = Normalize(kind);
-        return normalized is HelloGitHubWeekly or RuanYifengWeekly;
+        return normalized is HelloGitHubWeekly or RuanYifengWeekly or EryajfWeekly;
     }
 
     public static bool IsGitHubList(string? kind)
@@ -41,10 +44,41 @@ public static class LinkSyncKinds
             return HelloGitHubWeekly;
         if (string.Equals(value, RuanYifengWeekly, StringComparison.OrdinalIgnoreCase))
             return RuanYifengWeekly;
+        if (string.Equals(value, EryajfWeekly, StringComparison.OrdinalIgnoreCase))
+            return EryajfWeekly;
         return string.Equals(value, GitHubStars, StringComparison.OrdinalIgnoreCase)
             ? GitHubStars
             : value.ToLowerInvariant();
     }
+}
+
+/// <summary>How merged weekly links are grouped into subfolders under the target folder.</summary>
+public static class WeeklyFolderLayouts
+{
+    /// <summary>All links go directly into the target folder.</summary>
+    public const string Flat = "flat";
+
+    /// <summary>One subfolder per year (for example 2026).</summary>
+    public const string Year = "year";
+
+    /// <summary>One subfolder per month (for example 2026-12).</summary>
+    public const string Month = "month";
+
+    /// <summary>One subfolder per issue (default), named after the issue title.</summary>
+    public const string Issue = "issue";
+
+    public static string Normalize(string? layout)
+        => (layout ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            Flat => Flat,
+            Year => Year,
+            Month => Month,
+            Issue => Issue,
+            _ => Issue,
+        };
+
+    public static string NormalizeForSource(string kind, string? layout)
+        => LinkSyncKinds.IsWeekly(kind) ? Normalize(layout) : Flat;
 }
 
 /// <summary>How a sync source is refreshed: only when requested, or automatically when due.</summary>
@@ -123,6 +157,9 @@ public sealed class SyncSourceRecord
     /// <summary>Weekly sources only: keep just GitHub repository links from the parsed content.</summary>
     public bool OnlyGitHubRepos { get; set; }
 
+    /// <summary>Weekly sources only: flat / year / month / issue subfolder layout (default issue).</summary>
+    public string FolderLayout { get; set; } = WeeklyFolderLayouts.Issue;
+
     public DateTimeOffset? LastAttemptAtUtc { get; set; }
     public DateTimeOffset? LastSyncAtUtc { get; set; }
     public string LastSyncError { get; set; } = string.Empty;
@@ -180,6 +217,12 @@ public sealed class SyncItemRecord
     /// <summary>Weekly source section heading (for example "工具" or "Python 项目").</summary>
     public string Section { get; set; } = string.Empty;
 
+    /// <summary>Weekly source issue publication year (used by the year/month folder layouts).</summary>
+    public int? IssueYear { get; set; }
+
+    /// <summary>Weekly source issue publication month (used by the month folder layout).</summary>
+    public int? IssueMonth { get; set; }
+
     public DateTimeOffset? StarredAtUtc { get; set; }
     public DateTimeOffset? RemoteUpdatedAtUtc { get; set; }
     public DateTimeOffset FirstSeenAtUtc { get; set; }
@@ -216,6 +259,7 @@ public enum WeeklyRepositoryFormat
 {
     HelloGitHub,
     RuanYifeng,
+    Eryajf,
 }
 
 /// <summary>One content link extracted from a weekly issue.</summary>
@@ -228,7 +272,9 @@ public sealed record WeeklyParsedLink(
     int IssueNumber,
     string Section,
     string GitHubOwner,
-    string GitHubRepo)
+    string GitHubRepo,
+    int? IssueYear = null,
+    int? IssueMonth = null)
 {
     public bool IsGitHubRepository => GitHubOwner.Length > 0 && GitHubRepo.Length > 0;
 }

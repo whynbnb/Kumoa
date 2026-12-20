@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kumoa.Core.Models;
 using Kumoa.Core.Utilities;
 
@@ -77,6 +80,7 @@ public sealed partial class LinkRepository
                 IntervalHours = SyncModes.NormalizeIntervalHours(source.IntervalHours),
                 IncludeForks = !isWeekly && source.IncludeForks,
                 OnlyGitHubRepos = isWeekly && source.OnlyGitHubRepos,
+                FolderLayout = WeeklyFolderLayouts.NormalizeForSource(kind, source.FolderLayout),
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,
             };
@@ -116,6 +120,7 @@ public sealed partial class LinkRepository
             entity.IntervalHours = SyncModes.NormalizeIntervalHours(source.IntervalHours);
             entity.IncludeForks = !isWeekly && source.IncludeForks;
             entity.OnlyGitHubRepos = isWeekly && source.OnlyGitHubRepos;
+            entity.FolderLayout = WeeklyFolderLayouts.NormalizeForSource(kind, source.FolderLayout);
             entity.UpdatedAtUtc = DateTime.UtcNow;
             _fsql.Update<SyncSourceEntity>().SetSource(entity).ExecuteAffrows();
             return true;
@@ -317,8 +322,49 @@ public sealed partial class LinkRepository
                 var now = nowOffset.UtcDateTime;
                 var nextSortOrder = NextLinkSortOrder();
                 FolderWriteState? folderState = null;
-                FolderEntity? targetFolder = null;
-                var folderPrepared = false;
+                var isWeeklySource = LinkSyncKinds.IsWeekly(source.Kind);
+                var folderLayout = WeeklyFolderLayouts.NormalizeForSource(source.Kind, source.FolderLayout);
+                var baseSegments = FolderPaths.FromLegacyPath(source.TargetFolder ?? string.Empty);
+                var folderCache = new Dictionary<string, FolderEntity?>(StringComparer.Ordinal);
+
+                FolderEntity? ResolveTargetFolder(SyncItemEntity item)
+                {
+                    folderState ??= new FolderWriteState(_fsql);
+                    var segments = new List<string>(baseSegments);
+                    if (isWeeklySource)
+                    {
+                        switch (folderLayout)
+                        {
+                            case WeeklyFolderLayouts.Year:
+                                if (item.IssueYear is >= 1 and <= 9999)
+                                    segments.Add(item.IssueYear.Value.ToString("0000", CultureInfo.InvariantCulture));
+                                break;
+                            case WeeklyFolderLayouts.Month:
+                                if (item.IssueYear is >= 1 and <= 9999 && item.IssueMonth is >= 1 and <= 12)
+                                {
+                                    segments.Add(
+                                        item.IssueYear.Value.ToString("0000", CultureInfo.InvariantCulture) + "-" +
+                                        item.IssueMonth.Value.ToString("00", CultureInfo.InvariantCulture));
+                                }
+                                break;
+                            case WeeklyFolderLayouts.Issue:
+                                var issueFolder = BuildWeeklyIssueFolderName(item);
+                                if (issueFolder.Length > 0)
+                                    segments.Add(issueFolder);
+                                break;
+                            case WeeklyFolderLayouts.Flat:
+                            default:
+                                break;
+                        }
+                    }
+
+                    var key = FolderPaths.ToKey(segments);
+                    if (folderCache.TryGetValue(key, out var cached))
+                        return cached;
+                    var folder = folderState.EnsureChain(segments, now);
+                    folderCache[key] = folder;
+                    return folder;
+                }
 
                 foreach (var item in items)
                 {
@@ -353,14 +399,7 @@ public sealed partial class LinkRepository
                         continue;
                     }
 
-                    if (!folderPrepared)
-                    {
-                        folderPrepared = true;
-                        folderState = new FolderWriteState(_fsql);
-                        var segments = FolderPaths.FromLegacyPath(source.TargetFolder ?? string.Empty);
-                        targetFolder = folderState.EnsureChain(segments, now);
-                    }
-
+                    var targetFolder = ResolveTargetFolder(item);
                     var topics = DeserializeTopics(item.TopicsJson);
                     var title = !string.IsNullOrWhiteSpace(item.Title)
                         ? item.Title.Trim()
@@ -458,6 +497,7 @@ public sealed partial class LinkRepository
         IntervalHours = SyncModes.NormalizeIntervalHours(entity.IntervalHours ?? 24),
         IncludeForks = entity.IncludeForks ?? false,
         OnlyGitHubRepos = entity.OnlyGitHubRepos ?? false,
+        FolderLayout = WeeklyFolderLayouts.NormalizeForSource(entity.Kind, entity.FolderLayout),
         LastAttemptAtUtc = entity.LastAttemptAtUtc is null ? null : FromDbDate(entity.LastAttemptAtUtc.Value),
         LastSyncAtUtc = entity.LastSyncAtUtc is null ? null : FromDbDate(entity.LastSyncAtUtc.Value),
         LastSyncError = entity.LastSyncError ?? string.Empty,
@@ -509,6 +549,8 @@ public sealed partial class LinkRepository
             IssueTitle = entity.IssueTitle ?? string.Empty,
             IssueNumber = entity.IssueNumber,
             Section = entity.Section ?? string.Empty,
+            IssueYear = entity.IssueYear,
+            IssueMonth = entity.IssueMonth,
             StarredAtUtc = entity.StarredAtUtc is null ? null : FromDbDate(entity.StarredAtUtc.Value),
             RemoteUpdatedAtUtc = entity.RemoteUpdatedAtUtc is null ? null : FromDbDate(entity.RemoteUpdatedAtUtc.Value),
             FirstSeenAtUtc = FromDbDate(entity.FirstSeenAtUtc),
@@ -541,6 +583,8 @@ public sealed partial class LinkRepository
         entity.IssueTitle = string.IsNullOrWhiteSpace(item.IssueTitle) ? null : Truncate(item.IssueTitle, 256);
         entity.IssueNumber = item.IssueNumber;
         entity.Section = string.IsNullOrWhiteSpace(item.Section) ? null : Truncate(item.Section, 128);
+        entity.IssueYear = item.IssueYear is >= 1 and <= 9999 ? item.IssueYear : null;
+        entity.IssueMonth = item.IssueMonth is >= 1 and <= 12 ? item.IssueMonth : null;
         entity.StarredAtUtc = item.StarredAtUtc?.UtcDateTime;
         entity.RemoteUpdatedAtUtc = item.RemoteUpdatedAtUtc?.UtcDateTime;
     }
@@ -551,8 +595,31 @@ public sealed partial class LinkRepository
             LinkSyncKinds.GitHubRepos => "GitHub Repositories",
             LinkSyncKinds.HelloGitHubWeekly => "HelloGitHub Weekly",
             LinkSyncKinds.RuanYifengWeekly => "Ruan Yifeng Weekly",
+            LinkSyncKinds.EryajfWeekly => "Learning Weekly",
             _ => "GitHub Stars",
         };
+
+    private static string BuildWeeklyIssueFolderName(SyncItemEntity item)
+    {
+        var title = (item.IssueTitle ?? string.Empty).Trim();
+        if (title.Length == 0)
+            return item.IssueNumber is { } number ? $"#{number.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+
+        var builder = new StringBuilder(title.Length);
+        foreach (var ch in title)
+        {
+            if (ch < 32 || ch is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
+                builder.Append(' ');
+            else
+                builder.Append(ch);
+        }
+        var cleaned = Regex.Replace(builder.ToString(), @"\s+", " ").Trim().TrimEnd('.', ' ');
+        if (cleaned.Length == 0)
+            return item.IssueNumber is { } fallback ? $"#{fallback.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+        if (cleaned.Length > 96)
+            cleaned = cleaned[..96].TrimEnd();
+        return cleaned;
+    }
 
     private static string NormalizeFolder(string? folder)
         => Truncate((folder ?? string.Empty).Trim(), 512);

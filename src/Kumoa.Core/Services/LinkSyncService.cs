@@ -228,6 +228,8 @@ public sealed class LinkSyncService
                 IssueTitle = link.IssueTitle,
                 IssueNumber = link.IssueNumber,
                 Section = link.Section,
+                IssueYear = link.IssueYear,
+                IssueMonth = link.IssueMonth,
                 FirstSeenAtUtc = now,
                 LastSeenAtUtc = now,
             });

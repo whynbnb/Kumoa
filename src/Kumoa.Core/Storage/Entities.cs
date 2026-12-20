@@ -434,6 +434,10 @@ public sealed class SyncSourceEntity : ISoftDelete
     /// <summary>Weekly sources only: keep only GitHub repository links. Nullable for old databases.</summary>
     public bool? OnlyGitHubRepos { get; set; }
 
+    /// <summary>Weekly sources only: flat / year / month / issue. Nullable for old databases.</summary>
+    [Column(StringLength = 16, IsNullable = true)]
+    public string? FolderLayout { get; set; }
+
     public DateTime? LastAttemptAtUtc { get; set; }
     public DateTime? LastSyncAtUtc { get; set; }
 
@@ -523,6 +527,9 @@ public sealed class SyncItemEntity : ISoftDelete
 
     [Column(StringLength = 128, IsNullable = true)]
     public string? Section { get; set; }
+
+    public int? IssueYear { get; set; }
+    public int? IssueMonth { get; set; }
 
     public DateTime? StarredAtUtc { get; set; }
     public DateTime? RemoteUpdatedAtUtc { get; set; }

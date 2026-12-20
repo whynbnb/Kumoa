@@ -11,6 +11,7 @@ namespace Kumoa.ViewModels;
 public sealed record SyncKindOption(string Kind, string DisplayName, string Description);
 public sealed record SyncModeOption(string Mode, string DisplayName, string Description);
 public sealed record SyncIntervalOption(int Hours, string DisplayName);
+public sealed record SyncFolderLayoutOption(string Layout, string DisplayName, string Description);
 public sealed record SyncBrowserFilterOption(string Key, string DisplayName);
 
 /// <summary>Row for one configured remote link-sync source in the data manager.</summary>
@@ -35,13 +36,14 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
         Kind = source.Kind;
         IsRepoKind = source.Kind == LinkSyncKinds.GitHubRepos;
         IsWeeklyKind = LinkSyncKinds.IsWeekly(source.Kind);
-        KindText = loc.Get(IsWeeklyKind
-            ? (source.Kind == LinkSyncKinds.RuanYifengWeekly ? "SyncKindRuanyf" : "SyncKindHelloGitHub")
-            : (IsRepoKind ? "SyncKindRepos" : "SyncKindStars"));
+        KindText = loc.Get(FormatKindNameKey(source.Kind));
         Subtitle = FormatSubtitle(source, loc);
-        FolderText = loc.Format(
-            "SyncSourceFolderFormat",
-            string.IsNullOrWhiteSpace(source.TargetFolder) ? loc.Get("SyncSourceFolderNone") : source.TargetFolder);
+        var folderDisplay = string.IsNullOrWhiteSpace(source.TargetFolder)
+            ? loc.Get("SyncSourceFolderNone")
+            : source.TargetFolder;
+        FolderText = loc.Format("SyncSourceFolderFormat", folderDisplay);
+        if (IsWeeklyKind)
+            FolderText += " · " + FormatFolderLayout(source.FolderLayout, loc);
         ModeText = source.IsAutoSync
             ? loc.Format("SyncAutoModeFormat", FormatInterval(source.IntervalHours, loc))
             : loc.Get("SyncModeManual");
@@ -102,13 +104,35 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
         var value => loc.Format("SyncIntervalHoursFormat", value),
     };
 
+    internal static string FormatKindNameKey(string kind)
+        => LinkSyncKinds.Normalize(kind) switch
+        {
+            LinkSyncKinds.GitHubRepos => "SyncKindRepos",
+            LinkSyncKinds.HelloGitHubWeekly => "SyncKindHelloGitHub",
+            LinkSyncKinds.RuanYifengWeekly => "SyncKindRuanyf",
+            LinkSyncKinds.EryajfWeekly => "SyncKindEryajf",
+            _ => "SyncKindStars",
+        };
+
+    internal static string FormatFolderLayout(string? layout, LocalizationService loc)
+        => WeeklyFolderLayouts.Normalize(layout) switch
+        {
+            WeeklyFolderLayouts.Flat => loc.Get("SyncFolderLayoutFlat"),
+            WeeklyFolderLayouts.Year => loc.Get("SyncFolderLayoutYear"),
+            WeeklyFolderLayouts.Month => loc.Get("SyncFolderLayoutMonth"),
+            _ => loc.Get("SyncFolderLayoutIssue"),
+        };
+
     internal static string FormatSubtitle(SyncSourceRecord source, LocalizationService loc)
     {
         if (LinkSyncKinds.IsWeekly(source.Kind))
         {
-            var text = loc.Get(source.Kind == LinkSyncKinds.RuanYifengWeekly
-                ? "SyncSourceSubtitleRuanyf"
-                : "SyncSourceSubtitleHelloGitHub");
+            var text = loc.Get(LinkSyncKinds.Normalize(source.Kind) switch
+            {
+                LinkSyncKinds.RuanYifengWeekly => "SyncSourceSubtitleRuanyf",
+                LinkSyncKinds.EryajfWeekly => "SyncSourceSubtitleEryajf",
+                _ => "SyncSourceSubtitleHelloGitHub",
+            });
             if (source.OnlyGitHubRepos)
                 text += " · " + loc.Get("SyncOnlyGitHubSuffix");
             return text;
@@ -141,6 +165,14 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             new SyncKindOption(LinkSyncKinds.GitHubRepos, _loc.Get("SyncKindRepos"), _loc.Get("SyncKindReposDesc")),
             new SyncKindOption(LinkSyncKinds.HelloGitHubWeekly, _loc.Get("SyncKindHelloGitHub"), _loc.Get("SyncKindHelloGitHubDesc")),
             new SyncKindOption(LinkSyncKinds.RuanYifengWeekly, _loc.Get("SyncKindRuanyf"), _loc.Get("SyncKindRuanyfDesc")),
+            new SyncKindOption(LinkSyncKinds.EryajfWeekly, _loc.Get("SyncKindEryajf"), _loc.Get("SyncKindEryajfDesc")),
+        ];
+        FolderLayouts =
+        [
+            new SyncFolderLayoutOption(WeeklyFolderLayouts.Issue, _loc.Get("SyncFolderLayoutIssue"), _loc.Get("SyncFolderLayoutIssueDesc")),
+            new SyncFolderLayoutOption(WeeklyFolderLayouts.Year, _loc.Get("SyncFolderLayoutYear"), _loc.Get("SyncFolderLayoutYearDesc")),
+            new SyncFolderLayoutOption(WeeklyFolderLayouts.Month, _loc.Get("SyncFolderLayoutMonth"), _loc.Get("SyncFolderLayoutMonthDesc")),
+            new SyncFolderLayoutOption(WeeklyFolderLayouts.Flat, _loc.Get("SyncFolderLayoutFlat"), _loc.Get("SyncFolderLayoutFlatDesc")),
         ];
         Modes =
         [
@@ -163,12 +195,16 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             TargetFolder = existing.TargetFolder;
             IncludeForks = existing.IncludeForks;
             OnlyGitHubRepos = existing.OnlyGitHubRepos;
+            SelectedFolderLayout = FolderLayouts.FirstOrDefault(o =>
+                                      o.Layout == WeeklyFolderLayouts.Normalize(existing.FolderLayout))
+                                  ?? FolderLayouts[0];
         }
         else
         {
             SelectedKind = Kinds[0];
             SelectedMode = Modes[0];
             SelectedInterval = Intervals.FirstOrDefault(i => i.Hours == 24) ?? Intervals[0];
+            SelectedFolderLayout = FolderLayouts[0];
             TargetFolder = DefaultFolderFor(SelectedKind.Kind);
         }
 
@@ -180,6 +216,7 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
     public IReadOnlyList<SyncKindOption> Kinds { get; }
     public IReadOnlyList<SyncModeOption> Modes { get; }
     public IReadOnlyList<SyncIntervalOption> Intervals { get; }
+    public IReadOnlyList<SyncFolderLayoutOption> FolderLayouts { get; }
 
     public string HeaderTitle { get; }
     public string HeaderSubtitle { get; }
@@ -197,6 +234,9 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial SyncIntervalOption SelectedInterval { get; set; }
+
+    [ObservableProperty]
+    public partial SyncFolderLayoutOption SelectedFolderLayout { get; set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = string.Empty;
@@ -299,6 +339,7 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             IntervalHours = SyncModes.NormalizeIntervalHours(SelectedInterval.Hours),
             IncludeForks = !isWeekly && IncludeForks,
             OnlyGitHubRepos = isWeekly && OnlyGitHubRepos,
+            FolderLayout = isWeekly ? WeeklyFolderLayouts.Normalize(SelectedFolderLayout.Layout) : WeeklyFolderLayouts.Flat,
         };
 
         try
@@ -328,6 +369,8 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             return _loc.Get("SyncDefaultNameHelloGitHub");
         if (kind == LinkSyncKinds.RuanYifengWeekly)
             return _loc.Get("SyncDefaultNameRuanyf");
+        if (kind == LinkSyncKinds.EryajfWeekly)
+            return _loc.Get("SyncDefaultNameEryajf");
         var isRepos = kind == LinkSyncKinds.GitHubRepos;
         if (includeOwner && owner.Length > 0)
             return _loc.Format(isRepos ? "SyncDefaultNameReposFormat" : "SyncDefaultNameStarsFormat", owner);
@@ -340,6 +383,7 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             LinkSyncKinds.GitHubRepos => "GitHub Repos",
             LinkSyncKinds.HelloGitHubWeekly => _loc.Get("SyncDefaultFolderHelloGitHub"),
             LinkSyncKinds.RuanYifengWeekly => _loc.Get("SyncDefaultFolderRuanyf"),
+            LinkSyncKinds.EryajfWeekly => _loc.Get("SyncDefaultFolderEryajf"),
             _ => "GitHub Stars",
         };
 }
@@ -549,9 +593,12 @@ public sealed partial class SyncBrowserViewModel : ObservableObject
             OnPropertyChanged(nameof(SourceName));
             OnPropertyChanged(nameof(WindowTitle));
             SourceSubtitle = SyncSourceItemViewModel.FormatSubtitle(source, _loc);
-            TargetFolderText = _loc.Format(
-                "SyncBrowserTargetFolderFormat",
-                string.IsNullOrWhiteSpace(source.TargetFolder) ? _loc.Get("SyncSourceFolderNone") : source.TargetFolder);
+            var folderDisplay = string.IsNullOrWhiteSpace(source.TargetFolder)
+                ? _loc.Get("SyncSourceFolderNone")
+                : source.TargetFolder;
+            TargetFolderText = _loc.Format("SyncBrowserTargetFolderFormat", folderDisplay);
+            if (LinkSyncKinds.IsWeekly(source.Kind))
+                TargetFolderText += " · " + SyncSourceItemViewModel.FormatFolderLayout(source.FolderLayout, _loc);
             OnPropertyChanged(nameof(SourceSubtitle));
             OnPropertyChanged(nameof(TargetFolderText));
         }
@@ -641,6 +688,8 @@ public sealed partial class SyncBrowserViewModel : ObservableObject
             var folderName = string.IsNullOrWhiteSpace(_source?.TargetFolder)
                 ? _loc.Get("SyncSourceFolderNone")
                 : _source!.TargetFolder;
+            if (_source is not null && LinkSyncKinds.IsWeekly(_source.Kind))
+                folderName += " · " + SyncSourceItemViewModel.FormatFolderLayout(_source.FolderLayout, _loc);
             var confirmed = await ConfirmAsync(
                 _loc.Get("SyncBrowserMergeConfirmTitle"),
                 _loc.Format("SyncBrowserMergeConfirmMessageFormat", ids.Count, folderName));

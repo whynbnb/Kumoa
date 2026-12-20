@@ -5,8 +5,8 @@
         x:DataType="vm:SyncSourceEditorViewModel"
         Title="{Binding HeaderTitle}"
         Icon="/Assets/icon.ico"
-        Width="600" Height="730"
-        MinWidth="520" MinHeight="600"
+        Width="620" Height="820"
+        MinWidth="520" MinHeight="620"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBgBrush}">
@@ -64,6 +64,26 @@
               <TextBox Text="{Binding TargetFolder, Mode=TwoWay}"
                        PlaceholderText="{DynamicResource SyncSourceFolderPlaceholder}" />
               <TextBlock Classes="caption" Text="{DynamicResource SyncSourceFolderHint}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="6" IsVisible="{Binding IsWeeklyKind}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{DynamicResource SyncFolderLayoutLabel}" Classes="caption" FontWeight="Medium" />
+                <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}"
+                          ToolTip.Tip="{DynamicResource SyncFolderLayoutHint}" />
+              </StackPanel>
+              <ComboBox ItemsSource="{Binding FolderLayouts}" SelectedItem="{Binding SelectedFolderLayout, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SyncFolderLayoutOption">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding DisplayName}" FontSize="13" />
+                      <TextBlock Text="{Binding Description}" Classes="caption" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Classes="caption" Text="{Binding SelectedFolderLayout.Description}" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Spacing="4" IsVisible="{Binding IsRepoKind}">

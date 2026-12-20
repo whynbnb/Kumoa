@@ -214,18 +214,30 @@
 
   <!-- Settings: network proxy -->
   <x:String x:Key="ProxyTitle">Network</x:String>
-  <x:String x:Key="ProxySubtitle">HTTP / HTTPS / SOCKS5 proxy</x:String>
+  <x:String x:Key="ProxySubtitle">Proxy master switch and priority (HTTP / HTTPS / SOCKS5)</x:String>
   <x:String x:Key="ProxyUrlLabel">Proxy URL</x:String>
   <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 or socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h; credentials can be written as scheme://user:password@host:port and are encrypted together with the proxy URL when saved. Both socks5 and socks5h resolve domain names through the proxy. Leave empty to use HTTP_PROXY / HTTPS_PROXY environment variables.</x:String>
+  <x:String x:Key="ProxyUrlHint">Supports http, https, socks5 and socks5h; credentials can be written as scheme://user:password@host:port and are encrypted together with the proxy URL when saved. Both socks5 and socks5h resolve domain names through the proxy. Turn the proxy switch off to connect directly without any proxy.</x:String>
+  <x:String x:Key="ProxyEnableLabel">Enable proxy</x:String>
+  <x:String x:Key="ProxyEnableDesc">Master proxy switch. When off, all model requests, GitHub API calls and page fetches connect directly without any proxy (including system or environment-variable proxies).</x:String>
+  <x:String x:Key="ProxyPriorityLabel">Proxy priority</x:String>
+  <x:String x:Key="ProxyPriorityHint">Choose whether the proxy or a direct connection is tried first; the other route is used as a fallback when the first one fails to connect.</x:String>
+  <x:String x:Key="ProxyPriorityAlways">Always use proxy</x:String>
+  <x:String x:Key="ProxyPriorityAlwaysDesc">Every request goes through the proxy; if the proxy is unavailable it fails without falling back to a direct connection.</x:String>
+  <x:String x:Key="ProxyPriorityPreferProxy">Prefer proxy, fall back to direct</x:String>
+  <x:String x:Key="ProxyPriorityPreferProxyDesc">Try the proxy first and retry directly when the proxy connection fails.</x:String>
+  <x:String x:Key="ProxyPriorityPreferDirect">Prefer direct, fall back to proxy</x:String>
+  <x:String x:Key="ProxyPriorityPreferDirectDesc">Connect directly first and retry through the proxy when the direct connection fails.</x:String>
+  <x:String x:Key="ProxyUrlRequiredWhenEnabled">Enter a proxy URL to enable the proxy.</x:String>
+  <x:String x:Key="ProxyEnabledNoUrlStatus">Proxy is enabled but no URL is set; requests will connect directly.</x:String>
   <x:String x:Key="ProxyBypassLocal">Bypass local and LAN addresses</x:String>
   <x:String x:Key="ProxyBypassLocalDesc">localhost, 127.0.0.1, ::1 and private ranges such as 10.x, 172.16–31.x and 192.168.x skip the proxy. Useful for LLM servers on your LAN.</x:String>
   <x:String x:Key="ProxySave">Save</x:String>
   <x:String x:Key="ProxyClear">Disable</x:String>
   <x:String x:Key="ProxySaved">Proxy settings saved and applied immediately.</x:String>
-  <x:String x:Key="ProxyCleared">Explicit proxy disabled. System network settings will be used.</x:String>
-  <x:String x:Key="ProxyDisabledStatus">No explicit proxy. Using default system network settings.</x:String>
-  <x:String x:Key="ProxyEnabledStatusFormat">Active proxy: {0}</x:String>
+  <x:String x:Key="ProxyCleared">Proxy disabled. All requests will connect directly.</x:String>
+  <x:String x:Key="ProxyDisabledStatus">Proxy is disabled; all requests connect directly.</x:String>
+  <x:String x:Key="ProxyEnabledStatusFormat">Active proxy: {0} · {1}</x:String>
   <x:String x:Key="ProxyUrlInvalid">Invalid proxy URL. Examples: http://127.0.0.1:7890 or socks5://127.0.0.1:1080</x:String>
   <x:String x:Key="ProxyScopeHint">The proxy is used for model requests, the GitHub API and page fetching, including connection tests on the Models and GitHub tabs. Changes apply to the next request without a restart.</x:String>
 

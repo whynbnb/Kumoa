@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
 
 namespace Kumoa.Core.Configuration;
 
@@ -24,10 +25,17 @@ public sealed class SettingsStore
 
     public SettingsModel LoadSettings()
     {
-        var settings = ReadJson<SettingsModel>(_paths.SettingsPath) ?? new SettingsModel
+        var settings = ReadJson<SettingsModel>(_paths.SettingsPath, out var rawSettings) ?? new SettingsModel
         {
             Language = AppPaths.DefaultLanguage(),
         };
+        // Older settings files enabled the proxy implicitly whenever ProxyUrl was non-empty.
+        if (rawSettings is not null &&
+            !HasJsonProperty(rawSettings, "proxyEnabled") &&
+            !string.IsNullOrWhiteSpace(settings.ProxyUrl))
+        {
+            settings.ProxyEnabled = true;
+        }
 
         if (settings.Language is not ("zh-CN" or "en-US"))
             settings.Language = AppPaths.DefaultLanguage();
@@ -40,6 +48,7 @@ public sealed class SettingsStore
         if (settings.GitHubConcurrency is < 1 or > 8)
             settings.GitHubConcurrency = 1;
         settings.ProxyUrl ??= string.Empty;
+        settings.ProxyPriority = ProxyPriorities.Normalize(settings.ProxyPriority);
         settings.CustomAnalysisPrompt ??= string.Empty;
         settings.AnalysisCategories = (settings.AnalysisCategories ?? [])
             .Select(c => (c ?? string.Empty).Trim())
@@ -68,7 +77,9 @@ public sealed class SettingsStore
             GitHubToken = _protector.Protect(settings.GitHubToken),
             AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,
             GitHubConcurrency = settings.GitHubConcurrency is >= 1 and <= 8 ? settings.GitHubConcurrency : 1,
+            ProxyEnabled = settings.ProxyEnabled,
             ProxyUrl = _protector.Protect(settings.ProxyUrl),
+            ProxyPriority = ProxyPriorities.Normalize(settings.ProxyPriority),
             ProxyBypassLocal = settings.ProxyBypassLocal,
             CustomAnalysisPrompt = settings.CustomAnalysisPrompt,
             AnalysisCategories = [.. settings.AnalysisCategories],
@@ -107,18 +118,43 @@ public sealed class SettingsStore
     }
 
     private static T? ReadJson<T>(string path) where T : class
+        => ReadJson<T>(path, out _);
+
+    private static T? ReadJson<T>(string path, out string? rawJson) where T : class
     {
+        rawJson = null;
         try
         {
             if (!File.Exists(path))
                 return null;
             var json = File.ReadAllText(path);
+            rawJson = json;
             return JsonSerializer.Deserialize<T>(json, JsonOptions);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
+    }
+
+    private static bool HasJsonProperty(string json, string propertyName)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Invalid JSON falls back to defaults as usual.
+        }
+        return false;
     }
 
     private static void WriteJson<T>(string path, T value)

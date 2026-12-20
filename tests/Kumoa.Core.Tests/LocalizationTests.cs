@@ -120,7 +120,10 @@ public class LocalizationTests
                      "SettingsNavNetwork", "ProxyTitle", "ProxySubtitle", "ProxyUrlLabel", "ProxyUrlPlaceholder",
                      "ProxyUrlHint", "ProxyBypassLocal", "ProxyBypassLocalDesc", "ProxySave", "ProxyClear",
                      "ProxySaved", "ProxyCleared", "ProxyDisabledStatus", "ProxyEnabledStatusFormat",
-                     "ProxyUrlInvalid", "ProxyScopeHint",
+                     "ProxyUrlInvalid", "ProxyScopeHint", "ProxyEnableLabel", "ProxyEnableDesc",
+                     "ProxyPriorityLabel", "ProxyPriorityHint", "ProxyPriorityAlways", "ProxyPriorityAlwaysDesc",
+                     "ProxyPriorityPreferProxy", "ProxyPriorityPreferProxyDesc", "ProxyPriorityPreferDirect",
+                     "ProxyPriorityPreferDirectDesc", "ProxyUrlRequiredWhenEnabled", "ProxyEnabledNoUrlStatus",
                  })
         {
             Assert.True(zh.ContainsKey(key), $"Missing zh-CN key {key}");

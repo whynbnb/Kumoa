@@ -119,12 +119,17 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   - `socks5://host:port` (`socks5h://` and `socks://` are normalized to `socks5://`, with domain names resolved by the proxy)
   - Authentication can be embedded as `scheme://user:password@host:port` (URL-escaped credentials supported)
 - Optional **bypass proxy for local and LAN addresses** (on by default): `localhost`, `127.0.0.1`, `::1`, `*.local`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10` and IPv6 loopback / unique-local addresses bypass the explicit proxy. Useful for local or LAN LLM servers.
+- **Enable proxy** is the single master switch: when off, every request connects directly and no proxy is used (system proxies and `HTTP_PROXY` / `HTTPS_PROXY` environment proxies are ignored as well). No priority needs to be chosen while it is off. Legacy `settings.json` files and config bundles that only contain a proxy URL without the switch field are treated as enabled automatically.
+- When enabled, choose one of three **proxy priorities**:
+  - **Always use proxy**: every request only uses the proxy; if it is unavailable the request fails without falling back to direct.
+  - **Prefer proxy, fall back to direct** (default): try the proxy first and retry directly when the proxy connection fails.
+  - **Prefer direct, fall back to proxy**: connect directly first and retry through the proxy when the direct connection fails.
+  - Fallback covers connection failures and proxy-level error statuses (407 / 502 / 503 / 504); retried requests replay the original method and body. **Always use proxy** never falls back.
 - The proxy applies to all outbound requests:
   - LLM requests (injected into the MAF/OpenAI client via `HttpClientPipelineTransport`)
   - GitHub REST API and token verification
   - Page metadata fetching
   - Browser render fallback (the explicit proxy server is passed to the headless browser; proxy authentication credentials are not forwarded yet)
-- With an empty proxy URL, .NET default proxy settings apply (reads `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY`). On macOS, if you need the system proxy, enter the explicit proxy address here.
 - Changes take effect immediately without restart; in-flight requests are unaffected.
 
 ### Interface and personalization
@@ -257,7 +262,7 @@ Settings → **GitHub** → paste a PAT → **Test** (optional; a successful tes
 
 ### 4. Configure a proxy
 
-Settings → **Network** → enter the address (e.g. `http://127.0.0.1:7890` or `socks5://127.0.0.1:1080`) → choose whether to bypass local/LAN addresses → **Save**. **Disable proxy** clears the explicit proxy and falls back to system default network settings.
+Settings → **Network** → turn on the **Enable proxy** master switch → enter the address (e.g. `http://127.0.0.1:7890` or `socks5://127.0.0.1:1080`) → choose a proxy priority (always use proxy / prefer proxy, fall back to direct / prefer direct, fall back to proxy) → optionally bypass local/LAN addresses → **Save**. When the master switch is off, every request connects directly without any proxy; **Disable proxy** turns the switch off and clears the saved proxy URL.
 
 - The proxy applies to LLM, GitHub and page metadata requests alike.
 - If the proxy needs authentication: `socks5://user:password@127.0.0.1:1080`.
@@ -328,7 +333,7 @@ Kumoa.Core
   │     └─ ILinkAnalyzer ──► MafLinkAnalyzer ──► MAF AIAgent
   │                                               └─ OpenAIClient(ChatClient).AsAIAgent(...)
   │                                                  + proxy-aware HttpClientPipelineTransport
-  └─ ProxyHttpClientFactory (http/https/socks5, local/LAN bypass)
+  └─ ProxyHttpClientFactory (http/https/socks5, local/LAN bypass, priority failover)
 ```
 
 - Background analysis runs on cloned `LinkRecord` instances while the UI thread only reads its own records; each completed link is re-read through FreeSql and refreshed in the UI to avoid cross-thread data races.

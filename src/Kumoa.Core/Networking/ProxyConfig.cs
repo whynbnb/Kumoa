@@ -3,13 +3,44 @@ using Kumoa.Core.Models;
 
 namespace Kumoa.Core.Networking;
 
+/// <summary>Routing priority values used when the proxy master switch is enabled.</summary>
+public static class ProxyPriorities
+{
+    /// <summary>Always use the proxy; fail without falling back to a direct connection.</summary>
+    public const string Always = "always";
+
+    /// <summary>Try the proxy first and fall back to a direct connection on failure.</summary>
+    public const string PreferProxy = "prefer-proxy";
+
+    /// <summary>Try a direct connection first and fall back to the proxy on failure.</summary>
+    public const string PreferDirect = "prefer-direct";
+
+    public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        Always => Always,
+        PreferDirect => PreferDirect,
+        PreferProxy => PreferProxy,
+        _ => PreferProxy,
+    };
+}
+
 /// <summary>Snapshot of the network proxy configuration used for every outbound request.</summary>
-public sealed record ProxyOptions(string Url, bool BypassLocal)
+public sealed record ProxyOptions(
+    string Url,
+    bool BypassLocal,
+    bool Enabled = true,
+    string Priority = ProxyPriorities.PreferProxy)
 {
     public static ProxyOptions FromSettings(SettingsModel settings)
-        => new(settings.ProxyUrl ?? string.Empty, settings.ProxyBypassLocal);
+        => new(
+            settings.ProxyUrl ?? string.Empty,
+            settings.ProxyBypassLocal,
+            settings.ProxyEnabled,
+            ProxyPriorities.Normalize(settings.ProxyPriority));
 
-    public bool IsExplicit => !string.IsNullOrWhiteSpace(Url);
+    public bool IsExplicit => Enabled && !string.IsNullOrWhiteSpace(Url);
+
+    public string NormalizedPriority => ProxyPriorities.Normalize(Priority);
 }
 
 public static class ProxySettingsValidator
@@ -92,13 +123,18 @@ public static class ProxySettingsValidator
 /// <summary>Creates proxy-aware HttpClients and routes local/LAN targets around an explicit proxy.</summary>
 public static class ProxyHttpClientFactory
 {
-    public static IWebProxy ResolveProxy(ProxyOptions options)
+    /// <summary>
+    /// Resolves the explicit proxy, or <c>null</c> when the master switch is off or the URL is
+    /// missing/invalid. A <c>null</c> proxy means requests connect directly without system or
+    /// environment proxies.
+    /// </summary>
+    public static IWebProxy? ResolveProxy(ProxyOptions options)
     {
         if (!options.IsExplicit)
-            return HttpClient.DefaultProxy;
+            return null;
 
-        if (!ProxySettingsValidator.TryNormalize(options.Url, out var normalized, out var uri) || uri is null)
-            return HttpClient.DefaultProxy;
+        if (!ProxySettingsValidator.TryNormalize(options.Url, out _, out var uri) || uri is null)
+            return null;
 
         // WebProxy wants the endpoint only; credentials are supplied separately.
         var endpoint = new Uri(uri.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped));
@@ -117,21 +153,39 @@ public static class ProxyHttpClientFactory
 
     public static HttpClient CreateHttpClient(ProxyOptions options, TimeSpan? timeout = null, bool allowAutoRedirect = true)
     {
-        var handler = new SocketsHttpHandler
+        var proxy = ResolveProxy(options);
+        HttpMessageHandler handler;
+
+        if (proxy is null || options.NormalizedPriority == ProxyPriorities.Always)
         {
-            Proxy = ResolveProxy(options),
-            UseProxy = true,
-            AllowAutoRedirect = allowAutoRedirect,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = TimeSpan.FromSeconds(20),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        };
+            handler = CreateSocketsHandler(proxy, allowAutoRedirect);
+        }
+        else
+        {
+            var proxyFirst = options.NormalizedPriority == ProxyPriorities.PreferProxy;
+            var proxyHandler = CreateSocketsHandler(proxy, allowAutoRedirect);
+            var directHandler = CreateSocketsHandler(null, allowAutoRedirect);
+            handler = proxyFirst
+                ? new ProxyFailoverHandler(proxyHandler, directHandler)
+                : new ProxyFailoverHandler(directHandler, proxyHandler);
+        }
 
         return new HttpClient(handler, disposeHandler: true)
         {
             Timeout = timeout ?? TimeSpan.FromSeconds(90),
         };
     }
+
+    private static SocketsHttpHandler CreateSocketsHandler(IWebProxy? proxy, bool allowAutoRedirect)
+        => new()
+        {
+            Proxy = proxy,
+            UseProxy = proxy is not null,
+            AllowAutoRedirect = allowAutoRedirect,
+            AutomaticDecompression = DecompressionMethods.All,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        };
 
     public static bool IsLocalOrPrivateHost(string host)
     {
@@ -167,6 +221,137 @@ public static class ProxyHttpClientFactory
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// Tries a primary handler (for example proxy) and transparently replays the request through a
+/// fallback handler (for example direct) on connection failures or proxy-level error statuses.
+/// </summary>
+internal sealed class ProxyFailoverHandler : HttpMessageHandler
+{
+    private readonly HttpMessageInvoker _primary;
+    private readonly HttpMessageInvoker _fallback;
+
+    public ProxyFailoverHandler(HttpMessageHandler primary, HttpMessageHandler fallback)
+    {
+        _primary = new HttpMessageInvoker(primary, disposeHandler: true);
+        _fallback = new HttpMessageInvoker(fallback, disposeHandler: true);
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var snapshot = await RequestSnapshot.CreateAsync(request, cancellationToken).ConfigureAwait(false);
+
+        var fallback = false;
+        try
+        {
+            using var primaryRequest = snapshot.CreateRequest();
+            var response = await _primary.SendAsync(primaryRequest, cancellationToken).ConfigureAwait(false);
+            if (!IsProxyFailureStatus(response.StatusCode))
+                return response;
+            response.Dispose();
+            fallback = true;
+        }
+        catch (Exception ex) when (ShouldFallback(ex, cancellationToken))
+        {
+            fallback = true;
+        }
+
+        if (!fallback)
+            throw new InvalidOperationException("Proxy failover reached an invalid state.");
+
+        using var fallbackRequest = snapshot.CreateRequest();
+        return await _fallback.SendAsync(fallbackRequest, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool ShouldFallback(Exception exception, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+        return exception is HttpRequestException or IOException or OperationCanceledException;
+    }
+
+    private static bool IsProxyFailureStatus(HttpStatusCode statusCode)
+        => statusCode is HttpStatusCode.ProxyAuthenticationRequired
+            or HttpStatusCode.BadGateway
+            or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.GatewayTimeout;
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _primary.Dispose();
+            _fallback.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private sealed class RequestSnapshot
+    {
+        private HttpMethod Method { get; init; } = HttpMethod.Get;
+        private Uri? RequestUri { get; init; }
+        private Version Version { get; init; } = HttpVersion.Version11;
+        private HttpVersionPolicy VersionPolicy { get; init; }
+        private List<KeyValuePair<string, IEnumerable<string>>> Headers { get; init; } = [];
+        private List<KeyValuePair<string, IEnumerable<string>>> ContentHeaders { get; init; } = [];
+        private byte[]? ContentBytes { get; init; }
+        private List<KeyValuePair<string, object?>> Options { get; init; } = [];
+
+        public static async Task<RequestSnapshot> CreateAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            byte[]? contentBytes = null;
+            var contentHeaders = new List<KeyValuePair<string, IEnumerable<string>>>();
+            if (request.Content is not null)
+            {
+                contentBytes = await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var header in request.Content.Headers)
+                {
+                    if (string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    contentHeaders.Add(new KeyValuePair<string, IEnumerable<string>>(header.Key, header.Value.ToArray()));
+                }
+            }
+
+            var headers = request.Headers
+                .Select(header => new KeyValuePair<string, IEnumerable<string>>(header.Key, header.Value.ToArray()))
+                .ToList();
+            var options = request.Options.Select(option => new KeyValuePair<string, object?>(option.Key, option.Value)).ToList();
+
+            return new RequestSnapshot
+            {
+                Method = request.Method,
+                RequestUri = request.RequestUri,
+                Version = request.Version,
+                VersionPolicy = request.VersionPolicy,
+                Headers = headers,
+                ContentHeaders = contentHeaders,
+                ContentBytes = contentBytes,
+                Options = options,
+            };
+        }
+
+        public HttpRequestMessage CreateRequest()
+        {
+            var request = new HttpRequestMessage(Method, RequestUri)
+            {
+                Version = Version,
+                VersionPolicy = VersionPolicy,
+            };
+            foreach (var header in Headers)
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            if (ContentBytes is not null)
+            {
+                var content = new ByteArrayContent(ContentBytes);
+                foreach (var header in ContentHeaders)
+                    content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                request.Content = content;
+            }
+            foreach (var option in Options)
+                request.Options.Set(new HttpRequestOptionsKey<object?>(option.Key), option.Value);
+            return request;
+        }
     }
 }
 

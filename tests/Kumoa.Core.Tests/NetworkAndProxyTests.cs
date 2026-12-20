@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using Kumoa.Core.Configuration;
 using Kumoa.Core.Llm;
@@ -76,11 +77,297 @@ public class ProxySettingsTests
     }
 
     [Fact]
-    public void ResolveProxy_UsesSystemProxyWhenDisabled_AndExplicitProxyOtherwise()
+    public void ResolveProxy_ReturnsNullWhenMasterSwitchOffOrUrlEmpty_AndExplicitProxyOtherwise()
     {
-        Assert.Same(HttpClient.DefaultProxy, ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("", true)));
+        Assert.Null(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("", true)));
+        Assert.Null(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("http://127.0.0.1:7890", true, Enabled: false)));
+        Assert.Null(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("not a proxy", true)));
         Assert.IsType<WebProxy>(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("socks5://127.0.0.1:1080", BypassLocal: false)));
         Assert.IsType<BypassLocalWebProxy>(ProxyHttpClientFactory.ResolveProxy(new ProxyOptions("http://127.0.0.1:7890", BypassLocal: true)));
+    }
+
+    [Fact]
+    public void ProxyPriorities_NormalizeUnknownValuesToPreferProxy()
+    {
+        Assert.Equal(ProxyPriorities.Always, ProxyPriorities.Normalize(" ALWAYS "));
+        Assert.Equal(ProxyPriorities.PreferProxy, ProxyPriorities.Normalize("prefer-proxy"));
+        Assert.Equal(ProxyPriorities.PreferDirect, ProxyPriorities.Normalize("prefer-direct"));
+        Assert.Equal(ProxyPriorities.PreferProxy, ProxyPriorities.Normalize(""));
+        Assert.Equal(ProxyPriorities.PreferProxy, ProxyPriorities.Normalize("unknown"));
+    }
+
+    [Fact]
+    public void ProxyOptions_FromSettings_RespectsMasterSwitchAndPriority()
+    {
+        var disabled = ProxyOptions.FromSettings(new SettingsModel
+        {
+            ProxyEnabled = false,
+            ProxyUrl = "http://127.0.0.1:7890",
+            ProxyPriority = ProxyPriorities.Always,
+        });
+        Assert.False(disabled.IsExplicit);
+        Assert.Null(ProxyHttpClientFactory.ResolveProxy(disabled));
+
+        var enabled = ProxyOptions.FromSettings(new SettingsModel
+        {
+            ProxyEnabled = true,
+            ProxyUrl = "http://127.0.0.1:7890",
+        });
+        Assert.True(enabled.IsExplicit);
+        Assert.Equal(ProxyPriorities.PreferProxy, enabled.NormalizedPriority);
+        Assert.NotNull(ProxyHttpClientFactory.ResolveProxy(enabled));
+    }
+
+    [Fact]
+    public async Task PreferProxy_UsesProxyWhenAvailable()
+    {
+        await using var proxy = new TinyHttpServer((_, _, _) => "via-proxy");
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{proxy.Port}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.PreferProxy);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(10));
+
+        var body = await client.GetStringAsync("http://example.invalid/resource");
+
+        Assert.Equal("via-proxy", body);
+        Assert.Equal(1, proxy.Hits);
+    }
+
+    [Fact]
+    public async Task PreferProxy_FallsBackToDirectWhenProxyUnavailable()
+    {
+        await using var target = new TinyHttpServer((_, _, _) => "direct");
+        var deadProxyPort = GetUnusedPort();
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{deadProxyPort}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.PreferProxy);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(10));
+
+        var body = await client.GetStringAsync($"http://127.0.0.1:{target.Port}/hello");
+
+        Assert.Equal("direct", body);
+        Assert.Equal(1, target.Hits);
+    }
+
+    [Fact]
+    public async Task AlwaysProxy_FailsWithoutFallingBackToDirect()
+    {
+        await using var target = new TinyHttpServer((_, _, _) => "direct");
+        var deadProxyPort = GetUnusedPort();
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{deadProxyPort}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.Always);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(5));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => client.GetStringAsync($"http://127.0.0.1:{target.Port}/"));
+        Assert.Equal(0, target.Hits);
+    }
+
+    [Fact]
+    public async Task PreferDirect_UsesDirectWhenAvailable()
+    {
+        await using var target = new TinyHttpServer((_, _, _) => "direct");
+        await using var proxy = new TinyHttpServer((_, _, _) => "via-proxy");
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{proxy.Port}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.PreferDirect);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(10));
+
+        var body = await client.GetStringAsync($"http://127.0.0.1:{target.Port}/");
+
+        Assert.Equal("direct", body);
+        Assert.Equal(1, target.Hits);
+        Assert.Equal(0, proxy.Hits);
+    }
+
+    [Fact]
+    public async Task PreferDirect_FallsBackToProxyWhenDirectFails()
+    {
+        await using var proxy = new TinyHttpServer((_, _, _) => "via-proxy");
+        var closedTargetPort = GetUnusedPort();
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{proxy.Port}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.PreferDirect);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(10));
+
+        var body = await client.GetStringAsync($"http://127.0.0.1:{closedTargetPort}/x");
+
+        Assert.Equal("via-proxy", body);
+        Assert.Equal(1, proxy.Hits);
+    }
+
+    [Fact]
+    public async Task ProxyFailover_ReplaysRequestBodyOnFallback()
+    {
+        await using var target = new TinyHttpServer((method, _, body) => $"{method}:{body}");
+        var deadProxyPort = GetUnusedPort();
+        var options = new ProxyOptions(
+            $"http://127.0.0.1:{deadProxyPort}",
+            BypassLocal: false,
+            Enabled: true,
+            Priority: ProxyPriorities.PreferProxy);
+        using var client = ProxyHttpClientFactory.CreateHttpClient(options, TimeSpan.FromSeconds(10));
+
+        using var response = await client.PostAsync(
+            $"http://127.0.0.1:{target.Port}/submit",
+            new StringContent("payload-123", Encoding.UTF8, "text/plain"));
+        var text = await response.Content.ReadAsStringAsync();
+
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal("POST:payload-123", text);
+    }
+
+    private static int GetUnusedPort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    private sealed class TinyHttpServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly Func<string, string, string, string> _respond;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _loop;
+        private int _hits;
+        private string _lastBody = string.Empty;
+
+        public TinyHttpServer(Func<string, string, string, string> respond)
+        {
+            _respond = respond;
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _loop = Task.Run(AcceptLoopAsync);
+        }
+
+        public int Port { get; }
+        public int Hits => Volatile.Read(ref _hits);
+        public string LastBody => Volatile.Read(ref _lastBody);
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(_cts.Token);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+                {
+                    break;
+                }
+                _ = Task.Run(() => HandleAsync(client));
+            }
+        }
+
+        private async Task HandleAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    using var stream = client.GetStream();
+                    var buffer = new byte[8192];
+                    var total = 0;
+                    var headerEnd = -1;
+                    while (headerEnd < 0 && total < buffer.Length)
+                    {
+                        var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total));
+                        if (read == 0)
+                            return;
+                        total += read;
+                        headerEnd = FindHeaderEnd(buffer, total);
+                    }
+
+                    var headerLength = headerEnd >= 0 ? headerEnd : total;
+                    var headerText = Encoding.ASCII.GetString(buffer, 0, headerLength);
+                    var lines = headerText.Split("\r\n");
+                    var requestLine = lines[0].Split(' ');
+                    var method = requestLine.ElementAtOrDefault(0) ?? "GET";
+                    var target = requestLine.ElementAtOrDefault(1) ?? "/";
+                    var contentLength = 0;
+                    foreach (var line in lines.Skip(1))
+                    {
+                        if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase) &&
+                            int.TryParse(line["Content-Length:".Length..].Trim(), out var length))
+                        {
+                            contentLength = length;
+                        }
+                    }
+
+                    var bodyStart = headerEnd >= 0 ? headerEnd + 4 : total;
+                    var bodyBuffer = new byte[contentLength];
+                    var available = Math.Min(contentLength, total - bodyStart);
+                    if (available > 0)
+                        Array.Copy(buffer, bodyStart, bodyBuffer, 0, available);
+                    var offset = available;
+                    while (offset < contentLength)
+                    {
+                        var read = await stream.ReadAsync(bodyBuffer.AsMemory(offset, contentLength - offset));
+                        if (read == 0)
+                            break;
+                        offset += read;
+                    }
+                    var body = Encoding.UTF8.GetString(bodyBuffer, 0, offset);
+                    Volatile.Write(ref _lastBody, body);
+                    Interlocked.Increment(ref _hits);
+
+                    var payload = Encoding.UTF8.GetBytes(_respond(method, target, body));
+                    var header = Encoding.ASCII.GetBytes(
+                        $"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(header);
+                    await stream.WriteAsync(payload);
+                    await stream.FlushAsync();
+                }
+                catch
+                {
+                    // Test server is best effort; the assertion observes missing responses.
+                }
+            }
+        }
+
+        private static int FindHeaderEnd(byte[] buffer, int length)
+        {
+            for (var i = 0; i <= length - 4; i++)
+            {
+                if (buffer[i] == (byte)'\r' && buffer[i + 1] == (byte)'\n' &&
+                    buffer[i + 2] == (byte)'\r' && buffer[i + 3] == (byte)'\n')
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            try
+            {
+                await _loop;
+            }
+            catch
+            {
+                // Ignore shutdown errors in tests.
+            }
+            _cts.Dispose();
+        }
     }
 
     [Fact]
@@ -151,7 +438,9 @@ public class SettingsStoreTests
             BrowserRenderFallback = false,
             AutoAnalyzeAfterImport = true,
             GitHubToken = "ghp_secret",
+            ProxyEnabled = true,
             ProxyUrl = "socks5://127.0.0.1:1080",
+            ProxyPriority = ProxyPriorities.Always,
             ProxyBypassLocal = false,
         };
         store.SaveSettings(settings);
@@ -165,12 +454,49 @@ public class SettingsStoreTests
         Assert.True(loaded.AutoAnalyzeAfterImport);
         Assert.Equal("ghp_secret", loaded.GitHubToken);
         Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);
+        Assert.True(loaded.ProxyEnabled);
+        Assert.Equal(ProxyPriorities.Always, loaded.ProxyPriority);
         Assert.False(loaded.ProxyBypassLocal);
 
         if (!OperatingSystem.IsWindows())
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(temp.Path, "settings.json")));
         }
+    }
+
+    [Fact]
+    public void SettingsStore_MigratesLegacySettingsWithoutProxyEnabled()
+    {
+        using var temp = new TempDirectory();
+        var paths = new AppPaths(temp.Path);
+        Directory.CreateDirectory(temp.Path);
+        File.WriteAllText(paths.SettingsPath, """{"language":"zh-CN","theme":"Dark","proxyUrl":"http://127.0.0.1:7890"}""");
+        var store = new SettingsStore(paths);
+
+        var loaded = store.LoadSettings();
+
+        Assert.True(loaded.ProxyEnabled);
+        Assert.Equal("http://127.0.0.1:7890", loaded.ProxyUrl);
+        Assert.Equal(ProxyPriorities.PreferProxy, loaded.ProxyPriority);
+    }
+
+    [Fact]
+    public void SettingsStore_PreservesExplicitlyDisabledProxy()
+    {
+        using var temp = new TempDirectory();
+        var store = new SettingsStore(new AppPaths(temp.Path));
+        store.SaveSettings(new SettingsModel
+        {
+            ProxyEnabled = false,
+            ProxyUrl = "http://127.0.0.1:7890",
+            ProxyPriority = ProxyPriorities.PreferDirect,
+        });
+
+        var loaded = store.LoadSettings();
+
+        Assert.False(loaded.ProxyEnabled);
+        Assert.Equal("http://127.0.0.1:7890", loaded.ProxyUrl);
+        Assert.Equal(ProxyPriorities.PreferDirect, loaded.ProxyPriority);
     }
 
     [Fact]

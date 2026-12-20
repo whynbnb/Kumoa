@@ -439,8 +439,14 @@ public sealed class SettingsModel
     /// <summary>Maximum number of concurrent GitHub API requests (1–8, default 1 = serial).</summary>
     public int GitHubConcurrency { get; set; } = 1;
 
-    /// <summary>Optional explicit proxy URL (http, https, socks5). Empty means use the system proxy.</summary>
+    /// <summary>Master switch for the outbound proxy. When false every request connects directly.</summary>
+    public bool ProxyEnabled { get; set; }
+
+    /// <summary>Optional explicit proxy URL (http, https, socks5) used when <see cref="ProxyEnabled"/> is true.</summary>
     public string ProxyUrl { get; set; } = string.Empty;
+
+    /// <summary>Proxy priority: always, prefer-proxy (fallback direct) or prefer-direct (fallback proxy).</summary>
+    public string ProxyPriority { get; set; } = "prefer-proxy";
 
     /// <summary>When true, localhost and private LAN addresses bypass the explicit proxy.</summary>
     public bool ProxyBypassLocal { get; set; } = true;

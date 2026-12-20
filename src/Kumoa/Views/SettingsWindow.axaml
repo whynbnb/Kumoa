@@ -395,27 +395,81 @@
                   </StackPanel>
                 </Border>
 
-                <StackPanel Spacing="5">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="{DynamicResource ProxyUrlLabel}" FontSize="13" FontWeight="Medium"
-                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyUrlHint}" />
-                  </StackPanel>
-                  <TextBox Text="{Binding ProxyUrlInput, Mode=TwoWay}" PlaceholderText="{DynamicResource ProxyUrlPlaceholder}"
-                           FontFamily="{DynamicResource KumoaMonoFont}" />
-                </StackPanel>
-
-                <Border Classes="divider" />
-
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource ProxyBypassLocal}" FontSize="13"
+                    <TextBlock Text="{DynamicResource ProxyEnableLabel}" FontSize="13" FontWeight="Medium"
                                Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyBypassLocalDesc}" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyEnableDesc}" />
                   </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProxyBypassLocal, Mode=TwoWay}" VerticalAlignment="Center"
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProxyEnabledInput, Mode=TwoWay}" VerticalAlignment="Center"
                                 OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
                 </Grid>
+
+                <Border Classes="divider" IsVisible="{Binding ProxyEnabledInput}" />
+
+                <StackPanel Spacing="12" IsVisible="{Binding ProxyEnabledInput}">
+                  <StackPanel Spacing="5">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{DynamicResource ProxyUrlLabel}" FontSize="13" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyUrlHint}" />
+                    </StackPanel>
+                    <TextBox Text="{Binding ProxyUrlInput, Mode=TwoWay}" PlaceholderText="{DynamicResource ProxyUrlPlaceholder}"
+                             FontFamily="{DynamicResource KumoaMonoFont}" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="7">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{DynamicResource ProxyPriorityLabel}" FontSize="13" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyPriorityHint}" />
+                    </StackPanel>
+                    <StackPanel Spacing="8">
+                      <RadioButton Classes="choice" GroupName="ProxyPriorityChoice"
+                                   Command="{Binding SelectProxyPriorityCommand}" CommandParameter="always"
+                                   IsChecked="{Binding IsProxyPriorityAlways, Mode=OneWay}">
+                        <StackPanel Spacing="2" Margin="0,0,22,0">
+                          <TextBlock Text="{DynamicResource ProxyPriorityAlways}" FontSize="13" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <TextBlock Text="{DynamicResource ProxyPriorityAlwaysDesc}" FontSize="12"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </RadioButton>
+                      <RadioButton Classes="choice" GroupName="ProxyPriorityChoice"
+                                   Command="{Binding SelectProxyPriorityCommand}" CommandParameter="prefer-proxy"
+                                   IsChecked="{Binding IsProxyPriorityPreferProxy, Mode=OneWay}">
+                        <StackPanel Spacing="2" Margin="0,0,22,0">
+                          <TextBlock Text="{DynamicResource ProxyPriorityPreferProxy}" FontSize="13" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <TextBlock Text="{DynamicResource ProxyPriorityPreferProxyDesc}" FontSize="12"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </RadioButton>
+                      <RadioButton Classes="choice" GroupName="ProxyPriorityChoice"
+                                   Command="{Binding SelectProxyPriorityCommand}" CommandParameter="prefer-direct"
+                                   IsChecked="{Binding IsProxyPriorityPreferDirect, Mode=OneWay}">
+                        <StackPanel Spacing="2" Margin="0,0,22,0">
+                          <TextBlock Text="{DynamicResource ProxyPriorityPreferDirect}" FontSize="13" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <TextBlock Text="{DynamicResource ProxyPriorityPreferDirectDesc}" FontSize="12"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </RadioButton>
+                    </StackPanel>
+                  </StackPanel>
+
+                  <Border Classes="divider" />
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <TextBlock Text="{DynamicResource ProxyBypassLocal}" FontSize="13"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ProxyBypassLocalDesc}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProxyBypassLocal, Mode=TwoWay}" VerticalAlignment="Center"
+                                  OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                  </Grid>
+                </StackPanel>
 
                 <Border Classes="resultBanner" Classes.error="{Binding ProxyStatusIsError}" IsVisible="{Binding HasProxyStatus}">
                   <TextBlock Text="{Binding ProxyStatusMessage}" TextWrapping="Wrap" />
@@ -423,7 +477,8 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Classes="primary" Command="{Binding SaveProxySettingsCommand}" Content="{DynamicResource ProxySave}" />
-                  <Button Classes="ghost" Command="{Binding ClearProxySettingsCommand}" Content="{DynamicResource ProxyClear}" />
+                  <Button Classes="ghost" Command="{Binding ClearProxySettingsCommand}" Content="{DynamicResource ProxyClear}"
+                          IsVisible="{Binding ProxyEnabledInput}" />
                 </StackPanel>
               </StackPanel>
             </Border>

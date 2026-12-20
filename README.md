@@ -18,7 +18,7 @@ Kumoa is a local-first, AI-assisted desktop bookmark manager built with **.NET 1
 - GitHub repository enrichment (stars, forks, language, license, topics, latest release / tag / commit, README) with DMCA handling: HTTP 451 skips the LLM, adds a `DMCA` tag and preserves all other tags.
 - Link health checks, offline reader, full backup / restore, HTML / CSV / Markdown export, daily and manual snapshots, bulk cleanup.
 - Manual link cleanup (never automatic): quick mode or a deep panel with selectable styles/rules, live preview, tracking-parameter removal and GitHub repository-root normalization.
-- HTTP / HTTPS / SOCKS5 proxy with local / LAN bypass; API keys, GitHub token and proxy credentials are encrypted at rest with AES-256-GCM.
+- HTTP / HTTPS / SOCKS5 proxy with a master switch, proxy-priority fallback routing (proxy-only / proxy-first / direct-first) and local / LAN bypass; API keys, GitHub token and proxy credentials are encrypted at rest with AES-256-GCM.
 - Clean Chinese / English interface with system / light / dark themes.
 
 ## Documentation

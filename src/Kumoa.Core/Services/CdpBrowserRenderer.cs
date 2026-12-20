@@ -214,7 +214,7 @@ public sealed class CdpBrowserRenderer : IBrowserPageRenderer
         if (OperatingSystem.IsLinux() && Environment.UserName == "root")
             args.Add("--no-sandbox");
 
-        if (ProxySettingsValidator.TryNormalize(_proxy.Url, out _, out var proxyUri) && proxyUri is not null)
+        if (_proxy.IsExplicit && ProxySettingsValidator.TryNormalize(_proxy.Url, out _, out var proxyUri) && proxyUri is not null)
         {
             var scheme = proxyUri.Scheme.ToLowerInvariant() switch
             {

@@ -214,18 +214,30 @@
 
   <!-- Settings: network proxy -->
   <x:String x:Key="ProxyTitle">网络代理</x:String>
-  <x:String x:Key="ProxySubtitle">HTTP / HTTPS / SOCKS5 代理</x:String>
+  <x:String x:Key="ProxySubtitle">代理总开关与优先级（HTTP / HTTPS / SOCKS5）</x:String>
   <x:String x:Key="ProxyUrlLabel">代理地址</x:String>
   <x:String x:Key="ProxyUrlPlaceholder">http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</x:String>
-  <x:String x:Key="ProxyUrlHint">支持 http、https、socks5 和 socks5h；认证信息可写为 scheme://user:password@host:port，保存时会随代理地址一起加密。socks5 与 socks5h 都由代理解析域名。留空则使用 HTTP_PROXY / HTTPS_PROXY 等环境变量。</x:String>
+  <x:String x:Key="ProxyUrlHint">支持 http、https、socks5 和 socks5h；认证信息可写为 scheme://user:password@host:port，保存时会随代理地址一起加密。socks5 与 socks5h 都由代理解析域名。关闭上方代理开关后将不再使用任何代理，所有请求直接连接。</x:String>
+  <x:String x:Key="ProxyEnableLabel">启用代理</x:String>
+  <x:String x:Key="ProxyEnableDesc">代理总开关。关闭后所有模型请求、GitHub API 与网页抓取都直接连接，不再使用代理（包括系统或环境变量代理）。</x:String>
+  <x:String x:Key="ProxyPriorityLabel">代理优先级</x:String>
+  <x:String x:Key="ProxyPriorityHint">选择代理与直连的使用顺序；前一方式连接失败时按所选项回退到另一种方式。</x:String>
+  <x:String x:Key="ProxyPriorityAlways">全部走代理</x:String>
+  <x:String x:Key="ProxyPriorityAlwaysDesc">所有请求都经由代理，代理不可用时直接失败，不回退直连。</x:String>
+  <x:String x:Key="ProxyPriorityPreferProxy">优先走代理，失败回退直连</x:String>
+  <x:String x:Key="ProxyPriorityPreferProxyDesc">先通过代理连接，代理连接失败时自动改用直连重试。</x:String>
+  <x:String x:Key="ProxyPriorityPreferDirect">优先不走代理，失败回退代理</x:String>
+  <x:String x:Key="ProxyPriorityPreferDirectDesc">先直连，直连失败时自动改用代理重试。</x:String>
+  <x:String x:Key="ProxyUrlRequiredWhenEnabled">启用代理时需要填写代理地址。</x:String>
+  <x:String x:Key="ProxyEnabledNoUrlStatus">代理已启用，但尚未填写代理地址，请求将直接连接。</x:String>
   <x:String x:Key="ProxyBypassLocal">本地和局域网地址绕过代理</x:String>
   <x:String x:Key="ProxyBypassLocalDesc">访问 localhost、127.0.0.1、::1 以及 10.x、172.16–31.x、192.168.x 等内网地址时不经过代理，适合局域网内的模型服务。</x:String>
   <x:String x:Key="ProxySave">保存</x:String>
   <x:String x:Key="ProxyClear">关闭代理</x:String>
   <x:String x:Key="ProxySaved">代理设置已保存并立即生效。</x:String>
-  <x:String x:Key="ProxyCleared">已关闭显式代理，将使用系统网络设置。</x:String>
-  <x:String x:Key="ProxyDisabledStatus">当前未启用代理，使用系统默认网络设置。</x:String>
-  <x:String x:Key="ProxyEnabledStatusFormat">当前代理：{0}</x:String>
+  <x:String x:Key="ProxyCleared">已关闭代理，所有请求将直接连接。</x:String>
+  <x:String x:Key="ProxyDisabledStatus">当前未启用代理，所有请求直接连接。</x:String>
+  <x:String x:Key="ProxyEnabledStatusFormat">当前代理：{0} · {1}</x:String>
   <x:String x:Key="ProxyUrlInvalid">代理地址无效。示例：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080</x:String>
   <x:String x:Key="ProxyScopeHint">代理会同时用于模型请求、GitHub API 与网页信息抓取，包括“模型服务”和“GitHub”中的连接测试。保存后下一次请求立即生效，无需重启。</x:String>
 

@@ -327,9 +327,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string StatusProxyText => string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl)
-        ? _loc.Get("StatusProxyOff")
-        : _loc.Get("StatusProxyOn");
+    public string StatusProxyText => _services.Settings.ProxyEnabled &&
+                                    !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl)
+        ? _loc.Get("StatusProxyOn")
+        : _loc.Get("StatusProxyOff");
 
     public string StatusVersionText => _loc.Format("StatusVersionFormat", AppVersion);
 

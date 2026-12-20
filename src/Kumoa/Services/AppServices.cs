@@ -91,12 +91,16 @@ public sealed class AppServices
     public void UpdateSettings(Action<SettingsModel> mutate)
     {
         var previousProxyUrl = Settings.ProxyUrl;
+        var previousProxyEnabled = Settings.ProxyEnabled;
+        var previousProxyPriority = ProxyPriorities.Normalize(Settings.ProxyPriority);
         var previousBypassLocal = Settings.ProxyBypassLocal;
         var previousGitHubConcurrency = Settings.GitHubConcurrency;
         var previousAnalysisConcurrency = Settings.AnalysisConcurrency;
         mutate(Settings);
         Store.SaveSettings(Settings);
         if (!string.Equals(previousProxyUrl, Settings.ProxyUrl, StringComparison.Ordinal) ||
+            previousProxyEnabled != Settings.ProxyEnabled ||
+            previousProxyPriority != ProxyPriorities.Normalize(Settings.ProxyPriority) ||
             previousBypassLocal != Settings.ProxyBypassLocal)
         {
             RebuildNetworkServices();
@@ -163,7 +167,9 @@ public sealed class AppServices
         Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
         Settings.AnalysisConcurrency = incoming.AnalysisConcurrency is >= 1 and <= 8 ? incoming.AnalysisConcurrency : 3;
         Settings.GitHubConcurrency = incoming.GitHubConcurrency is >= 1 and <= 8 ? incoming.GitHubConcurrency : 1;
+        Settings.ProxyEnabled = incoming.ProxyEnabled;
         Settings.ProxyUrl = incoming.ProxyUrl ?? string.Empty;
+        Settings.ProxyPriority = ProxyPriorities.Normalize(incoming.ProxyPriority);
         Settings.ProxyBypassLocal = incoming.ProxyBypassLocal;
         Settings.CustomAnalysisPrompt = incoming.CustomAnalysisPrompt ?? string.Empty;
         Settings.AnalysisCategories = [.. incoming.AnalysisCategories ?? []];

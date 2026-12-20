@@ -1,5 +1,6 @@
 using Kumoa.Core.Configuration;
 using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
 
 namespace Kumoa.Core.Tests;
 
@@ -11,7 +12,9 @@ public class ConfigBundleTests
         Theme = "Dark",
         ActiveProviderId = "p1",
         GitHubToken = "ghp_secret",
+        ProxyEnabled = true,
         ProxyUrl = "socks5://alice:p%40ss@proxy.example:1080",
+        ProxyPriority = ProxyPriorities.PreferDirect,
         ProxyBypassLocal = false,
         CustomAnalysisPrompt = "focus on audience",
         AnalysisCategories = ["Tools", "Learning"],
@@ -45,6 +48,8 @@ public class ConfigBundleTests
         Assert.Equal("1.4.0", bundle.AppVersion);
         Assert.False(bundle.IncludesSecrets);
         Assert.Equal("socks5://proxy.example:1080", bundle.Settings.ProxyUrl);
+        Assert.True(bundle.Settings.ProxyEnabled);
+        Assert.Equal(ProxyPriorities.PreferDirect, bundle.Settings.ProxyPriority);
         Assert.Equal(string.Empty, bundle.Settings.GitHubToken);
         Assert.Equal("focus on audience", bundle.Settings.CustomAnalysisPrompt);
         Assert.Equal(["Tools", "Learning"], bundle.Settings.AnalysisCategories);
@@ -141,6 +146,25 @@ public class ConfigBundleTests
         Assert.Equal(result.Providers.Providers[0].Id, result.Settings.ActiveProviderId);
         Assert.Equal(string.Empty, result.Settings.GitHubToken); // includes secrets -> do not reuse current token
         Assert.Equal(0, result.PreservedSecrets);
+    }
+
+    [Fact]
+    public void Parse_LegacyBundleWithoutProxyEnabled_EnablesProxyWhenUrlPresent()
+    {
+        const string json = """
+        {
+          "formatVersion": 1,
+          "includesSecrets": false,
+          "settings": {
+            "proxyUrl": "http://127.0.0.1:7890"
+          }
+        }
+        """;
+
+        var bundle = ConfigBundleService.Parse(json);
+
+        Assert.True(bundle.Settings.ProxyEnabled);
+        Assert.Equal(ProxyPriorities.PreferProxy, bundle.Settings.ProxyPriority);
     }
 
     [Fact]

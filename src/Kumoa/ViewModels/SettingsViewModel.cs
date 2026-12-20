@@ -85,8 +85,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         GitHubTokenInput = services.Settings.GitHubToken;
         HasSavedGitHubToken = !string.IsNullOrWhiteSpace(services.Settings.GitHubToken);
         ProxyUrlInput = services.Settings.ProxyUrl;
+        ProxyEnabledInput = services.Settings.ProxyEnabled;
+        ProxyPriorityInput = ProxyPriorities.Normalize(services.Settings.ProxyPriority);
         ProxyBypassLocal = services.Settings.ProxyBypassLocal;
-        HasSavedProxy = !string.IsNullOrWhiteSpace(services.Settings.ProxyUrl);
+        HasSavedProxy = IsProxyActive(services.Settings);
         CustomCategoriesText = string.Join(Environment.NewLine, services.Settings.AnalysisCategories);
         CustomPromptText = services.Settings.CustomAnalysisPrompt;
         AnalysisConcurrencyInput = services.Settings.AnalysisConcurrency.ToString(CultureInfo.InvariantCulture);
@@ -780,7 +782,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ---------------------------------------------------------------------
 
     [ObservableProperty]
+    public partial bool ProxyEnabledInput { get; set; }
+
+    [ObservableProperty]
     public partial string ProxyUrlInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ProxyPriorityInput { get; set; } = ProxyPriorities.PreferProxy;
 
     [ObservableProperty]
     public partial bool ProxyBypassLocal { get; set; }
@@ -800,9 +808,35 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool ProxyConfigured => HasSavedProxy;
     public bool ProxyNotConfigured => !HasSavedProxy;
 
-    public string ProxyCurrentStatusText => HasSavedProxy
-        ? _loc.Format("ProxyEnabledStatusFormat", _services.Settings.ProxyUrl)
-        : _loc.Get("ProxyDisabledStatus");
+    public bool IsProxyPriorityAlways => ProxyPriorities.Normalize(ProxyPriorityInput) == ProxyPriorities.Always;
+    public bool IsProxyPriorityPreferProxy => ProxyPriorities.Normalize(ProxyPriorityInput) == ProxyPriorities.PreferProxy;
+    public bool IsProxyPriorityPreferDirect => ProxyPriorities.Normalize(ProxyPriorityInput) == ProxyPriorities.PreferDirect;
+
+    public string ProxyCurrentStatusText
+    {
+        get
+        {
+            var settings = _services.Settings;
+            if (!settings.ProxyEnabled)
+                return _loc.Get("ProxyDisabledStatus");
+            if (string.IsNullOrWhiteSpace(settings.ProxyUrl))
+                return _loc.Get("ProxyEnabledNoUrlStatus");
+            return _loc.Format(
+                "ProxyEnabledStatusFormat",
+                settings.ProxyUrl,
+                ProxyPriorityLabel(settings.ProxyPriority));
+        }
+    }
+
+    private static bool IsProxyActive(SettingsModel settings)
+        => settings.ProxyEnabled && !string.IsNullOrWhiteSpace(settings.ProxyUrl);
+
+    private string ProxyPriorityLabel(string priority) => ProxyPriorities.Normalize(priority) switch
+    {
+        ProxyPriorities.Always => _loc.Get("ProxyPriorityAlways"),
+        ProxyPriorities.PreferDirect => _loc.Get("ProxyPriorityPreferDirect"),
+        _ => _loc.Get("ProxyPriorityPreferProxy"),
+    };
 
     partial void OnHasSavedProxyChanged(bool value)
     {
@@ -811,7 +845,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ProxyNotConfigured));
     }
 
+    partial void OnProxyPriorityInputChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsProxyPriorityAlways));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferProxy));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferDirect));
+    }
+
     partial void OnProxyUrlInputChanged(string value)
+    {
+        if (HasProxyStatus)
+        {
+            ProxyStatusMessage = string.Empty;
+            HasProxyStatus = false;
+        }
+    }
+
+    partial void OnProxyEnabledInputChanged(bool value)
     {
         if (HasProxyStatus)
         {
@@ -829,15 +879,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         UpdateSettingsSafely(s => s.ProxyBypassLocal = value);
     }
 
+    [RelayCommand]
+    private void SelectProxyPriority(string priority)
+        => ProxyPriorityInput = ProxyPriorities.Normalize(priority);
+
     private void RefreshProxyState()
     {
         _initializingSettings = true;
+        ProxyEnabledInput = _services.Settings.ProxyEnabled;
+        ProxyUrlInput = _services.Settings.ProxyUrl;
+        ProxyPriorityInput = ProxyPriorities.Normalize(_services.Settings.ProxyPriority);
         ProxyBypassLocal = _services.Settings.ProxyBypassLocal;
         _initializingSettings = false;
-        HasSavedProxy = !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl);
+        HasSavedProxy = IsProxyActive(_services.Settings);
         OnPropertyChanged(nameof(ProxyCurrentStatusText));
         OnPropertyChanged(nameof(ProxyConfigured));
         OnPropertyChanged(nameof(ProxyNotConfigured));
+        OnPropertyChanged(nameof(IsProxyPriorityAlways));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferProxy));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferDirect));
     }
 
     [RelayCommand]
@@ -852,12 +912,22 @@ public sealed partial class SettingsViewModel : ObservableObject
             HasProxyStatus = true;
             return;
         }
+        if (ProxyEnabledInput && normalized.Length == 0)
+        {
+            ProxyStatusMessage = _loc.Get("ProxyUrlRequiredWhenEnabled");
+            ProxyStatusIsError = true;
+            HasProxyStatus = true;
+            return;
+        }
 
+        var priority = ProxyPriorities.Normalize(ProxyPriorityInput);
         try
         {
             _services.UpdateSettings(s =>
             {
+                s.ProxyEnabled = ProxyEnabledInput;
                 s.ProxyUrl = normalized;
+                s.ProxyPriority = priority;
                 s.ProxyBypassLocal = ProxyBypassLocal;
             });
         }
@@ -870,8 +940,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         ProxyUrlInput = normalized;
-        HasSavedProxy = normalized.Length > 0;
-        ProxyStatusMessage = _loc.Get(normalized.Length > 0 ? "ProxySaved" : "ProxyCleared");
+        ProxyPriorityInput = priority;
+        HasSavedProxy = ProxyEnabledInput && normalized.Length > 0;
+        ProxyStatusMessage = _loc.Get(ProxyEnabledInput ? "ProxySaved" : "ProxyCleared");
         ProxyStatusIsError = false;
         HasProxyStatus = true;
     }
@@ -880,9 +951,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void ClearProxySettings()
     {
         ProxyUrlInput = string.Empty;
+        ProxyEnabledInput = false;
         try
         {
-            _services.UpdateSettings(s => s.ProxyUrl = string.Empty);
+            _services.UpdateSettings(s =>
+            {
+                s.ProxyEnabled = false;
+                s.ProxyUrl = string.Empty;
+            });
         }
         catch (Exception ex)
         {
@@ -1157,9 +1233,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         BrowserRenderFallback = _services.Settings.BrowserRenderFallback;
         GitHubTokenInput = _services.Settings.GitHubToken;
         HasSavedGitHubToken = !string.IsNullOrWhiteSpace(_services.Settings.GitHubToken);
+        ProxyEnabledInput = _services.Settings.ProxyEnabled;
         ProxyUrlInput = _services.Settings.ProxyUrl;
+        ProxyPriorityInput = ProxyPriorities.Normalize(_services.Settings.ProxyPriority);
         ProxyBypassLocal = _services.Settings.ProxyBypassLocal;
-        HasSavedProxy = !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl);
+        HasSavedProxy = IsProxyActive(_services.Settings);
         CustomCategoriesText = string.Join(Environment.NewLine, _services.Settings.AnalysisCategories);
         CustomPromptText = _services.Settings.CustomAnalysisPrompt;
         AnalysisConcurrencyInput = _services.Settings.AnalysisConcurrency.ToString(CultureInfo.InvariantCulture);
@@ -1174,6 +1252,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ProxyCurrentStatusText));
         OnPropertyChanged(nameof(ProxyConfigured));
         OnPropertyChanged(nameof(ProxyNotConfigured));
+        OnPropertyChanged(nameof(IsProxyPriorityAlways));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferProxy));
+        OnPropertyChanged(nameof(IsProxyPriorityPreferDirect));
         OnPropertyChanged(nameof(GitHubTokenStatusText));
         OnPropertyChanged(nameof(GitHubTokenIsConfigured));
         OnPropertyChanged(nameof(GitHubTokenIsNotConfigured));

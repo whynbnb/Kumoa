@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kumoa.Core.Models;
+using Kumoa.Core.Networking;
 
 namespace Kumoa.Core.Configuration;
 
@@ -88,6 +89,13 @@ public static class ConfigBundleService
         if (bundle.FormatVersion <= 0 || bundle.FormatVersion > CurrentFormatVersion)
             throw new InvalidDataException($"Unsupported configuration format version: {bundle.FormatVersion}.");
         bundle.Settings ??= new SettingsModel();
+        // Older bundles enabled the proxy implicitly whenever ProxyUrl was non-empty.
+        if (!HasSettingsProperty(json, "proxyEnabled") &&
+            !string.IsNullOrWhiteSpace(bundle.Settings.ProxyUrl))
+        {
+            bundle.Settings.ProxyEnabled = true;
+        }
+        bundle.Settings.ProxyPriority = ProxyPriorities.Normalize(bundle.Settings.ProxyPriority);
         bundle.Providers ??= new ProviderStore();
         bundle.Providers.Providers ??= [];
         return bundle;
@@ -127,6 +135,7 @@ public static class ConfigBundleService
         if (settings.GitHubConcurrency is < 1 or > 8)
             settings.GitHubConcurrency = 1;
         settings.ProxyUrl ??= string.Empty;
+        settings.ProxyPriority = ProxyPriorities.Normalize(settings.ProxyPriority);
         settings.CustomAnalysisPrompt ??= string.Empty;
         settings.AnalysisCategories = (settings.AnalysisCategories ?? [])
             .Select(c => (c ?? string.Empty).Trim())
@@ -186,6 +195,32 @@ public static class ConfigBundleService
         return at < 0 ? proxyUrl : proxyUrl[..(schemeEnd + 3)] + rest[(at + 1)..];
     }
 
+    private static bool HasSettingsProperty(string json, string propertyName)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (!string.Equals(property.Name, "settings", StringComparison.OrdinalIgnoreCase) ||
+                    property.Value.ValueKind != JsonValueKind.Object)
+                    continue;
+                foreach (var nested in property.Value.EnumerateObject())
+                {
+                    if (string.Equals(nested.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Invalid JSON is reported by the caller through normal parsing.
+        }
+        return false;
+    }
+
     private static SettingsModel CloneSettings(SettingsModel source) => new()
     {
         Language = source.Language,
@@ -197,7 +232,9 @@ public static class ConfigBundleService
         GitHubToken = source.GitHubToken,
         AnalysisConcurrency = source.AnalysisConcurrency is >= 1 and <= 8 ? source.AnalysisConcurrency : 3,
         GitHubConcurrency = source.GitHubConcurrency is >= 1 and <= 8 ? source.GitHubConcurrency : 1,
+        ProxyEnabled = source.ProxyEnabled,
         ProxyUrl = source.ProxyUrl,
+        ProxyPriority = ProxyPriorities.Normalize(source.ProxyPriority),
         ProxyBypassLocal = source.ProxyBypassLocal,
         CustomAnalysisPrompt = source.CustomAnalysisPrompt,
         AnalysisCategories = [.. source.AnalysisCategories ?? []],

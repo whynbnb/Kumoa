@@ -69,6 +69,30 @@ public class LinkRepositoryTests
     }
 
     [Fact]
+    public void LinkRecord_ContentEquals_SkipsUnchangedReloads_AndDetectsChanges()
+    {
+        var link = LinkFactory.CreateManual("https://github.com/octo/demo", "demo", "Folder", "Notes", ["tag"]);
+        link.Summary = "Summary";
+        link.AnalyzedAtUtc = DateTimeOffset.Parse("2026-12-19T10:00:00Z");
+        link.GitHubLanguages = [new GitHubLanguageShare("C#", 100), new GitHubLanguageShare("Shell", 50)];
+        link.Tags = ["github", "C#", "tag"];
+
+        var reloaded = link.Clone();
+        Assert.True(link.ContentEquals(reloaded));
+
+        reloaded.Summary = "Updated summary";
+        Assert.False(link.ContentEquals(reloaded));
+
+        reloaded = link.Clone();
+        reloaded.GitHubLanguages = [new GitHubLanguageShare("C#", 100)];
+        Assert.False(link.ContentEquals(reloaded));
+
+        reloaded = link.Clone();
+        reloaded.Tags = ["github", "tag", "C#"];
+        Assert.False(link.ContentEquals(reloaded));
+    }
+
+    [Fact]
     public async Task UpdateGitHub_SortsLanguages_AndFallsBackToTopLanguage()
     {
         using var temp = new TempDirectory();

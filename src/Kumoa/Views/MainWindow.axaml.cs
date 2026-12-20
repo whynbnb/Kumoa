@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private Point _linkDragStartPoint;
     private string? _scrollAnchorId;
     private double _scrollAnchorTop;
+    private int _scrollAnchorGeneration;
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -174,6 +175,7 @@ public partial class MainWindow : Window
     private void CaptureLinkListAnchor()
     {
         _scrollAnchorId = null;
+        _scrollAnchorGeneration++;
         var anchor = FindTopVisibleLinkContainer();
         if (anchor is null)
             return;
@@ -186,18 +188,23 @@ public partial class MainWindow : Window
     {
         var anchorId = _scrollAnchorId;
         var anchorTop = _scrollAnchorTop;
+        var generation = _scrollAnchorGeneration;
         _scrollAnchorId = null;
         if (anchorId is null)
             return;
-        RestoreLinkListAnchorStep(anchorId, anchorTop, attempt: 0);
+        RestoreLinkListAnchorStep(anchorId, anchorTop, generation, attempt: 0);
     }
 
-    private void RestoreLinkListAnchorStep(string anchorId, double anchorTop, int attempt)
+    private void RestoreLinkListAnchorStep(string anchorId, double anchorTop, int generation, int attempt)
     {
         // ContextIdle runs after layout/render, so container positions and scroll extent are up to date.
         Dispatcher.UIThread.Post(() =>
         {
             if (_viewModel is null)
+                return;
+            // Several analysis completions can update the list before the layout pass runs. Only the
+            // newest capture may adjust the offset; older queued restores would fight over stale positions.
+            if (generation != _scrollAnchorGeneration)
                 return;
             var scrollViewer = FindLinkListScrollViewer();
             if (scrollViewer is null)
@@ -217,7 +224,7 @@ public partial class MainWindow : Window
                 if (index < 0)
                     return;
                 LinkList.ScrollIntoView(index);
-                RestoreLinkListAnchorStep(anchorId, anchorTop, attempt + 1);
+                RestoreLinkListAnchorStep(anchorId, anchorTop, generation, attempt + 1);
                 return;
             }
 

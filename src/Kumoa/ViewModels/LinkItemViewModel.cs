@@ -74,7 +74,10 @@ public sealed partial class LinkItemViewModel : ObservableObject
     {
         if (ReferenceEquals(Model, model))
             return false;
+        var changed = !Model.ContentEquals(model);
         Model = model;
+        if (!changed)
+            return false;
         ApplyAvatar(model);
         OnPropertyChanged(string.Empty);
         return true;

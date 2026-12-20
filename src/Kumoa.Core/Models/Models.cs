@@ -194,6 +194,72 @@ public sealed class LinkRecord
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Url : Title;
     public bool HasGitHubRepo => IsGitHub && !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
 
+    /// <summary>
+    /// Value equality for every persisted field. Used by the UI to skip needless notifications when
+    /// a full reload produces an identically-valued record from the database.
+    /// </summary>
+    public bool ContentEquals(LinkRecord? other)
+    {
+        if (other is null || ReferenceEquals(this, other))
+            return ReferenceEquals(this, other);
+        return Id == other.Id &&
+               Url == other.Url &&
+               NormalizedUrl == other.NormalizedUrl &&
+               Title == other.Title &&
+               TitleCustomized == other.TitleCustomized &&
+               Description == other.Description &&
+               Summary == other.Summary &&
+               Category == other.Category &&
+               FolderId == other.FolderId &&
+               FolderPath == other.FolderPath &&
+               SortOrder == other.SortOrder &&
+               ManualOrder == other.ManualOrder &&
+               SourceBrowser == other.SourceBrowser &&
+               SourceFile == other.SourceFile &&
+               ImportRunId == other.ImportRunId &&
+               Domain == other.Domain &&
+               IsFavorite == other.IsFavorite &&
+               IsArchived == other.IsArchived &&
+               ArchivedAtUtc == other.ArchivedAtUtc &&
+               LinkHealth == other.LinkHealth &&
+               LinkHealthHttpStatus == other.LinkHealthHttpStatus &&
+               LinkHealthError == other.LinkHealthError &&
+               LinkHealthCheckedAtUtc == other.LinkHealthCheckedAtUtc &&
+               IsDeleted == other.IsDeleted &&
+               DeletedAtUtc == other.DeletedAtUtc &&
+               DeletedBatchId == other.DeletedBatchId &&
+               CreatedAtUtc == other.CreatedAtUtc &&
+               ImportedAtUtc == other.ImportedAtUtc &&
+               AnalysisStatus == other.AnalysisStatus &&
+               AnalysisError == other.AnalysisError &&
+               AnalyzedAtUtc == other.AnalyzedAtUtc &&
+               AnalysisProviderName == other.AnalysisProviderName &&
+               AnalysisModel == other.AnalysisModel &&
+               IsGitHub == other.IsGitHub &&
+               GitHubOwner == other.GitHubOwner &&
+               GitHubRepo == other.GitHubRepo &&
+               GitHubDescription == other.GitHubDescription &&
+               GitHubStars == other.GitHubStars &&
+               GitHubForks == other.GitHubForks &&
+               GitHubLanguage == other.GitHubLanguage &&
+               GitHubTopics.SequenceEqual(other.GitHubTopics) &&
+               GitHubLanguages.SequenceEqual(other.GitHubLanguages) &&
+               GitHubLicense == other.GitHubLicense &&
+               GitHubHomepage == other.GitHubHomepage &&
+               GitHubDefaultBranch == other.GitHubDefaultBranch &&
+               GitHubHtmlUrl == other.GitHubHtmlUrl &&
+               GitHubArchived == other.GitHubArchived &&
+               GitHubSyncedAtUtc == other.GitHubSyncedAtUtc &&
+               GitHubLatestReleaseTag == other.GitHubLatestReleaseTag &&
+               GitHubLatestReleaseAtUtc == other.GitHubLatestReleaseAtUtc &&
+               GitHubLatestTag == other.GitHubLatestTag &&
+               GitHubLatestTagAtUtc == other.GitHubLatestTagAtUtc &&
+               GitHubLatestCommitAtUtc == other.GitHubLatestCommitAtUtc &&
+               GitHubLatestCommitSha == other.GitHubLatestCommitSha &&
+               GitHubDmca == other.GitHubDmca &&
+               Tags.SequenceEqual(other.Tags);
+    }
+
     /// <summary>Creates an independent copy, used when work is handed to background analysis threads.</summary>
     public LinkRecord Clone() => new()
     {

@@ -763,7 +763,6 @@
   <x:String x:Key="LinkMenuDeepClean">深度清理此链接…</x:String>
   <x:String x:Key="LinkCleanupConfirmAction">清理</x:String>
   <x:String x:Key="LinkCleanupWindowSubtitleSingle">当前仅清理所选链接；选择清理风格与规则，确认预览后再应用，不会自动执行。</x:String>
-  <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">将把该链接的网址从 {0} 清理为 {1}。操作前会自动保存快照，是否继续？</x:String>
   <x:String x:Key="ToastLinkCleanupNoChange">该链接无需清理。</x:String>
   <x:String x:Key="ToastLinkCleanupConflict">清理后的网址与现有链接冲突，已跳过。</x:String>
   <x:String x:Key="ToastLinkCleaned">已清理链接。</x:String>
@@ -771,7 +770,6 @@
   <x:String x:Key="LinkCleanupRuleGitHubTitle">统一 GitHub 仓库标题为 owner/repo</x:String>
   <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">非自定义的 GitHub 仓库链接标题会统一为 owner/repo；如果你在编辑窗口中手动改过标题，则会保留自定义标题。</x:String>
   <x:String x:Key="LinkCleanupTitleChangeLabel">统一标题为：</x:String>
-  <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">将把该链接的网址从 {0} 清理为 {1}，并把标题从「{2}」统一为「{3}」。操作前会自动保存快照，是否继续？</x:String>
   <x:String x:Key="DetailLanguages">语言分布</x:String>
   <x:String x:Key="ListUpdatedAtFormat">更新于 {0}</x:String>
   <x:String x:Key="DetailMetaUpdated">更新时间</x:String>
@@ -781,4 +779,11 @@
   <x:String x:Key="ListSummaryFailed">分析失败，可在详情面板查看原因或重新分析。</x:String>
   <x:String x:Key="ListSummarySkipped">已跳过分析。</x:String>
   <x:String x:Key="ListSummaryEmpty">暂无摘要。</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmTitle">快速清理此链接？</x:String>
+  <x:String x:Key="LinkCleanupConfirmIntro">将清理以下内容，操作前会自动保存快照，是否继续？</x:String>
+  <x:String x:Key="LinkCleanupConfirmUrlLabel">网址</x:String>
+  <x:String x:Key="LinkCleanupConfirmTitleLabel">标题</x:String>
+  <x:String x:Key="LinkCleanupConfirmBefore">清理前</x:String>
+  <x:String x:Key="LinkCleanupConfirmAfter">清理后</x:String>
+  <x:String x:Key="LinkCleanupConfirmSnapshotNote">操作前会自动保存快照，清理后可通过提示条撤销。</x:String>
 </ResourceDictionary>

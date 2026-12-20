@@ -93,7 +93,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<string, string, string, string, Task<string?>>? RequestTextInput { get; set; }
 
     /// <summary>Shows a confirmation dialog for cleaning a single link URL.</summary>
-    public Func<string, string, Task<bool>>? ConfirmLinkCleanupAsync { get; set; }
+    public Func<LinkCleanupChange, Task<bool>>? ConfirmLinkCleanupAsync { get; set; }
 
     /// <summary>Opens the deep cleanup panel for one selected link and returns true when its URL changed.</summary>
     public Func<string, Task<bool>>? RequestOpenCleanupPanel { get; set; }
@@ -2021,11 +2021,8 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            var confirmMessage = change.HasTitleChange
-                ? _loc.Format("LinkCleanupSingleConfirmMessageWithTitleFormat", change.OldUrl, change.NewUrl, change.Title, change.NewTitle)
-                : _loc.Format("LinkCleanupSingleConfirmMessageFormat", change.OldUrl, change.NewUrl);
             if (ConfirmLinkCleanupAsync is not null &&
-                !await ConfirmLinkCleanupAsync(_loc.Get("LinkCleanupQuickConfirmTitle"), confirmMessage))
+                !await ConfirmLinkCleanupAsync(change))
             {
                 return;
             }

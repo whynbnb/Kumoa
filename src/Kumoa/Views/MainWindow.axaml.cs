@@ -49,10 +49,9 @@ public partial class MainWindow : Window
         viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
         viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
         viewModel.RequestTextInput = PickTextInputAsync;
-        viewModel.ConfirmLinkCleanupAsync = async (title, message) =>
+        viewModel.ConfirmLinkCleanupAsync = async change =>
         {
-            var loc = services.Localization;
-            var dialog = new ConfirmWindow(title, message, loc.Get("LinkCleanupConfirmAction"), loc.Get("Cancel"));
+            var dialog = new LinkCleanupConfirmWindow(services, change);
             return await dialog.ShowDialog<bool>(this);
         };
         viewModel.RequestOpenCleanupPanel = async linkId =>

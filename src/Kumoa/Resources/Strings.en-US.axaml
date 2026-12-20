@@ -763,7 +763,6 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkMenuDeepClean">Deep clean this link…</x:String>
   <x:String x:Key="LinkCleanupConfirmAction">Clean</x:String>
   <x:String x:Key="LinkCleanupWindowSubtitleSingle">Only the selected link will be cleaned; choose a style and rules, review the preview, then apply. Nothing runs automatically.</x:String>
-  <x:String x:Key="LinkCleanupSingleConfirmMessageFormat">This will clean the link URL from {0} to {1}. A snapshot is saved first. Continue?</x:String>
   <x:String x:Key="ToastLinkCleanupNoChange">This link has nothing to clean.</x:String>
   <x:String x:Key="ToastLinkCleanupConflict">The cleaned URL conflicts with an existing link and was skipped.</x:String>
   <x:String x:Key="ToastLinkCleaned">Link cleaned.</x:String>
@@ -771,7 +770,6 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupRuleGitHubTitle">Unify GitHub repository titles to owner/repo</x:String>
   <x:String x:Key="LinkCleanupRuleGitHubTitleDesc">Non-customized GitHub repository titles are unified to owner/repo; titles you manually edit in the edit window are treated as custom and preserved.</x:String>
   <x:String x:Key="LinkCleanupTitleChangeLabel">Unified title:</x:String>
-  <x:String x:Key="LinkCleanupSingleConfirmMessageWithTitleFormat">This will clean the link URL from {0} to {1} and unify its title from “{2}” to “{3}”. A snapshot is saved first. Continue?</x:String>
   <x:String x:Key="DetailLanguages">Languages</x:String>
   <x:String x:Key="ListUpdatedAtFormat">Updated {0}</x:String>
   <x:String x:Key="DetailMetaUpdated">Updated</x:String>
@@ -781,4 +779,11 @@ Design Inspiration</x:String>
   <x:String x:Key="ListSummaryFailed">Analysis failed. See the details panel for the reason or re-analyze.</x:String>
   <x:String x:Key="ListSummarySkipped">Analysis skipped.</x:String>
   <x:String x:Key="ListSummaryEmpty">No summary yet.</x:String>
+  <x:String x:Key="LinkCleanupSingleConfirmTitle">Quick clean this link?</x:String>
+  <x:String x:Key="LinkCleanupConfirmIntro">The following will be cleaned. A snapshot is saved first. Continue?</x:String>
+  <x:String x:Key="LinkCleanupConfirmUrlLabel">URL</x:String>
+  <x:String x:Key="LinkCleanupConfirmTitleLabel">Title</x:String>
+  <x:String x:Key="LinkCleanupConfirmBefore">Before</x:String>
+  <x:String x:Key="LinkCleanupConfirmAfter">After</x:String>
+  <x:String x:Key="LinkCleanupConfirmSnapshotNote">A snapshot is saved first; you can undo the cleanup from the toast afterwards.</x:String>
 </ResourceDictionary>

@@ -222,9 +222,7 @@ public class LinkCleanupTests
         Assert.Equal(2, preview.TotalCount);
         Assert.Contains(preview.Changes, c => c.LinkId == prefixed.Id &&
                                               c.NewTitle == "wtdcode/CelesteExtractor" &&
-                                              c.HasTitleChange &&
-                                              c.HasDescriptionChange &&
-                                              c.NewGitHubDescription == "A decompiled Celeste project");
+                                              c.HasTitleChange);
         Assert.Contains(preview.Changes, c => c.LinkId == bare.Id &&
                                               c.NewTitle == "OpenStarbound/OpenStarbound");
         Assert.DoesNotContain(preview.Changes, c => c.LinkId == custom.Id);
@@ -233,9 +231,7 @@ public class LinkCleanupTests
         Assert.Equal(2, result.Updated);
 
         var links = await repo.GetLinksAsync();
-        var cleanedPrefixed = Assert.Single(links, l => l.Id == prefixed.Id);
-        Assert.Equal("wtdcode/CelesteExtractor", cleanedPrefixed.Title);
-        Assert.Equal("A decompiled Celeste project", cleanedPrefixed.GitHubDescription);
+        Assert.Equal("wtdcode/CelesteExtractor", Assert.Single(links, l => l.Id == prefixed.Id).Title);
         Assert.Equal("OpenStarbound/OpenStarbound", Assert.Single(links, l => l.Id == bare.Id).Title);
         Assert.Equal("我的自定义标题", Assert.Single(links, l => l.Id == custom.Id).Title);
 
@@ -264,69 +260,18 @@ public class LinkCleanupTests
         Assert.True(change.HasTitleChange);
         Assert.Equal("GitHub – octo/hello: greeting library", change.Title);
         Assert.Equal("octo/hello", change.NewTitle);
-        Assert.True(change.HasDescriptionChange);
-        Assert.Equal("greeting library", change.NewGitHubDescription);
 
         var result = await repo.ApplyLinkCleanupForLinkAsync(link.Id, LinkCleanupPresets.Quick);
         Assert.Equal(1, result.Updated);
-        var cleaned = await repo.GetLinkAsync(link.Id);
-        Assert.Equal("octo/hello", cleaned!.Title);
-        Assert.Equal("greeting library", cleaned.GitHubDescription);
+        Assert.Equal("octo/hello", (await repo.GetLinkAsync(link.Id))!.Title);
 
-        // Undo restores the URL, the previous title and clears the extracted subtitle.
-        Assert.True(await repo.SetLinkUrlAsync(link.Id, change.OldUrl, change.Title, change.OldGitHubDescription));
+        // Undo restores both URL and the previous title.
+        Assert.True(await repo.SetLinkUrlAsync(link.Id, change.OldUrl, change.Title));
         var restored = await repo.GetLinkAsync(link.Id);
         Assert.NotNull(restored);
         Assert.Equal("https://github.com/octo/hello", restored!.Url);
         Assert.Equal("GitHub – octo/hello: greeting library", restored.Title);
-        Assert.Equal(string.Empty, restored.GitHubDescription);
         Assert.False(restored.TitleCustomized);
-    }
-
-    [Theory]
-    [InlineData("GitHub - octo/hello: A friendly tool", "A friendly tool")]
-    [InlineData("GitHub – octo/hello: A friendly tool", "A friendly tool")]
-    [InlineData("GitHub — octo/hello：中文描述", "中文描述")]
-    [InlineData("octo/hello: A friendly tool · GitHub", "A friendly tool")]
-    public void ExtractGitHubDescription_ParsesBrowserStyleTitles(string title, string expected)
-    {
-        Assert.True(LinkCleaner.TryExtractGitHubDescription(title, "octo", "hello", out var description));
-        Assert.Equal(expected, description);
-    }
-
-    [Theory]
-    [InlineData("octo/hello")]
-    [InlineData("GitHub - octo/hello")]
-    [InlineData("GitHub - other/repo: Not this one")]
-    [InlineData("My custom title")]
-    [InlineData("")]
-    public void ExtractGitHubDescription_RejectsTitlesWithoutMatchingDescription(string title)
-    {
-        Assert.False(LinkCleaner.TryExtractGitHubDescription(title, "octo", "hello", out _));
-    }
-
-    [Fact]
-    public async Task GitHubTitleCleanup_DoesNotOverwriteExistingRepositoryDescription()
-    {
-        using var temp = new TempDirectory();
-        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
-        await repo.InitializeAsync();
-
-        var link = LinkFactory.CreateManual(
-            "https://github.com/octo/hello", "GitHub – octo/hello: title suffix", "", "", []);
-        link.GitHubDescription = "Authoritative API description";
-        await repo.AddLinkAsync(link, []);
-
-        var preview = await repo.PreviewLinkCleanupForLinkAsync(link.Id, LinkCleanupPresets.Quick);
-        var change = Assert.Single(preview.Changes);
-        Assert.True(change.HasTitleChange);
-        Assert.False(change.HasDescriptionChange);
-        Assert.Equal("Authoritative API description", change.NewGitHubDescription);
-
-        await repo.ApplyLinkCleanupForLinkAsync(link.Id, LinkCleanupPresets.Quick);
-        var cleaned = await repo.GetLinkAsync(link.Id);
-        Assert.Equal("octo/hello", cleaned!.Title);
-        Assert.Equal("Authoritative API description", cleaned.GitHubDescription);
     }
 
     [Fact]

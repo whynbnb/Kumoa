@@ -147,12 +147,6 @@
                                      Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
                                      ToolTip.Tip="{Binding NewTitle}" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasSubtitleChange}">
-                          <TextBlock Classes="caption" Text="{DynamicResource LinkCleanupSubtitleChangeLabel}" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding NewSubtitle}" FontSize="12"
-                                     Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
-                                     ToolTip.Tip="{Binding NewSubtitle}" />
-                        </StackPanel>
                       </StackPanel>
                       <Border Grid.Column="1" Classes="badge accent" IsVisible="{Binding CanApply}"
                               VerticalAlignment="Center" Margin="10,0,0,0">

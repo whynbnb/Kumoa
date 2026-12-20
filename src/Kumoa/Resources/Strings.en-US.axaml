@@ -786,6 +786,4 @@ Design Inspiration</x:String>
   <x:String x:Key="LinkCleanupConfirmBefore">Before</x:String>
   <x:String x:Key="LinkCleanupConfirmAfter">After</x:String>
   <x:String x:Key="LinkCleanupConfirmSnapshotNote">A snapshot is saved first; you can undo the cleanup from the toast afterwards.</x:String>
-  <x:String x:Key="LinkCleanupSubtitleChangeLabel">New subtitle:</x:String>
-  <x:String x:Key="LinkCleanupConfirmSubtitleLabel">Subtitle (author description)</x:String>
 </ResourceDictionary>

@@ -786,6 +786,4 @@
   <x:String x:Key="LinkCleanupConfirmBefore">清理前</x:String>
   <x:String x:Key="LinkCleanupConfirmAfter">清理后</x:String>
   <x:String x:Key="LinkCleanupConfirmSnapshotNote">操作前会自动保存快照，清理后可通过提示条撤销。</x:String>
-  <x:String x:Key="LinkCleanupSubtitleChangeLabel">副标题改为：</x:String>
-  <x:String x:Key="LinkCleanupConfirmSubtitleLabel">副标题（作者描述）</x:String>
 </ResourceDictionary>

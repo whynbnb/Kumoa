@@ -2041,10 +2041,7 @@ public sealed partial class MainViewModel : ObservableObject
                 actionText: _loc.Get("ToastUndo"),
                 action: async () =>
                 {
-                    var restored = change.HasDescriptionChange
-                        ? await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl, change.Title, change.OldGitHubDescription)
-                        : await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl, change.Title);
-                    if (!restored)
+                    if (!await _services.Repository.SetLinkUrlAsync(linkId, change.OldUrl, change.Title))
                         return;
                     await ReloadLinksAsync(linkId);
                     ShowToast(_loc.Get("ToastLinkCleanupUndone"));

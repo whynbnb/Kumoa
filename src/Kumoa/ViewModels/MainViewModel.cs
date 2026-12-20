@@ -190,12 +190,16 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasSelection => SelectedLink is not null;
     public bool NoSelection => SelectedLink is null;
 
-    public bool IsAllSelected => _filterKind == "all";
-    public bool IsPendingSelected => _filterKind == "pending";
-    public bool IsFavoritesSelected => _filterKind == "favorites";
-    public bool IsGitHubSelected => _filterKind == "github";
-    public bool IsBrokenSelected => _filterKind == "broken";
-    public bool IsArchivedSelected => _filterKind == "archived";
+    // Sidebar selections (library views, folders and tags) are mutually exclusive: a folder or tag
+    // selection clears the library filter, so exactly one sidebar row is highlighted at a time.
+    private bool SidebarCustomSelected => _folderFilter is not null || _tagFilter is not null;
+
+    public bool IsAllSelected => !SidebarCustomSelected && _filterKind == "all";
+    public bool IsPendingSelected => !SidebarCustomSelected && _filterKind == "pending";
+    public bool IsFavoritesSelected => !SidebarCustomSelected && _filterKind == "favorites";
+    public bool IsGitHubSelected => !SidebarCustomSelected && _filterKind == "github";
+    public bool IsBrokenSelected => !SidebarCustomSelected && _filterKind == "broken";
+    public bool IsArchivedSelected => !SidebarCustomSelected && _filterKind == "archived";
 
     public int AllCount => _allLinks.Count(l => !l.IsArchived);
     public int PendingCount => _allLinks.Count(l => !l.IsArchived && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
@@ -305,15 +309,29 @@ public sealed partial class MainViewModel : ObservableObject
           ?? string.Empty;
     public string TagFilterText => _tagFilter ?? string.Empty;
 
-    public string HeaderTitle => _filterKind switch
+    public string HeaderTitle
     {
-        "pending" => _loc.Get("HeaderPendingTitle"),
-        "favorites" => _loc.Get("HeaderFavoritesTitle"),
-        "github" => _loc.Get("HeaderGitHubTitle"),
-        "broken" => _loc.Get("HeaderBrokenTitle"),
-        "archived" => _loc.Get("HeaderArchivedTitle"),
-        _ => _loc.Get("HeaderAllTitle"),
-    };
+        get
+        {
+            if (_folderFilter is not null)
+            {
+                var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal));
+                if (folder is not null)
+                    return folder.Name;
+            }
+            if (_tagFilter is not null)
+                return "#" + _tagFilter;
+            return _filterKind switch
+            {
+                "pending" => _loc.Get("HeaderPendingTitle"),
+                "favorites" => _loc.Get("HeaderFavoritesTitle"),
+                "github" => _loc.Get("HeaderGitHubTitle"),
+                "broken" => _loc.Get("HeaderBrokenTitle"),
+                "archived" => _loc.Get("HeaderArchivedTitle"),
+                _ => _loc.Get("HeaderAllTitle"),
+            };
+        }
+    }
 
     public string HeaderSubtitle => _loc.Format("HeaderSubtitleFormat", AnalyzedCount, PendingCount);
     public string HeaderCountText => _loc.Format("HeaderCountFormat", FilteredCount);
@@ -613,6 +631,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshFilterOptions()
     {
+        NotifyFilterFlags();
         Folders.Clear();
         var childrenByParent = GetFolderChildren();
         var directCounts = _allLinks
@@ -766,7 +785,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleFolder(string key)
     {
-        _folderFilter = string.Equals(_folderFilter, key, StringComparison.Ordinal) ? null : key;
+        if (string.Equals(_folderFilter, key, StringComparison.Ordinal))
+        {
+            // Clicking the selected folder again returns to the default "All links" view.
+            _folderFilter = null;
+        }
+        else
+        {
+            _folderFilter = key;
+        }
+        _tagFilter = null;
+        _filterKind = "all";
         RefreshFilterOptions();
         RebuildView(resetScroll: true);
     }
@@ -953,7 +982,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleTag(string key)
     {
-        _tagFilter = string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+        if (string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase))
+        {
+            // Clicking the selected tag again returns to the default "All links" view.
+            _tagFilter = null;
+        }
+        else
+        {
+            _tagFilter = key;
+        }
+        _folderFilter = null;
+        _filterKind = "all";
         RefreshFilterOptions();
         RebuildView(resetScroll: true);
     }
@@ -963,10 +1002,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (kind is not ("all" or "pending" or "favorites" or "github" or "broken" or "archived"))
             return;
-        if (_filterKind == kind)
+        if (_filterKind == kind && !SidebarCustomSelected)
             return;
         _filterKind = kind;
-        NotifyFilterFlags();
+        _folderFilter = null;
+        _tagFilter = null;
+        RefreshFilterOptions();
         RebuildView(resetScroll: true);
     }
 

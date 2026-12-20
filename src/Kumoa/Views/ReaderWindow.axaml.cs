@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Kumoa.Core.Models;
 using Kumoa.Services;
+using Kumoa.ViewModels;
 
 namespace Kumoa.Views;
 
@@ -28,6 +29,7 @@ public partial class ReaderWindow : Window
         HeaderTitle.Text = string.IsNullOrWhiteSpace(record.Title) ? loc.Get("HistoryUntitledPage") : record.Title;
 
         var meta = new List<string>();
+        meta.Add(PageSnapshotItemViewModel.DescribeFetchMethod(record.FetchMethod, loc));
         if (!string.IsNullOrWhiteSpace(record.SiteName))
             meta.Add(record.SiteName);
         meta.Add(record.FetchedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));

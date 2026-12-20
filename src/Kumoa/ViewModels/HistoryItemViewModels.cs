@@ -70,8 +70,24 @@ public sealed partial class PageSnapshotItemViewModel : ObservableObject
         HasSiteName = !string.IsNullOrWhiteSpace(record.SiteName);
         HasContent = !string.IsNullOrWhiteSpace(record.Content);
         ReadText = loc.Get("HistoryReadContent");
+        var method = PageFetchMethods.Normalize(record.FetchMethod);
+        IsCdpSnapshot = string.Equals(method, PageFetchMethods.Cdp, StringComparison.Ordinal);
+        FetchMethodText = DescribeFetchMethod(method, loc);
     }
 
+    public static string DescribeFetchMethod(string? method, LocalizationService loc)
+    {
+        var normalized = PageFetchMethods.Normalize(method);
+        return normalized switch
+        {
+            PageFetchMethods.Http => loc.Get("SnapshotMethodHttp"),
+            PageFetchMethods.Cdp => loc.Get("SnapshotMethodCdp"),
+            _ => normalized,
+        };
+    }
+
+    public string FetchMethodText { get; }
+    public bool IsCdpSnapshot { get; }
     public string TimeText { get; }
     public string TitleText { get; }
     public string DescriptionText { get; }

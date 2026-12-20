@@ -413,7 +413,9 @@
   <x:String x:Key="TipAnalysisHistory">每次 LLM 分析都会保留历史记录；点击“应用”可恢复之前的摘要、分类和 LLM 标签。</x:String>
   <x:String x:Key="DetailPageHistory">网页快照历史</x:String>
   <x:String x:Key="DetailNoPageHistory">暂无网页快照。分析链接时会自动记录网页元数据快照。</x:String>
-  <x:String x:Key="TipPageHistory">分析或手动抓取时保存的网页标题、描述、站点名、正文摘录与可读正文会按时间保存为快照；有正文的快照可以离线阅读。</x:String>
+  <x:String x:Key="TipPageHistory">分析或手动抓取时保存的网页标题、描述、站点名、正文摘录与可读正文会按时间保存为快照，并记录抓取方式（直接抓取 / CDP 渲染）；有正文的快照可以离线阅读。</x:String>
+  <x:String x:Key="SnapshotMethodHttp">直接抓取</x:String>
+  <x:String x:Key="SnapshotMethodCdp">CDP 渲染</x:String>
   <x:String x:Key="HistoryApplyAction">应用</x:String>
   <x:String x:Key="HistoryFailedLabel">分析失败</x:String>
   <x:String x:Key="HistoryUnknownModel">未知模型</x:String>

@@ -93,6 +93,7 @@ public class PageFallbackTests
         var challengePage = await service.FetchAsync(new Uri("https://example.com/challenge"), allowBrowserFallback: true);
         Assert.NotNull(challengePage);
         Assert.Equal("Loong 1-2-3", challengePage!.Title);
+        Assert.Equal(PageFetchMethods.Cdp, challengePage.FetchMethod);
         Assert.Equal("LoongArch compatibility data", challengePage.Description);
         Assert.Contains("Compatibility database", challengePage.Excerpt);
         Assert.DoesNotContain("not a bot", challengePage.Excerpt);
@@ -100,6 +101,7 @@ public class PageFallbackTests
         var forbiddenPage = await service.FetchAsync(new Uri("https://example.com/forbidden"), allowBrowserFallback: true);
         Assert.NotNull(forbiddenPage);
         Assert.Equal("Loong 1-2-3", forbiddenPage!.Title);
+        Assert.Equal(PageFetchMethods.Cdp, forbiddenPage.FetchMethod);
         Assert.Equal(2, renderer.Calls.Count);
 
         var missingPage = await service.FetchAsync(new Uri("https://example.com/missing"), allowBrowserFallback: true);
@@ -120,6 +122,7 @@ public class PageFallbackTests
         var rendered = await service.FetchAsync(new Uri("https://spa.example.com/"), allowBrowserFallback: true);
         Assert.NotNull(rendered);
         Assert.Equal("Loong 1-2-3", rendered!.Title);
+        Assert.Equal(PageFetchMethods.Cdp, rendered.FetchMethod);
         Assert.Single(renderer.Calls);
 
         var failingRenderer = new FakeRenderer(_ => null);
@@ -127,6 +130,39 @@ public class PageFallbackTests
         var sparse = await fallbackFailed.FetchAsync(new Uri("https://spa.example.com/"), allowBrowserFallback: true);
         Assert.NotNull(sparse);
         Assert.Equal("App", sparse!.Title);
+        Assert.Equal(PageFetchMethods.Http, sparse.FetchMethod);
+    }
+
+    private sealed class FutureRenderer : IBrowserPageRenderer
+    {
+        public string FetchMethod => "Future-Render";
+
+        public Task<string?> RenderHtmlAsync(Uri uri, CancellationToken ct = default)
+            => Task.FromResult<string?>(RealHtml);
+    }
+
+    [Fact]
+    public async Task FetchAsync_RecordsRendererMethodAndKeepsFutureMethodIds()
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(AnubisHtml, Encoding.UTF8, "text/html"),
+        });
+        var service = new PageMetadataService(new HttpClient(handler), new FutureRenderer());
+
+        var page = await service.FetchAsync(new Uri("https://future.example.com/"), allowBrowserFallback: true);
+
+        Assert.NotNull(page);
+        Assert.Equal("future-render", page!.FetchMethod);
+    }
+
+    [Fact]
+    public void PageFetchMethods_NormalizeLegacyAndUnknownValues()
+    {
+        Assert.Equal("http", PageFetchMethods.Normalize(null));
+        Assert.Equal("http", PageFetchMethods.Normalize("  "));
+        Assert.Equal("cdp", PageFetchMethods.Normalize(" CDP "));
+        Assert.Equal("future-method", PageFetchMethods.Normalize("Future-Method"));
     }
 
     [Fact]

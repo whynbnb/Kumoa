@@ -38,6 +38,9 @@ public sealed class PageSnapshotRecord
     /// <summary>Readable page text captured for offline reading (may be empty for older snapshots).</summary>
     public string Content { get; set; } = string.Empty;
 
+    /// <summary>How the page was fetched: http (direct), cdp (headless browser) or a future method id.</summary>
+    public string FetchMethod { get; set; } = PageFetchMethods.Http;
+
     public DateTimeOffset FetchedAtUtc { get; set; }
 }
 

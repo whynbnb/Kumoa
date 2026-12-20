@@ -413,7 +413,9 @@
   <x:String x:Key="TipAnalysisHistory">Every LLM run is kept; click Apply to restore a previous summary, category and LLM tags.</x:String>
   <x:String x:Key="DetailPageHistory">PAGE SNAPSHOT HISTORY</x:String>
   <x:String x:Key="DetailNoPageHistory">No page snapshots yet. Page metadata snapshots are recorded automatically during analysis.</x:String>
-  <x:String x:Key="TipPageHistory">Titles, descriptions, site names, excerpts and readable page text captured during analysis or manual capture are kept as timestamped snapshots; snapshots with text can be read offline.</x:String>
+  <x:String x:Key="TipPageHistory">Titles, descriptions, site names, excerpts and readable page text captured during analysis or manual capture are kept as timestamped snapshots together with how they were fetched (direct HTTP / CDP render); snapshots with text can be read offline.</x:String>
+  <x:String x:Key="SnapshotMethodHttp">Direct HTTP</x:String>
+  <x:String x:Key="SnapshotMethodCdp">CDP render</x:String>
   <x:String x:Key="HistoryApplyAction">Apply</x:String>
   <x:String x:Key="HistoryFailedLabel">Failed</x:String>
   <x:String x:Key="HistoryUnknownModel">Unknown model</x:String>

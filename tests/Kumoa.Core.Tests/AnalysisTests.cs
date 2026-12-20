@@ -267,6 +267,7 @@ public class LinkAnalysisServiceTests
         Assert.Equal("A practical guide to widgets.", snapshot.Description);
         Assert.Equal("Widget Blog", snapshot.SiteName);
         Assert.Contains("useful widgets", snapshot.Excerpt);
+        Assert.Equal(PageFetchMethods.Http, snapshot.FetchMethod);
 
         // The successful LLM run is recorded in the analysis history.
         var analysisHistory = Assert.Single(await repo.GetAnalysisHistoryAsync(link.Id));
@@ -318,6 +319,7 @@ public class LinkAnalysisServiceTests
         var snapshot = Assert.Single(await repo.GetPageSnapshotsAsync(link.Id));
         Assert.Equal("Rendered Page Title", snapshot.Title);
         Assert.Contains("Rendered article body", snapshot.Excerpt);
+        Assert.Equal(PageFetchMethods.Cdp, snapshot.FetchMethod);
     }
 
     [Fact]

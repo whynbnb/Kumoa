@@ -2027,6 +2027,7 @@ public sealed class LinkRepository
             SiteName = page.SiteName,
             Excerpt = page.Excerpt,
             Content = page.Content,
+            FetchMethod = PageFetchMethods.Normalize(page.FetchMethod),
             FetchedAtUtc = DateTime.UtcNow,
         };
 
@@ -2056,6 +2057,7 @@ public sealed class LinkRepository
             SiteName = e.SiteName,
             Excerpt = e.Excerpt,
             Content = e.Content ?? string.Empty,
+            FetchMethod = PageFetchMethods.Normalize(e.FetchMethod),
             FetchedAtUtc = FromDbDate(e.FetchedAtUtc),
         }).ToList();
     }

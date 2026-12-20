@@ -318,6 +318,10 @@ public sealed class PageSnapshotEntity
     [Column(IsNullable = true)]
     public string? Content { get; set; }
 
+    /// <summary>Fetch pipeline id (http, cdp, ...); nullable so older databases stay compatible.</summary>
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? FetchMethod { get; set; }
+
     public DateTime FetchedAtUtc { get; set; }
 }
 

@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kumoa.Core.Models;
 using Kumoa.Core.Networking;
 
 namespace Kumoa.Core.Services;
@@ -11,6 +12,9 @@ namespace Kumoa.Core.Services;
 /// <summary>Renders a page in a real browser when a plain HTTP fetch is blocked or incomplete.</summary>
 public interface IBrowserPageRenderer
 {
+    /// <summary>Stable method id recorded in page snapshots; future renderers can override it.</summary>
+    string FetchMethod => PageFetchMethods.Cdp;
+
     Task<string?> RenderHtmlAsync(Uri uri, CancellationToken ct = default);
 }
 

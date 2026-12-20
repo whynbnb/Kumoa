@@ -53,7 +53,7 @@ public sealed partial class PageMetadataService
     {
         var direct = await FetchDirectAsync(uri, ct).ConfigureAwait(false);
         if (direct.Metadata is not null && !direct.IsChallenge && HasUsableContent(direct.Metadata))
-            return direct.Metadata;
+            return direct.Metadata with { FetchMethod = PageFetchMethods.Http };
 
         if (allowBrowserFallback && direct.CanFallback && _browserRenderer is not null)
         {
@@ -75,13 +75,18 @@ public sealed partial class PageMetadataService
             {
                 var rendered = Extract(renderedHtml);
                 if (!LooksLikeChallengeHtml(renderedHtml, rendered) && HasUsableContent(rendered))
-                    return rendered;
+                {
+                    return rendered with
+                    {
+                        FetchMethod = PageFetchMethods.Normalize(_browserRenderer.FetchMethod),
+                    };
+                }
             }
         }
 
         // Never hand an anti-bot / verification page to the LLM as if it were the site content.
         if (direct.Metadata is not null && !direct.IsChallenge)
-            return direct.Metadata;
+            return direct.Metadata with { FetchMethod = PageFetchMethods.Http };
         return null;
     }
 

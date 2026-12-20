@@ -372,7 +372,35 @@ public sealed record GitHubRepoActivity(
 
 public sealed record GitHubAccountInfo(string Login, string Name, int? RateLimitRemaining, int? RateLimitLimit);
 
-public sealed record PageMetadata(string Title, string Description, string SiteName, string Excerpt, string Content = "");
+/// <summary>
+/// Identifiers for how a page snapshot was fetched. Values are stored as free-form strings so
+/// newer fetch pipelines stay readable by older libraries and unknown future methods survive
+/// round trips instead of being discarded.
+/// </summary>
+public static class PageFetchMethods
+{
+    public const string Http = "http";
+    public const string Cdp = "cdp";
+    public const int MaxLength = 32;
+
+    /// <summary>
+    /// Normalizes a stored fetch method. Empty/null values come from legacy snapshots created
+    /// before methods were recorded and are treated as the original direct HTTP fetch.
+    /// </summary>
+    public static string Normalize(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method))
+            return Http;
+        var normalized = method.Trim().ToLowerInvariant();
+        return normalized.Length <= MaxLength ? normalized : normalized[..MaxLength];
+    }
+}
+
+public sealed record PageMetadata(string Title, string Description, string SiteName, string Excerpt, string Content = "")
+{
+    /// <summary>How this snapshot was obtained (see <see cref="PageFetchMethods"/>).</summary>
+    public string FetchMethod { get; init; } = string.Empty;
+}
 
 public sealed record AnalysisResult(string Summary, IReadOnlyList<string> Tags, string Category);
 

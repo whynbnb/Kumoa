@@ -519,13 +519,14 @@
 
   <!-- Advanced filters -->
   <x:String x:Key="FilterAdvanced">Advanced filters</x:String>
-  <x:String x:Key="FilterAdvancedTooltip">Advanced filters: include or exclude specific folders (including subfolders)</x:String>
+  <x:String x:Key="FilterAdvancedTooltip">Advanced filters: include or exclude multiple folders (including subfolders)</x:String>
   <x:String x:Key="FilterAdvancedReset">Reset</x:String>
   <x:String x:Key="FilterAdvancedFolderSection">Folder scope</x:String>
-  <x:String x:Key="FilterAdvancedFolderModeNone">All folders</x:String>
-  <x:String x:Key="FilterAdvancedFolderModeInclude">Only selected folders</x:String>
-  <x:String x:Key="FilterAdvancedFolderModeExclude">Exclude selected folders</x:String>
-  <x:String x:Key="FilterAdvancedFolderHint">A selected folder also covers all of its subfolders; multiple folders can be selected.</x:String>
+  <x:String x:Key="FilterAdvancedFolderHint">Mark folders as Only or Exclude; multiple folders can be combined. A selected folder covers all of its subfolders.</x:String>
+  <x:String x:Key="FilterAdvancedIncludeButton">Only</x:String>
+  <x:String x:Key="FilterAdvancedExcludeButton">Exclude</x:String>
+  <x:String x:Key="FilterAdvancedIncludeTooltip">Only show this folder (including subfolders)</x:String>
+  <x:String x:Key="FilterAdvancedExcludeTooltip">Exclude this folder (including subfolders)</x:String>
   <x:String x:Key="FilterAdvancedNoFolders">No folders yet</x:String>
   <x:String x:Key="FilterAdvancedMoreFormat">{0} +{1} more</x:String>
   <x:String x:Key="FilterAdvancedIncludeChipFormat">Only folders: {0}</x:String>

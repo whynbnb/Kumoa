@@ -353,8 +353,8 @@
               </Border>
             </StackPanel>
             <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedLeft">
-                <Border Width="330" Background="{DynamicResource CardBgBrush}"
+              <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="filterFlyout">
+                <Border Width="360" Background="{DynamicResource CardBgBrush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                         CornerRadius="14" Padding="14" BoxShadow="0 10 28 0 #24000000">
                   <StackPanel Spacing="10">
@@ -366,50 +366,45 @@
                     </Grid>
                     <StackPanel Spacing="5">
                       <TextBlock Text="{DynamicResource FilterAdvancedFolderSection}" Classes="sectionLabel" />
-                      <ComboBox Classes="compact" HorizontalAlignment="Stretch"
-                                ItemsSource="{Binding FolderScopeModes}"
-                                SelectedItem="{Binding SelectedFolderScopeMode, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                          <DataTemplate x:DataType="vm:FilterChoiceViewModel">
-                            <TextBlock Text="{Binding DisplayName}" />
-                          </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                      </ComboBox>
-                    </StackPanel>
-                    <StackPanel Spacing="6" IsVisible="{Binding ShowAdvancedFolderList}">
                       <TextBlock Text="{DynamicResource FilterAdvancedFolderHint}" Classes="caption"
                                  TextWrapping="Wrap" LineHeight="16" />
-                      <Border Background="{DynamicResource PanelBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                              BorderThickness="1" CornerRadius="10" Padding="4" IsVisible="{Binding HasAdvancedFolders}">
-                        <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                          <ItemsControl ItemsSource="{Binding AdvancedFolders}">
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="vm:AdvancedFolderOptionViewModel">
-                                <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
-                                        Command="{Binding ToggleCommand}" Padding="6,5" Margin="0,1"
-                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="{Binding IndentMargin}">
-                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                              IsHitTestVisible="False" Focusable="False"
-                                              VerticalAlignment="Center" Margin="0,0,7,0" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource IconFolder}" Width="13" Height="13"
-                                              VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{Binding DisplayName}" FontSize="12.5"
-                                               Margin="6,0,4,0" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />
-                                    <TextBlock Grid.Column="3" Text="{Binding CountText}" FontSize="11"
-                                               VerticalAlignment="Center" />
-                                  </Grid>
-                                </Button>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </ScrollViewer>
-                      </Border>
-                      <TextBlock Text="{DynamicResource FilterAdvancedNoFolders}" Classes="caption"
-                                 IsVisible="{Binding HasNoAdvancedFolders}" />
                     </StackPanel>
+                    <Border Background="{DynamicResource PanelBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="4" IsVisible="{Binding HasAdvancedFolders}">
+                      <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding AdvancedFolders}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AdvancedFolderOptionViewModel">
+                              <Border Padding="3,2" CornerRadius="8">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="{Binding IndentMargin}">
+                                  <PathIcon Grid.Column="0" Data="{StaticResource IconFolder}" Width="13" Height="13"
+                                            VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="12.5"
+                                             Margin="6,0,4,0" VerticalAlignment="Center"
+                                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />
+                                  <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="11"
+                                             Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"
+                                             VerticalAlignment="Center" />
+                                  <Button Grid.Column="3" Classes="scopeToggle"
+                                          Classes.includeActive="{Binding IsIncluded}"
+                                          Content="{DynamicResource FilterAdvancedIncludeButton}"
+                                          Command="{Binding IncludeCommand}"
+                                          ToolTip.Tip="{DynamicResource FilterAdvancedIncludeTooltip}" />
+                                  <Button Grid.Column="4" Classes="scopeToggle"
+                                          Classes.excludeActive="{Binding IsExcluded}"
+                                          Content="{DynamicResource FilterAdvancedExcludeButton}"
+                                          Command="{Binding ExcludeCommand}" Margin="4,0,0,0"
+                                          ToolTip.Tip="{DynamicResource FilterAdvancedExcludeTooltip}" />
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                    </Border>
+                    <TextBlock Text="{DynamicResource FilterAdvancedNoFolders}" Classes="caption"
+                               IsVisible="{Binding HasNoAdvancedFolders}" />
                   </StackPanel>
                 </Border>
               </Flyout>
@@ -442,11 +437,18 @@
           <Border Classes="tag neutral" IsVisible="{Binding HasGitHubEnrichedFilter}">
             <TextBlock Text="{Binding GitHubEnrichedFilterText}" />
           </Border>
-          <Border Classes="tag" IsVisible="{Binding HasAdvancedFolderFilter}"
-                  ToolTip.Tip="{Binding AdvancedFolderFilterTooltip}">
+          <Border Classes="tag" IsVisible="{Binding HasAdvancedIncludeFilter}"
+                  ToolTip.Tip="{Binding AdvancedIncludeFilterTooltip}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <PathIcon Data="{StaticResource IconFolder}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
-              <TextBlock Text="{Binding AdvancedFolderFilterText}" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding AdvancedIncludeFilterText}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <Border Classes="tag exclude" IsVisible="{Binding HasAdvancedExcludeFilter}"
+                  ToolTip.Tip="{Binding AdvancedExcludeFilterTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{StaticResource IconFolder}" Width="11" Height="11" />
+              <TextBlock Text="{Binding AdvancedExcludeFilterText}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>
           <Button Classes="ghost small" Command="{Binding ClearExtraFiltersCommand}" Content="{DynamicResource ClearFilters}"

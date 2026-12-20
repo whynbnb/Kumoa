@@ -38,10 +38,11 @@ public sealed record SortOptionViewModel(string Key, string DisplayName);
 /// <summary>Choice row for the category/domain/status filter drop-downs.</summary>
 public sealed record FilterChoiceViewModel(string Key, string DisplayName);
 
-/// <summary>Selectable folder row inside the advanced filter flyout.</summary>
+/// <summary>Folder row inside the advanced filter flyout with independent "only" and "exclude" toggles.</summary>
 public sealed partial class AdvancedFolderOptionViewModel : ObservableObject
 {
-    private readonly Action<string> _onToggle;
+    private readonly Action<string> _onInclude;
+    private readonly Action<string> _onExclude;
 
     public AdvancedFolderOptionViewModel(
         string key,
@@ -49,16 +50,20 @@ public sealed partial class AdvancedFolderOptionViewModel : ObservableObject
         string path,
         int depth,
         int count,
-        bool isSelected,
-        Action<string> onToggle)
+        bool isIncluded,
+        bool isExcluded,
+        Action<string> onInclude,
+        Action<string> onExclude)
     {
         Key = key;
         DisplayName = displayName;
         Tooltip = string.IsNullOrWhiteSpace(path) ? displayName : path;
         Depth = depth;
         Count = count;
-        IsSelected = isSelected;
-        _onToggle = onToggle;
+        IsIncluded = isIncluded;
+        IsExcluded = isExcluded;
+        _onInclude = onInclude;
+        _onExclude = onExclude;
     }
 
     public string Key { get; }
@@ -70,8 +75,14 @@ public sealed partial class AdvancedFolderOptionViewModel : ObservableObject
     public Thickness IndentMargin => new(Depth * 10, 0, 0, 0);
 
     [ObservableProperty]
-    public partial bool IsSelected { get; set; }
+    public partial bool IsIncluded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsExcluded { get; set; }
 
     [RelayCommand]
-    private void Toggle() => _onToggle(Key);
+    private void Include() => _onInclude(Key);
+
+    [RelayCommand]
+    private void Exclude() => _onExclude(Key);
 }

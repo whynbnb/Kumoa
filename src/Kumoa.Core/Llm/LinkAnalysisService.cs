@@ -12,7 +12,8 @@ public sealed record AnalysisContext(
     bool FetchPageMetadata,
     ProxyOptions Proxy,
     string CustomPrompt = "",
-    IReadOnlyList<string>? Categories = null)
+    IReadOnlyList<string>? Categories = null,
+    bool UseBrowserRender = false)
 {
     public bool Chinese => Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 }
@@ -160,7 +161,10 @@ public sealed class LinkAnalysisService
             {
                 try
                 {
-                    page = await _pages.FetchAsync(pageUri, ct).WaitAsync(ct).ConfigureAwait(false);
+                    page = await _pages.FetchAsync(
+                        pageUri,
+                        ct,
+                        allowBrowserFallback: context.UseBrowserRender).WaitAsync(ct).ConfigureAwait(false);
                     if (page is not null)
                     {
                         // Keep an append-only history of fetched page metadata snapshots.

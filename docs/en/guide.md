@@ -84,7 +84,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   1. Clone the link record for background workers, throttled separately by **AI concurrency** (default 3) and **GitHub request concurrency** (default 1); each item can be cancelled individually.
   2. **GitHub links**: first call the GitHub REST API for repository metadata (description, stars, forks, language, `/languages` breakdown, topics, license, default branch). **If the repository lookup fails (deleted/private repository, invalid token, rate limit or network error), analysis is marked as failed with the reason and the LLM is not called**, preventing fabricated summaries from the URL alone. Only after the repository is fetched successfully does it best-effort fetch the latest release / tag, default branch latest commit and README excerpt (failures in these supplementary requests never block analysis); DMCA-blocked repositories get the DMCA tag and skip analysis.
      - GitHub requests are **serial per token by default** (Settings → GitHub offers **GitHub request concurrency**, 1–8), with request-start pacing (~300ms, slowed automatically after a secondary limit). **Redirects are followed manually** so same-origin redirects (renamed/transferred repositories redirect to `/repositories/{id}`) keep the `Authorization` header instead of silently falling back to the 60/hour anonymous IP limit. Secondary rate limits (403/429, where the hourly quota often still shows thousands remaining) trigger a shared cooldown (honoring `Retry-After`, otherwise 60s with exponential backoff up to 120s); all GitHub requests wait during the cooldown and retry up to 2 times, preventing cascaded failures. A genuinely exhausted hourly token quota (`x-ratelimit-remaining` = 0) is not retried and reports the reset time. A successfully verified token in Settings is saved automatically so analysis actually uses it.
-  3. **Regular links**: optionally fetch page title, meta description, excerpt and readable content (8-second timeout, max 256 KB) to improve summaries and save content for offline reading; inaccessible sites degrade to bookmark metadata only.
+  3. **Regular links**: optionally fetch page title, meta description, excerpt and readable content (8-second timeout, max 256 KB) to improve summaries and save content for offline reading; inaccessible sites degrade to bookmark metadata only. When a plain fetch fails, the page requires JavaScript rendering or returns an anti-bot challenge (Anubis, Cloudflare, etc.) and **browser render fallback** is enabled (on by default), Kumoa launches a local headless Chrome / Edge / Chromium and drives it over **CDP (Chrome DevTools Protocol)**, waiting for verification to finish before extracting the real page content; when no Chromium-based browser is installed the fallback is skipped, and challenge pages are never passed to the model as page content. Set `KUMOA_BROWSER_PATH` to use a browser executable at a non-standard path.
   4. Call MAF `AIAgent.RunAsync` for structured output; if the first response is not valid JSON, one automatic repair follow-up is sent; persistent failures record the reason.
   5. Write back to SQLite in a FreeSql transaction and refresh the UI live; cancellation or failure restores/marks state correctly.
 - **Tunable analysis**: each model configuration can set **temperature (0–2)** and **context length (token limit, trimming input at ~3 characters per token)**. Settings → General → **AI analysis preferences** offers **AI concurrency (1–8, default 3)**, a **fixed category list** (the model must choose from it) and a **custom analysis prompt** appended to the system prompt; Settings → **GitHub** offers **GitHub request concurrency (1–8, default 1)**.
@@ -123,6 +123,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   - LLM requests (injected into the MAF/OpenAI client via `HttpClientPipelineTransport`)
   - GitHub REST API and token verification
   - Page metadata fetching
+  - Browser render fallback (the explicit proxy server is passed to the headless browser; proxy authentication credentials are not forwarded yet)
 - With an empty proxy URL, .NET default proxy settings apply (reads `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY`). On macOS, if you need the system proxy, enter the explicit proxy address here.
 - Changes take effect immediately without restart; in-flight requests are unaffected.
 
@@ -269,7 +270,7 @@ Settings → **Network** → enter the address (e.g. `http://127.0.0.1:7890` or 
 - With one or more links checked, the batch bar appears and the primary button becomes **Analyze selected N** (re-analyzes completed links too); you can also batch move to a folder, add / remove tags or delete.
 - **Analyze / Re-analyze** in the details panel applies to the current link.
 - Analysis progress is shown in the bottom status bar; **click the bottom-left status** to show or hide the floating analysis queue with each link's queued / analyzing / done / failed / cancelled state, and **cancel items individually or cancel all**; completed results are kept and cancelled links restore their pre-analysis state.
-- Settings offers **auto-analyze after import** and **fetch page metadata**.
+- Settings offers **auto-analyze after import**, **fetch page metadata** and **browser render fallback** (renders pages through a local Chromium browser via CDP when plain fetching fails, the page requires JavaScript or an anti-bot challenge appears).
 
 ### 6. Language and theme
 
@@ -360,7 +361,7 @@ All database access goes through **FreeSql** (`IFreeSql`); business reads and wr
 
 - Only OpenAI-compatible **Chat Completions** endpoints are supported (Anthropic native protocol and Responses-only endpoints are not).
 - Bookmarks only support HTTP(S) URLs; `javascript:`, `place:`, `chrome://` and similar are skipped.
-- Page metadata/content fetching and broken link checks are best-effort; anti-bot pages, login walls or timeouts degrade or are recorded as restricted / broken. Offline content is extracted plain text (up to about 20,000 characters), not a full web archive.
+- Page metadata/content fetching and broken link checks are best-effort; anti-bot pages, login walls or timeouts degrade or are recorded as restricted / broken. **Browser render fallback** uses an isolated temporary headless profile (no logins, extensions or history), so login-required pages, strict Cloudflare Turnstile challenges or authenticated proxies may still fail. Offline content is extracted plain text (up to about 20,000 characters), not a full web archive.
 - Browser profile bookmark databases are not read directly; use browser-exported HTML / JSON / CSV files.
 - The system keychain is not used; secrets are AES-256-GCM encrypted with the local `secret.key` and stored in local JSON files with mode `0600`, with `secret.key` in the same directory as the config files.
 - No cross-device sync; all data stays local.

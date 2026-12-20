@@ -276,6 +276,50 @@ public class LinkAnalysisServiceTests
         Assert.Equal("Fake", analysisHistory.ProviderName);
     }
 
+    private sealed class FakePageRenderer : IBrowserPageRenderer
+    {
+        public int Calls { get; private set; }
+        public Task<string?> RenderHtmlAsync(Uri uri, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult<string?>("""<html><head><title>Rendered Page Title</title><meta name="description" content="Rendered description"></head><body><main><p>Rendered article body with enough detail for the model to summarize accurately.</p></main></body></html>""");
+        }
+    }
+
+    [Fact]
+    public async Task AnalyzeRegularLink_UsesRenderedContentWhenPageIsChallengeProtected()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var github = new GitHubService(new HttpClient(new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound))));
+        var pageHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""<html><head><title>Making sure you&#39;re not a bot!</title></head><body><script id="anubis_challenge"></script></body></html>""", System.Text.Encoding.UTF8, "text/html"),
+        });
+        var renderer = new FakePageRenderer();
+        var pages = new PageMetadataService(new HttpClient(pageHandler), renderer);
+        var link = Entry("https://loong123.cn/", "Loong 1-2-3");
+        await repo.AddLinkAsync(link, []);
+
+        var analyzer = new FakeAnalyzer((_, _, _, _) => Task.FromResult(
+            """{"summary":"A LoongArch compatibility database.","tags":["loongarch","compatibility"],"category":"Reference"}"""));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+        var context = new AnalysisContext("en-US", "", FetchPageMetadata: true, new ProxyOptions("", true), UseBrowserRender: true);
+
+        var outcome = await service.AnalyzeAsync(link, Provider, context);
+
+        Assert.Equal(1, renderer.Calls);
+        Assert.Equal(1, analyzer.Calls);
+        Assert.Contains("Rendered Page Title", analyzer.Inputs[0]);
+        Assert.Contains("Rendered description", analyzer.Inputs[0]);
+        Assert.DoesNotContain("not a bot", analyzer.Inputs[0]);
+        Assert.False(outcome.Skipped);
+        var snapshot = Assert.Single(await repo.GetPageSnapshotsAsync(link.Id));
+        Assert.Equal("Rendered Page Title", snapshot.Title);
+        Assert.Contains("Rendered article body", snapshot.Excerpt);
+    }
+
     [Fact]
     public async Task AnalyzeRegularLink_CanSkipPageFetching()
     {

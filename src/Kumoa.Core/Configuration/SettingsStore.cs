@@ -63,6 +63,7 @@ public sealed class SettingsStore
             Theme = settings.Theme,
             ActiveProviderId = settings.ActiveProviderId,
             FetchPageMetadata = settings.FetchPageMetadata,
+            BrowserRenderFallback = settings.BrowserRenderFallback,
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
             GitHubToken = _protector.Protect(settings.GitHubToken),
             AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,

@@ -62,7 +62,7 @@ public sealed class AppServices
         GitHub = new GitHubService(gitHubHttp);
         GitHub.SetConcurrency(Settings.GitHubConcurrency);
         GitHub.SetRequestSpacing(TimeSpan.FromMilliseconds(300));
-        Pages = new PageMetadataService(http);
+        Pages = new PageMetadataService(http, new CdpBrowserRenderer(NetworkProxy));
         LinkChecker = new LinkCheckerService(http);
         Analysis = new LinkAnalysisService(Repository, GitHub, Pages, Analyzer);
         Analysis.SetAiConcurrency(Settings.AnalysisConcurrency);
@@ -158,6 +158,7 @@ public sealed class AppServices
             : AppPaths.DefaultLanguage();
         Settings.Theme = incoming.Theme is "System" or "Light" or "Dark" ? incoming.Theme : "System";
         Settings.FetchPageMetadata = incoming.FetchPageMetadata;
+        Settings.BrowserRenderFallback = incoming.BrowserRenderFallback;
         Settings.AutoAnalyzeAfterImport = incoming.AutoAnalyzeAfterImport;
         Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
         Settings.AnalysisConcurrency = incoming.AnalysisConcurrency is >= 1 and <= 8 ? incoming.AnalysisConcurrency : 3;

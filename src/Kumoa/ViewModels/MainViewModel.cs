@@ -2306,7 +2306,8 @@ public sealed partial class MainViewModel : ObservableObject
             _services.Settings.FetchPageMetadata,
             _services.NetworkProxy,
             _services.Settings.CustomAnalysisPrompt,
-            _services.Settings.AnalysisCategories);
+            _services.Settings.AnalysisCategories,
+            UseBrowserRender: _services.Settings.BrowserRenderFallback);
         var analysisService = _services.Analysis;
         var aiConcurrency = Math.Clamp(_services.Settings.AnalysisConcurrency, 1, 8);
         var gitHubConcurrency = Math.Clamp(_services.Settings.GitHubConcurrency, 1, 8);
@@ -2804,7 +2805,9 @@ public sealed partial class MainViewModel : ObservableObject
         IsCapturingSnapshot = true;
         try
         {
-            var page = await _services.Pages.FetchAsync(uri);
+            var page = await _services.Pages.FetchAsync(
+                uri,
+                allowBrowserFallback: _services.Settings.BrowserRenderFallback);
             if (page is null ||
                 (string.IsNullOrWhiteSpace(page.Title) &&
                  string.IsNullOrWhiteSpace(page.Description) &&

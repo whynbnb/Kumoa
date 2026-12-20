@@ -82,6 +82,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _initializingSettings = true;
         AutoAnalyze = services.Settings.AutoAnalyzeAfterImport;
         FetchPageMetadata = services.Settings.FetchPageMetadata;
+        BrowserRenderFallback = services.Settings.BrowserRenderFallback;
         GitHubTokenInput = services.Settings.GitHubToken;
         HasSavedGitHubToken = !string.IsNullOrWhiteSpace(services.Settings.GitHubToken);
         ProxyUrlInput = services.Settings.ProxyUrl;
@@ -239,6 +240,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool FetchPageMetadata { get; set; }
 
+    [ObservableProperty]
+    public partial bool BrowserRenderFallback { get; set; }
+
     public bool IsChinese => _loc.CurrentLanguage == LocalizationService.Chinese;
     public bool IsEnglish => !IsChinese;
 
@@ -258,6 +262,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (_initializingSettings)
             return;
         UpdateSettingsSafely(s => s.FetchPageMetadata = value);
+    }
+
+    partial void OnBrowserRenderFallbackChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        UpdateSettingsSafely(s => s.BrowserRenderFallback = value);
     }
 
     [RelayCommand]
@@ -1178,6 +1189,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _initializingSettings = true;
         AutoAnalyze = _services.Settings.AutoAnalyzeAfterImport;
         FetchPageMetadata = _services.Settings.FetchPageMetadata;
+        BrowserRenderFallback = _services.Settings.BrowserRenderFallback;
         GitHubTokenInput = _services.Settings.GitHubToken;
         HasSavedGitHubToken = !string.IsNullOrWhiteSpace(_services.Settings.GitHubToken);
         ProxyUrlInput = _services.Settings.ProxyUrl;

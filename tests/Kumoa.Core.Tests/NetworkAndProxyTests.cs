@@ -148,6 +148,7 @@ public class SettingsStoreTests
             Theme = "Dark",
             ActiveProviderId = "p1",
             FetchPageMetadata = false,
+            BrowserRenderFallback = false,
             AutoAnalyzeAfterImport = true,
             GitHubToken = "ghp_secret",
             ProxyUrl = "socks5://127.0.0.1:1080",
@@ -160,6 +161,7 @@ public class SettingsStoreTests
         Assert.Equal("Dark", loaded.Theme);
         Assert.Equal("p1", loaded.ActiveProviderId);
         Assert.False(loaded.FetchPageMetadata);
+        Assert.False(loaded.BrowserRenderFallback);
         Assert.True(loaded.AutoAnalyzeAfterImport);
         Assert.Equal("ghp_secret", loaded.GitHubToken);
         Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);

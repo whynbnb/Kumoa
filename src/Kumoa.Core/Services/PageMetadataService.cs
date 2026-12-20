@@ -13,17 +13,82 @@ public sealed partial class PageMetadataService
 {
     private const int MaxBytes = 262_144;
 
-    private readonly HttpClient _http;
+    private static readonly string[] ChallengeHtmlMarkers =
+    [
+        "anubis_challenge", "anubis_version", "/.within.website/",
+        "cf-chl", "challenge-platform", "cf-turnstile", "cf_chl_opt", "__cf_chl",
+        "ddos-guard", "check.ddos-guard.net", "_incapsula_resource", "incapsula incident",
+        "captcha-delivery.com", "px-captcha", "perimeterx", "arkoselabs", "funcaptcha",
+        "checking your browser before accessing", "enable javascript and cookies to continue",
+        "checking if the site connection is secure", "please verify you are a human",
+    ];
 
-    public PageMetadataService(HttpClient http)
+    private static readonly string[] ChallengeTitleMarkers =
+    [
+        "making sure you're not a bot", "just a moment", "checking your browser",
+        "attention required", "security checkpoint", "access denied", "ddos-guard",
+        "human verification", "verify you are human", "are you a robot", "bot verification",
+    ];
+
+    private static readonly string[] ChallengeTextMarkers =
+    [
+        "making sure you're not a bot", "checking your browser", "verify you are human",
+        "verifying you are human", "human verification", "security checkpoint",
+        "enable javascript and cookies to continue", "please enable javascript",
+        "please turn javascript on", "checking if the site connection is secure",
+        "performing security verification", "are you a robot", "bot verification",
+        "sucuri website firewall", "incapsula incident",
+    ];
+
+    private readonly HttpClient _http;
+    private readonly IBrowserPageRenderer? _browserRenderer;
+
+    public PageMetadataService(HttpClient http, IBrowserPageRenderer? browserRenderer = null)
     {
         _http = http;
+        _browserRenderer = browserRenderer;
     }
 
-    public async Task<PageMetadata?> FetchAsync(Uri uri, CancellationToken ct = default)
+    public async Task<PageMetadata?> FetchAsync(Uri uri, CancellationToken ct = default, bool allowBrowserFallback = false)
+    {
+        var direct = await FetchDirectAsync(uri, ct).ConfigureAwait(false);
+        if (direct.Metadata is not null && !direct.IsChallenge && HasUsableContent(direct.Metadata))
+            return direct.Metadata;
+
+        if (allowBrowserFallback && direct.CanFallback && _browserRenderer is not null)
+        {
+            string? renderedHtml = null;
+            try
+            {
+                renderedHtml = await _browserRenderer.RenderHtmlAsync(uri, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Browser fallback is best-effort.
+            }
+
+            if (!string.IsNullOrWhiteSpace(renderedHtml))
+            {
+                var rendered = Extract(renderedHtml);
+                if (!LooksLikeChallengeHtml(renderedHtml, rendered) && HasUsableContent(rendered))
+                    return rendered;
+            }
+        }
+
+        // Never hand an anti-bot / verification page to the LLM as if it were the site content.
+        if (direct.Metadata is not null && !direct.IsChallenge)
+            return direct.Metadata;
+        return null;
+    }
+
+    private async Task<DirectFetchResult> FetchDirectAsync(Uri uri, CancellationToken ct)
     {
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-            return null;
+            return new DirectFetchResult(null, IsChallenge: false, CanFallback: false);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
@@ -53,48 +118,111 @@ public sealed partial class PageMetadataService
                     TaskScheduler.Default);
                 throw;
             }
+
             using (response)
             {
-            if (!response.IsSuccessStatusCode)
-                return null;
+                if (!response.IsSuccessStatusCode)
+                {
+                    var canFallback = response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable ||
+                                      (int)response.StatusCode >= 500;
+                    return new DirectFetchResult(null, IsChallenge: false, CanFallback: canFallback);
+                }
 
-            var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
-            if (mediaType.Length > 0 &&
-                !mediaType.Contains("html", StringComparison.OrdinalIgnoreCase) &&
-                !mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase))
-                return null;
+                var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                if (mediaType.Length > 0 &&
+                    !mediaType.Contains("html", StringComparison.OrdinalIgnoreCase) &&
+                    !mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase))
+                    return new DirectFetchResult(null, IsChallenge: false, CanFallback: false);
 
-            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-            var buffer = new byte[MaxBytes];
-            var total = 0;
-            while (total < buffer.Length)
-            {
-                var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), timeout.Token).ConfigureAwait(false);
-                if (read == 0)
-                    break;
-                total += read;
-            }
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                var buffer = new byte[MaxBytes];
+                var total = 0;
+                while (total < buffer.Length)
+                {
+                    var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), timeout.Token).ConfigureAwait(false);
+                    if (read == 0)
+                        break;
+                    total += read;
+                }
 
-            if (total == 0)
-                return null;
+                if (total == 0)
+                    return new DirectFetchResult(null, IsChallenge: false, CanFallback: true);
 
-            var html = Decode(buffer.AsSpan(0, total), response.Content.Headers.ContentType?.CharSet);
-            return Extract(html);
+                var html = Decode(buffer.AsSpan(0, total), response.Content.Headers.ContentType?.CharSet);
+                var metadata = Extract(html);
+                var isChallenge = LooksLikeChallengeHtml(html, metadata);
+                var needsRender = isChallenge || !HasUsableContent(metadata);
+                return new DirectFetchResult(metadata, isChallenge, needsRender);
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return null;
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            // Plain fetch timed out; a browser may still finish loading the page.
+            return new DirectFetchResult(null, IsChallenge: false, CanFallback: true);
         }
         catch (HttpRequestException)
         {
-            return null;
+            return new DirectFetchResult(null, IsChallenge: false, CanFallback: false);
         }
         catch (IOException)
         {
-            return null;
+            return new DirectFetchResult(null, IsChallenge: false, CanFallback: true);
         }
     }
+
+    /// <summary>Returns true when the HTML looks like an anti-bot, proof-of-work or JS verification page.</summary>
+    public static bool LooksLikeChallengeHtml(string html, PageMetadata? metadata = null)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+            return false;
+
+        var sample = html.Length > 150_000 ? html[..150_000] : html;
+        var lower = sample.ToLowerInvariant();
+        foreach (var marker in ChallengeHtmlMarkers)
+        {
+            if (lower.Contains(marker, StringComparison.Ordinal))
+                return true;
+        }
+
+        var meta = metadata ?? Extract(html);
+        if (meta.Excerpt.Length >= 800)
+            return false;
+
+        var title = meta.Title.ToLowerInvariant();
+        foreach (var marker in ChallengeTitleMarkers)
+        {
+            if (title.Contains(marker, StringComparison.Ordinal))
+                return true;
+        }
+
+        if (meta.Excerpt.Length < 600)
+        {
+            var excerpt = meta.Excerpt.Length > 800 ? meta.Excerpt[..800] : meta.Excerpt;
+            var text = $"{meta.Title} {meta.Description} {excerpt}".ToLowerInvariant();
+            foreach (var marker in ChallengeTextMarkers)
+            {
+                if (text.Contains(marker, StringComparison.Ordinal))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns true when extracted metadata contains enough signal to describe the page.</summary>
+    public static bool HasUsableContent(PageMetadata metadata)
+    {
+        var signal = (metadata.Title?.Trim().Length ?? 0) +
+                     (metadata.Description?.Trim().Length ?? 0) +
+                     (metadata.Excerpt?.Trim().Length ?? 0);
+        return signal >= 20;
+    }
+
+    private sealed record DirectFetchResult(PageMetadata? Metadata, bool IsChallenge, bool CanFallback);
 
     private static string Decode(ReadOnlySpan<byte> bytes, string? headerCharset)
     {

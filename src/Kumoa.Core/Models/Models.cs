@@ -393,6 +393,10 @@ public sealed class SettingsModel
     public string Theme { get; set; } = "System";
     public string ActiveProviderId { get; set; } = string.Empty;
     public bool FetchPageMetadata { get; set; } = true;
+
+    /// <summary>When plain page fetching fails or hits an anti-bot challenge, render via headless browser (CDP).</summary>
+    public bool BrowserRenderFallback { get; set; } = true;
+
     public bool AutoAnalyzeAfterImport { get; set; }
     public string GitHubToken { get; set; } = string.Empty;
 

@@ -169,6 +169,8 @@
   <x:String x:Key="SettingsAutoAnalyzeDesc">Immediately analyse newly imported links with the active model. Uses model quota; turn it on after a model is configured.</x:String>
   <x:String x:Key="SettingsFetchPage">Fetch page details</x:String>
   <x:String x:Key="SettingsFetchPageDesc">Reads the page title, description and text excerpt for better summaries; unreachable pages are skipped automatically.</x:String>
+  <x:String x:Key="SettingsBrowserRender">Browser render fallback</x:String>
+  <x:String x:Key="SettingsBrowserRenderDesc">When a plain fetch fails, a page requires JavaScript or an anti-bot challenge (Anubis, Cloudflare, etc.) appears, launch a local headless Chrome / Edge / Chromium via CDP to render the page and wait for verification to finish; skipped when no Chromium-based browser is installed.</x:String>
 
   <!-- Settings: providers -->
   <x:String x:Key="SettingsProvidersTitle">Models</x:String>

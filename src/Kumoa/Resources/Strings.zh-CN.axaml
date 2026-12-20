@@ -169,6 +169,8 @@
   <x:String x:Key="SettingsAutoAnalyzeDesc">导入完成后，立即用当前模型分析新加入的链接。会消耗模型额度，建议配置好模型后再开启。</x:String>
   <x:String x:Key="SettingsFetchPage">抓取网页信息</x:String>
   <x:String x:Key="SettingsFetchPageDesc">分析普通网页时读取页面标题、描述和正文摘录，让摘要更准确；无法访问的页面会自动跳过。</x:String>
+  <x:String x:Key="SettingsBrowserRender">浏览器渲染兜底</x:String>
+  <x:String x:Key="SettingsBrowserRenderDesc">普通抓取失败、页面需要 JavaScript 或遇到人机验证（如 Anubis、Cloudflare）时，自动调用本机 Chrome / Edge / Chromium 的无头浏览器通过 CDP 渲染页面并等待验证完成；未安装这类浏览器时自动跳过。</x:String>
 
   <!-- Settings: providers -->
   <x:String x:Key="SettingsProvidersTitle">模型服务</x:String>

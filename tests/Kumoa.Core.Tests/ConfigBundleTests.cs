@@ -15,6 +15,7 @@ public class ConfigBundleTests
         ProxyBypassLocal = false,
         CustomAnalysisPrompt = "focus on audience",
         AnalysisCategories = ["Tools", "Learning"],
+        BrowserRenderFallback = false,
     };
 
     private static ProviderStore Providers() => new()
@@ -47,6 +48,7 @@ public class ConfigBundleTests
         Assert.Equal(string.Empty, bundle.Settings.GitHubToken);
         Assert.Equal("focus on audience", bundle.Settings.CustomAnalysisPrompt);
         Assert.Equal(["Tools", "Learning"], bundle.Settings.AnalysisCategories);
+        Assert.False(bundle.Settings.BrowserRenderFallback);
         var provider = Assert.Single(bundle.Providers.Providers);
         Assert.Equal(string.Empty, provider.ApiKey);
         Assert.Equal(0.4, provider.Temperature);

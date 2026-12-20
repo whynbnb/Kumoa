@@ -183,6 +183,16 @@
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding FetchPageMetadata, Mode=TwoWay}" VerticalAlignment="Center"
                                 OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
                 </Grid>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource SettingsBrowserRender}" FontSize="13"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource SettingsBrowserRenderDesc}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding BrowserRenderFallback, Mode=TwoWay}" VerticalAlignment="Center"
+                                OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                </Grid>
               </StackPanel>
             </Border>
 

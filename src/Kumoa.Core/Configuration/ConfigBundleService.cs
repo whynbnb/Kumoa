@@ -192,6 +192,7 @@ public static class ConfigBundleService
         Theme = source.Theme,
         ActiveProviderId = source.ActiveProviderId,
         FetchPageMetadata = source.FetchPageMetadata,
+        BrowserRenderFallback = source.BrowserRenderFallback,
         AutoAnalyzeAfterImport = source.AutoAnalyzeAfterImport,
         GitHubToken = source.GitHubToken,
         AnalysisConcurrency = source.AnalysisConcurrency is >= 1 and <= 8 ? source.AnalysisConcurrency : 3,

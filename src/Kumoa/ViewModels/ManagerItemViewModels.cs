@@ -10,14 +10,51 @@ namespace Kumoa.ViewModels;
 public sealed record CleanupModeOption(string Key, string DisplayName);
 
 /// <summary>Row for a quick-cleanup rule anomaly (conflicting or invalid URL).</summary>
-public sealed record LinkCleanupAnomalyItemViewModel(
-    string Title,
-    string OldUrl,
-    string NewUrl,
-    string BadgeText,
-    string Tooltip)
+public sealed partial class LinkCleanupAnomalyItemViewModel : ObservableObject
 {
+    private readonly Func<LinkCleanupAnomalyItemViewModel, Task> _onResolve;
+
+    public LinkCleanupAnomalyItemViewModel(
+        string linkId,
+        string title,
+        string oldUrl,
+        string newUrl,
+        string newTitle,
+        LinkCleanupIssueKind kind,
+        string badgeText,
+        string tooltip,
+        string resolveText,
+        string resolveTooltip,
+        Func<LinkCleanupAnomalyItemViewModel, Task> onResolve)
+    {
+        LinkId = linkId;
+        Title = title;
+        OldUrl = oldUrl;
+        NewUrl = newUrl;
+        NewTitle = newTitle;
+        Kind = kind;
+        BadgeText = badgeText;
+        Tooltip = tooltip;
+        ResolveText = resolveText;
+        ResolveTooltip = resolveTooltip;
+        _onResolve = onResolve;
+    }
+
+    public string LinkId { get; }
+    public string Title { get; }
+    public string OldUrl { get; }
+    public string NewUrl { get; }
+    public string NewTitle { get; }
+    public LinkCleanupIssueKind Kind { get; }
+    public string BadgeText { get; }
+    public string Tooltip { get; }
+    public string ResolveText { get; }
+    public string ResolveTooltip { get; }
     public bool HasNewUrl => !string.IsNullOrWhiteSpace(NewUrl);
+    public bool CanResolve => Kind == LinkCleanupIssueKind.Conflict && HasNewUrl;
+
+    [RelayCommand]
+    private Task ResolveAsync() => _onResolve(this);
 }
 
 /// <summary>Row for a top category/domain/tag in the overview tab.</summary>

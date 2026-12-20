@@ -637,10 +637,14 @@
                                            Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding NewUrl}" IsVisible="{Binding HasNewUrl}" />
                               </StackPanel>
-                              <Border Grid.Column="1" Classes="statusPill failed" VerticalAlignment="Center"
-                                      Margin="10,0,0,0" ToolTip.Tip="{Binding Tooltip}">
-                                <TextBlock Text="{Binding BadgeText}" />
-                              </Border>
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                          VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Border Classes="statusPill failed" VerticalAlignment="Center" ToolTip.Tip="{Binding Tooltip}">
+                                  <TextBlock Text="{Binding BadgeText}" />
+                                </Border>
+                                <Button Classes="small" Command="{Binding ResolveCommand}" IsVisible="{Binding CanResolve}"
+                                        Content="{Binding ResolveText}" ToolTip.Tip="{Binding ResolveTooltip}" />
+                              </StackPanel>
                             </Grid>
                           </Border>
                         </DataTemplate>

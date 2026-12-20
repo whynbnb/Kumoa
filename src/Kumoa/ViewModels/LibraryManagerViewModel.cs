@@ -718,15 +718,23 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         var conflictTooltip = _loc.Get("LinkCleanupConflictTooltip");
         var invalidBadge = _loc.Get("LinkCleanupAnomalyInvalidBadge");
         var invalidTooltip = _loc.Get("LinkCleanupAnomalyInvalidTooltip");
+        var resolveText = _loc.Get("LinkCleanupResolveConflictAction");
+        var resolveTooltip = _loc.Get("LinkCleanupResolveConflictTooltip");
         foreach (var issue in preview.Anomalies.Take(MaxQuickCleanupAnomalies))
         {
             var isInvalid = issue.Kind == LinkCleanupIssueKind.InvalidUrl;
             QuickCleanupAnomalies.Add(new LinkCleanupAnomalyItemViewModel(
+                issue.LinkId,
                 string.IsNullOrWhiteSpace(issue.Title) ? issue.OldUrl : issue.Title,
                 issue.OldUrl,
                 issue.NewUrl,
+                issue.NewTitle,
+                issue.Kind,
                 isInvalid ? invalidBadge : conflictBadge,
-                isInvalid ? invalidTooltip : conflictTooltip));
+                isInvalid ? invalidTooltip : conflictTooltip,
+                resolveText,
+                resolveTooltip,
+                ResolveQuickCleanupConflictAsync));
         }
         QuickCleanupAnomalySummary = preview.AnomalyCount > 0
             ? _loc.Format("LinkCleanupAnomaliesSummaryFormat", preview.AnomalyCount)
@@ -736,6 +744,45 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             : string.Empty;
         OnPropertyChanged(nameof(HasQuickCleanupAnomalies));
         OnPropertyChanged(nameof(HasQuickCleanupAnomalyCappedText));
+    }
+
+    private async Task ResolveQuickCleanupConflictAsync(LinkCleanupAnomalyItemViewModel item)
+    {
+        if (IsBusy || !item.CanResolve)
+            return;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(
+                _loc.Get("LinkCleanupResolveConflictTitle"),
+                _loc.Format("LinkCleanupResolveConflictMessageFormat", item.Title, item.NewUrl)))
+        {
+            return;
+        }
+
+        await RunBusyAsync(_loc.Get("LinkCleanupResolvingConflict"), async () =>
+        {
+            var result = await _services.Repository.ResolveLinkCleanupConflictAsync(
+                item.LinkId, item.NewUrl, item.NewTitle);
+            await LoadLinkCleanupScopeOptionsAsync();
+            await LoadLinkCleanupSummaryAsync();
+            await LoadStatsAsync();
+            await LoadCleanupGroupsAsync();
+            await LoadSnapshotsAsync();
+            await LoadTrashAsync();
+            switch (result.Kind)
+            {
+                case LinkCleanupConflictResolutionKind.MergedIntoExisting:
+                    SetStatus(_loc.Format("LinkCleanupConflictResolvedFormat", item.Title));
+                    LibraryChanged?.Invoke(this, EventArgs.Empty);
+                    break;
+                case LinkCleanupConflictResolutionKind.UpdatedInPlace:
+                    SetStatus(_loc.Format("LinkCleanupConflictCleanedFormat", item.Title));
+                    LibraryChanged?.Invoke(this, EventArgs.Empty);
+                    break;
+                default:
+                    SetStatus(_loc.Get("LinkCleanupAnomalyNotFound"));
+                    break;
+            }
+        });
     }
 
     [RelayCommand]

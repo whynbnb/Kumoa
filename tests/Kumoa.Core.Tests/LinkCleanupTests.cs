@@ -350,6 +350,60 @@ public class LinkCleanupTests
     }
 
     [Fact]
+    public async Task ConflictCleanup_CanBeResolvedIndividuallyByMergingIntoTarget()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var source = LinkFactory.CreateManual(
+            "https://github.com/octo/repo/tree/main/src?utm_source=x", "Source subpage", "", "", []);
+        var target = LinkFactory.CreateManual("https://github.com/octo/repo", "Target", "", "", []);
+        await repo.AddLinkAsync(source, ["shared", "source-only"]);
+        await repo.AddLinkAsync(target, ["shared", "target-only"]);
+
+        var preview = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+        var anomaly = Assert.Single(preview.Anomalies);
+        Assert.Equal(LinkCleanupIssueKind.Conflict, anomaly.Kind);
+        Assert.Equal(source.Id, anomaly.LinkId);
+        Assert.Equal("https://github.com/octo/repo", anomaly.NewUrl);
+
+        var result = await repo.ResolveLinkCleanupConflictAsync(anomaly.LinkId, anomaly.NewUrl, anomaly.NewTitle);
+
+        Assert.Equal(LinkCleanupConflictResolutionKind.MergedIntoExisting, result.Kind);
+        Assert.Equal(target.Id, result.TargetLinkId);
+        var links = await repo.GetLinksAsync();
+        Assert.DoesNotContain(links, l => l.Id == source.Id);
+        var savedTarget = Assert.Single(links, l => l.Id == target.Id);
+        Assert.Contains("source-only", savedTarget.Tags);
+        Assert.Contains("shared", savedTarget.Tags);
+        Assert.Contains("target-only", savedTarget.Tags);
+        Assert.Contains(await repo.GetDeletedLinksAsync(), l => l.Id == source.Id);
+        Assert.Empty((await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick)).Anomalies);
+    }
+
+    [Fact]
+    public async Task ConflictCleanup_UpdatesInPlaceWhenTargetNoLongerExists()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var source = LinkFactory.CreateManual(
+            "https://github.com/octo/lone/tree/main/src", "Subpage", "", "", []);
+        await repo.AddLinkAsync(source, []);
+
+        var result = await repo.ResolveLinkCleanupConflictAsync(
+            source.Id, "https://github.com/octo/lone", "octo/lone");
+
+        Assert.Equal(LinkCleanupConflictResolutionKind.UpdatedInPlace, result.Kind);
+        var saved = await repo.GetLinkAsync(source.Id);
+        Assert.NotNull(saved);
+        Assert.Equal("https://github.com/octo/lone", saved!.Url);
+        Assert.Equal("octo/lone", saved.Title);
+    }
+
+    [Fact]
     public async Task RepositoryCleanup_ReportsLegacyInvalidUrlsAsAnomalies()
     {
         using var temp = new TempDirectory();

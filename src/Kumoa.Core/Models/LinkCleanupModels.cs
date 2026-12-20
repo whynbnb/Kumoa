@@ -54,7 +54,23 @@ public sealed record LinkCleanupIssue(
     string Title,
     string OldUrl,
     string NewUrl,
-    LinkCleanupIssueKind Kind);
+    LinkCleanupIssueKind Kind,
+    string NewTitle = "");
+
+/// <summary>How a single conflicting cleanup anomaly was resolved.</summary>
+public enum LinkCleanupConflictResolutionKind
+{
+    UpdatedInPlace,
+    MergedIntoExisting,
+    NotFound,
+}
+
+/// <summary>Result of resolving one conflicting cleanup item.</summary>
+public sealed record LinkCleanupConflictResolutionResult(
+    LinkCleanupConflictResolutionKind Kind,
+    string LinkId,
+    string TargetLinkId,
+    string TargetUrl);
 
 /// <summary>Preview of all URL changes for the selected cleanup rules, plus skipped anomalies.</summary>
 public sealed record LinkCleanupPreview(

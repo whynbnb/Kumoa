@@ -230,6 +230,94 @@ public sealed class LinkRepository
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Resolves one conflicting cleanup item directly. When the cleaned URL already belongs to
+    /// another active link, the source link's tag assignments are merged into the existing target
+    /// and the source link is moved to the trash (soft deleted). Otherwise the source link is
+    /// updated in place.
+    /// </summary>
+    public async Task<LinkCleanupConflictResolutionResult> ResolveLinkCleanupConflictAsync(
+        string linkId,
+        string targetUrl,
+        string? targetTitle = null,
+        CancellationToken ct = default)
+    {
+        if (!UrlNormalizer.TryNormalize(targetUrl, out var normalizedTarget, out var uri) || uri is null)
+            throw new ArgumentException("A valid HTTP(S) URL is required.", nameof(targetUrl));
+
+        var storedUrl = targetUrl.Trim();
+        var domain = UrlNormalizer.GetDomain(storedUrl);
+        var hasRepo = GitHubUrl.TryParseRepo(storedUrl, out var owner, out var repo);
+
+        return await RunWriteAsync(() =>
+        {
+            var result = new LinkCleanupConflictResolutionResult(
+                LinkCleanupConflictResolutionKind.NotFound, linkId, string.Empty, string.Empty);
+            _fsql.Ado.Transaction(() =>
+            {
+                var entity = _fsql.Select<LinkEntity>().Where(l => l.Id == linkId).First();
+                if (entity is null)
+                    return;
+
+                var existing = _fsql.Select<LinkEntity>()
+                    .Where(l => l.Id != linkId && l.NormalizedUrl == normalizedTarget)
+                    .First();
+                if (existing is not null)
+                {
+                    var sourceTags = _fsql.Select<LinkTagEntity>()
+                        .Where(lt => lt.LinkId == linkId)
+                        .ToList();
+                    var targetTags = _fsql.Select<LinkTagEntity>()
+                        .Where(lt => lt.LinkId == existing.Id)
+                        .ToList();
+                    var seen = targetTags
+                        .Select(lt => (lt.TagId, lt.Source))
+                        .ToHashSet();
+                    foreach (var tag in sourceTags)
+                    {
+                        if (!seen.Add((tag.TagId, tag.Source)))
+                            continue;
+                        _fsql.Insert(new LinkTagEntity
+                        {
+                            LinkId = existing.Id,
+                            TagId = tag.TagId,
+                            Source = tag.Source,
+                        }).ExecuteAffrows();
+                    }
+
+                    // Soft delete via AOP: the source link stays in the trash with its tag rows.
+                    _fsql.Delete<LinkEntity>().Where(l => l.Id == linkId).ExecuteAffrows();
+                    result = new LinkCleanupConflictResolutionResult(
+                        LinkCleanupConflictResolutionKind.MergedIntoExisting,
+                        linkId,
+                        existing.Id,
+                        existing.Url);
+                    return;
+                }
+
+                entity.Url = storedUrl;
+                entity.NormalizedUrl = normalizedTarget;
+                entity.ActiveUrlKey = normalizedTarget;
+                entity.Domain = domain;
+                if (!string.IsNullOrWhiteSpace(targetTitle))
+                    entity.Title = targetTitle;
+                if (hasRepo)
+                {
+                    entity.IsGitHub = true;
+                    entity.GitHubOwner = owner;
+                    entity.GitHubRepo = repo;
+                }
+                _fsql.Update<LinkEntity>().SetSource(entity).ExecuteAffrows();
+                result = new LinkCleanupConflictResolutionResult(
+                    LinkCleanupConflictResolutionKind.UpdatedInPlace,
+                    linkId,
+                    string.Empty,
+                    storedUrl);
+            });
+            return result;
+        }, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Directly updates a link URL and optional title (used to undo a single-link cleanup).</summary>
     public async Task<bool> SetLinkUrlAsync(string linkId, string url, string? title = null, CancellationToken ct = default)
     {
@@ -371,7 +459,7 @@ public sealed class LinkRepository
             }
 
             if (conflict)
-                issues.Add(new LinkCleanupIssue(entity.Id, entity.Title, entity.Url, newUrl, LinkCleanupIssueKind.Conflict));
+                issues.Add(new LinkCleanupIssue(entity.Id, entity.Title, entity.Url, newUrl, LinkCleanupIssueKind.Conflict, newTitle));
             changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict, newTitle));
         }
 

@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kumoa.Core.Models;
+using Kumoa.Core.Utilities;
 
 namespace Kumoa.Core.Services;
 
@@ -49,15 +50,18 @@ public sealed partial class GitHubService
 
     private readonly HttpClient _http;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
-    // GitHub asks clients to send authenticated requests serially per token. Serializing here
-    // prevents batch analysis workers from bursting requests and tripping secondary rate limits.
-    private readonly SemaphoreSlim _requestGate = new(1, 1);
+    // GitHub recommends serial requests per token; the default limit is 1, and users can raise it
+    // in Settings. Request bursts above the limit are queued instead of hitting secondary limits.
+    private readonly AsyncConcurrencyGate _requestGate = new(1);
 
     public GitHubService(HttpClient http, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _http = http;
         _delay = delay ?? Task.Delay;
     }
+
+    /// <summary>Sets the maximum number of concurrent GitHub API requests (clamped to 1–8).</summary>
+    public void SetConcurrency(int concurrency) => _requestGate.SetLimit(Math.Clamp(concurrency, 1, 8));
 
     private sealed record GitHubResponse(
         HttpStatusCode StatusCode,
@@ -71,9 +75,9 @@ public sealed partial class GitHubService
     }
 
     /// <summary>
-    /// Sends one GitHub API request at a time, capturing headers and body, and retries transient
-    /// secondary rate limits (403/429) with backoff or the <c>retry-after</c> hint.
-    /// Primary hourly quota exhaustion (remaining = 0) is never retried.
+    /// Sends GitHub API requests through the configured concurrency gate, capturing headers and
+    /// body, and retries transient secondary rate limits (403/429) with backoff or the
+    /// <c>retry-after</c> hint. Primary hourly quota exhaustion (remaining = 0) is never retried.
     /// </summary>
     private async Task<GitHubResponse> SendAsync(Func<HttpRequestMessage> createRequest, CancellationToken ct)
     {

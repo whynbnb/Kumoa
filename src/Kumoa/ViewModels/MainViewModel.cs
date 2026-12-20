@@ -38,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _suppressViewRefresh;
 
     private CancellationTokenSource? _analysisCts;
+    private readonly List<AnalysisBatchJob> _batchJobs = [];
     private CancellationTokenSource? _checkCts;
     private CancellationTokenSource? _toastCts;
     private int _batchTotal;
@@ -45,6 +46,8 @@ public sealed partial class MainViewModel : ObservableObject
     private int _batchSucceeded;
     private int _batchFailed;
     private int _batchSkipped;
+    private int _batchCanceled;
+    private bool _batchCancelAllRequested;
     private string? _batchLastError;
     private string? _batchWarning;
     private Func<Task>? _toastAction;
@@ -114,6 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action? ListRebuildCompleted;
 
     public ObservableCollection<LinkItemViewModel> Links { get; } = [];
+    public ObservableCollection<AnalysisBatchItemViewModel> BatchItems { get; } = [];
     public ObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public ObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
@@ -154,6 +158,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial double ProgressValue { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBatchPanelOpen { get; set; }
 
     [ObservableProperty]
     public partial bool IsSyncingGitHub { get; set; }
@@ -270,6 +277,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasLinks => Links.Count > 0;
     public bool HasChecked => SelectedCount > 0;
     public bool ShowCancel => IsAnalyzing;
+    public bool CanToggleBatchPanel => IsAnalyzing && BatchItems.Count > 0;
+    public bool IsBatchPanelVisible => CanToggleBatchPanel && IsBatchPanelOpen;
     public bool ShowCancelCheck => IsCheckingLinks;
     public bool CanCheckLinks => !IsCheckingLinks && !IsAnalyzing;
     public bool CanCaptureSnapshot => !IsCapturingSnapshot;
@@ -301,6 +310,8 @@ public sealed partial class MainViewModel : ObservableObject
             return _loc.Format("StatusReadyFormat", FilteredCount, TotalLinkCount);
         }
     }
+
+    public string StatusLeftTooltip => CanToggleBatchPanel ? _loc.Get("AnalysisBatchStatusTooltip") : StatusLeftText;
 
     public string StatusModelText
     {
@@ -334,6 +345,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLinkCount));
         OnPropertyChanged(nameof(IsStatusBusy));
         OnPropertyChanged(nameof(StatusLeftText));
+        OnPropertyChanged(nameof(StatusLeftTooltip));
         OnPropertyChanged(nameof(StatusModelText));
         OnPropertyChanged(nameof(StatusProxyText));
         OnPropertyChanged(nameof(StatusVersionText));
@@ -598,7 +610,17 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(PrimaryButtonEnabled));
         OnPropertyChanged(nameof(AnalyzePrimaryLabel));
+        NotifyBatchPanelState();
         NotifyStatusBar();
+    }
+
+    partial void OnIsBatchPanelOpenChanged(bool value) => NotifyBatchPanelState();
+
+    private void NotifyBatchPanelState()
+    {
+        OnPropertyChanged(nameof(CanToggleBatchPanel));
+        OnPropertyChanged(nameof(IsBatchPanelVisible));
+        OnPropertyChanged(nameof(StatusLeftTooltip));
     }
 
     partial void OnIsSyncingGitHubChanged(bool value)
@@ -1929,7 +1951,69 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CancelAnalysis() => _analysisCts?.Cancel();
+    private void ToggleBatchPanel()
+    {
+        if (!CanToggleBatchPanel)
+            return;
+        IsBatchPanelOpen = !IsBatchPanelOpen;
+    }
+
+    [RelayCommand]
+    private void CancelAnalysisItem(string? linkId)
+    {
+        if (string.IsNullOrEmpty(linkId) || !IsAnalyzing)
+            return;
+        var job = _batchJobs.FirstOrDefault(j => string.Equals(j.Target.Id, linkId, StringComparison.Ordinal));
+        if (job is null || job.Finished)
+            return;
+
+        if (job.Item.State == AnalysisBatchItemState.Queued)
+        {
+            try
+            {
+                job.ItemCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            OnAnalysisItemCanceled(job);
+        }
+        else if (job.Item.State == AnalysisBatchItemState.Running)
+        {
+            job.Item.SetState(AnalysisBatchItemState.Canceling);
+            try
+            {
+                job.ItemCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void CancelAnalysis()
+    {
+        if (!IsAnalyzing || _analysisCts is null)
+            return;
+
+        _batchCancelAllRequested = true;
+        foreach (var job in _batchJobs)
+        {
+            if (job.Finished)
+                continue;
+            if (job.Item.State is AnalysisBatchItemState.Queued or AnalysisBatchItemState.Running)
+                job.Item.SetState(AnalysisBatchItemState.Canceling);
+            try
+            {
+                job.ItemCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+        _analysisCts.Cancel();
+    }
 
     private async Task RunAnalysisAsync(IReadOnlyList<LinkRecord> rawTargets)
     {
@@ -1945,8 +2029,19 @@ public sealed partial class MainViewModel : ObservableObject
         _batchSucceeded = 0;
         _batchFailed = 0;
         _batchSkipped = 0;
+        _batchCanceled = 0;
+        _batchCancelAllRequested = false;
         _batchLastError = null;
         _batchWarning = null;
+
+        BatchItems.Clear();
+        _batchJobs.Clear();
+        foreach (var target in targets)
+        {
+            var item = new AnalysisBatchItemViewModel(target, _loc, CancelAnalysisItem);
+            BatchItems.Add(item);
+            _batchJobs.Add(new AnalysisBatchJob(target, item));
+        }
 
         var analyzingIds = rawTargets.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < _allLinks.Count; i++)
@@ -1962,6 +2057,10 @@ public sealed partial class MainViewModel : ObservableObject
 
         using var cts = new CancellationTokenSource();
         _analysisCts = cts;
+        foreach (var job in _batchJobs)
+            job.ItemCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+
+        IsBatchPanelOpen = false;
         IsAnalyzing = true;
         UpdateAnalysisProgress();
         RebuildView();
@@ -1974,42 +2073,74 @@ public sealed partial class MainViewModel : ObservableObject
             _services.Settings.CustomAnalysisPrompt,
             _services.Settings.AnalysisCategories);
         var analysisService = _services.Analysis;
-        var concurrency = provider.Concurrency is > 0 ? Math.Clamp(provider.Concurrency.Value, 1, 8) : 3;
-        using var gate = new SemaphoreSlim(concurrency, concurrency);
+        var aiConcurrency = Math.Clamp(_services.Settings.AnalysisConcurrency, 1, 8);
+        var gitHubConcurrency = Math.Clamp(_services.Settings.GitHubConcurrency, 1, 8);
+        using var gate = new SemaphoreSlim(Math.Max(aiConcurrency, gitHubConcurrency), Math.Max(aiConcurrency, gitHubConcurrency));
         var canceled = false;
         string? unexpectedError = null;
 
         try
         {
-            var workers = targets.Select(async target =>
+            var workers = _batchJobs.Select(async job =>
             {
-                await gate.WaitAsync(cts.Token).ConfigureAwait(false);
+                var token = job.ItemCts!.Token;
+                var acquired = false;
                 try
                 {
-                    cts.Token.ThrowIfCancellationRequested();
-                    AnalysisOutcome? outcome = null;
-                    string? error = null;
                     try
                     {
-                        outcome = await analysisService.AnalyzeAsync(target, provider, context, cts.Token).ConfigureAwait(false);
+                        await gate.WaitAsync(token).ConfigureAwait(false);
+                        acquired = true;
                     }
                     catch (OperationCanceledException)
                     {
-                        throw;
+                        await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemCanceled(job));
+                        return;
+                    }
+
+                    if (job.Finished || token.IsCancellationRequested)
+                    {
+                        await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemCanceled(job));
+                        return;
+                    }
+
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (!job.Finished && job.Item.State == AnalysisBatchItemState.Queued)
+                            job.Item.SetState(AnalysisBatchItemState.Running);
+                    });
+
+                    AnalysisOutcome? outcome = null;
+                    string? error = null;
+                    var itemCanceled = false;
+                    try
+                    {
+                        outcome = await analysisService.AnalyzeAsync(job.Target, provider, context, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        itemCanceled = true;
                     }
                     catch (Exception ex)
                     {
                         error = ex.Message;
                     }
 
+                    if (itemCanceled)
+                    {
+                        await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemCanceled(job));
+                        return;
+                    }
+
                     // Fetch the persisted record on the worker, then apply all UI changes on the UI thread.
-                    var fresh = await _services.Repository.GetLinkAsync(target.Id, CancellationToken.None).ConfigureAwait(false);
-                    fresh ??= target;
-                    await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemFinished(fresh, outcome, error));
+                    var fresh = await _services.Repository.GetLinkAsync(job.Target.Id, CancellationToken.None).ConfigureAwait(false);
+                    fresh ??= job.Target;
+                    await Dispatcher.UIThread.InvokeAsync(() => OnAnalysisItemFinished(job, fresh, outcome, error));
                 }
                 finally
                 {
-                    gate.Release();
+                    if (acquired)
+                        gate.Release();
                 }
             }).ToList();
 
@@ -2025,15 +2156,24 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
+            foreach (var job in _batchJobs)
+            {
+                if (!job.Finished)
+                    OnAnalysisItemCanceled(job);
+                job.ItemCts?.Dispose();
+                job.ItemCts = null;
+            }
+            _batchJobs.Clear();
             if (ReferenceEquals(_analysisCts, cts))
                 _analysisCts = null;
+            IsBatchPanelOpen = false;
             IsAnalyzing = false;
             await ReloadLinksAsync();
         }
 
-        if (canceled)
+        if (_batchCancelAllRequested || canceled)
         {
-            ShowToast(_loc.Get("ToastAnalysisCanceled"));
+            ShowToast(_loc.Format("ToastAnalysisCanceledFormat", _batchCanceled, _batchSucceeded, _batchFailed));
             return;
         }
 
@@ -2045,7 +2185,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (_batchTotal == 1)
         {
-            if (_batchFailed > 0)
+            if (_batchCanceled > 0)
+            {
+                ShowToast(_loc.Format("ToastAnalysisCanceledFormat", _batchCanceled, _batchSucceeded, _batchFailed));
+            }
+            else if (_batchFailed > 0)
             {
                 ShowToast(_batchLastError ?? _loc.Format("ToastAnalysisDoneFormat", 0, 1), isError: true);
             }
@@ -2068,24 +2212,39 @@ public sealed partial class MainViewModel : ObservableObject
         var message = _loc.Format("ToastAnalysisDoneFormat", _batchSucceeded, _batchFailed);
         if (_batchSkipped > 0)
             message += " " + _loc.Format("ToastAnalysisSkippedFormat", _batchSkipped);
+        if (_batchCanceled > 0)
+            message += " " + _loc.Format("ToastAnalysisCanceledSomeFormat", _batchCanceled);
         if (_batchFailed > 0 && !string.IsNullOrWhiteSpace(_batchLastError))
             message += " " + _batchLastError;
-        ShowToast(message, isError: _batchFailed > 0 && _batchSucceeded == 0);
+        ShowToast(message, isError: _batchFailed > 0 && _batchSucceeded == 0 && _batchCanceled == 0);
     }
 
-    private void OnAnalysisItemFinished(LinkRecord fresh, AnalysisOutcome? outcome, string? error)
+    private void OnAnalysisItemFinished(AnalysisBatchJob job, LinkRecord fresh, AnalysisOutcome? outcome, string? error)
     {
+        if (job.Finished)
+            return;
+        job.Finished = true;
+
         var index = _allLinks.FindIndex(l => l.Id == fresh.Id);
         if (index >= 0)
             _allLinks[index] = fresh;
 
         _batchCompleted++;
         if (outcome?.Skipped == true)
+        {
             _batchSkipped++;
+            job.Item.SetState(AnalysisBatchItemState.Skipped);
+        }
         else if (outcome is not null)
+        {
             _batchSucceeded++;
+            job.Item.SetState(AnalysisBatchItemState.Done);
+        }
         else
+        {
             _batchFailed++;
+            job.Item.SetState(AnalysisBatchItemState.Failed);
+        }
 
         if (!string.IsNullOrWhiteSpace(outcome?.Warning))
             _batchWarning = outcome.Warning;
@@ -2096,6 +2255,29 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateAnalysisProgress();
     }
 
+    private void OnAnalysisItemCanceled(AnalysisBatchJob job)
+    {
+        if (job.Finished)
+            return;
+        job.Finished = true;
+
+        var index = _allLinks.FindIndex(l => l.Id == job.Target.Id);
+        if (index >= 0)
+        {
+            var restored = job.Target.Clone();
+            if (restored.AnalysisStatus == AnalysisStatus.Analyzing)
+                restored.AnalysisStatus = AnalysisStatus.New;
+            _allLinks[index] = restored;
+        }
+
+        job.Item.SetState(AnalysisBatchItemState.Canceled);
+        _batchCompleted++;
+        _batchCanceled++;
+        if (!_batchCancelAllRequested)
+            RebuildView();
+        UpdateAnalysisProgress();
+    }
+
     private void UpdateAnalysisProgress()
     {
         var total = Math.Max(1, _batchTotal);
@@ -2103,6 +2285,20 @@ public sealed partial class MainViewModel : ObservableObject
         AnalyzingProgressText = _batchTotal > 0
             ? _loc.Format("AnalyzingProgressFormat", Math.Min(_batchCompleted, _batchTotal), _batchTotal)
             : _loc.Get("AnalysisQueued");
+    }
+
+    private sealed class AnalysisBatchJob
+    {
+        public AnalysisBatchJob(LinkRecord target, AnalysisBatchItemViewModel item)
+        {
+            Target = target;
+            Item = item;
+        }
+
+        public LinkRecord Target { get; }
+        public AnalysisBatchItemViewModel Item { get; }
+        public CancellationTokenSource? ItemCts { get; set; }
+        public bool Finished { get; set; }
     }
 
     // ---------------------------------------------------------------------

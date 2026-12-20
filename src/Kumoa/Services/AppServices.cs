@@ -56,9 +56,11 @@ public sealed class AppServices
         // their previous client alive until they finish.
         var http = _customHttpClient ?? ProxyHttpClientFactory.CreateHttpClient(NetworkProxy, TimeSpan.FromSeconds(90));
         GitHub = new GitHubService(http);
+        GitHub.SetConcurrency(Settings.GitHubConcurrency);
         Pages = new PageMetadataService(http);
         LinkChecker = new LinkCheckerService(http);
         Analysis = new LinkAnalysisService(Repository, GitHub, Pages, Analyzer);
+        Analysis.SetAiConcurrency(Settings.AnalysisConcurrency);
     }
 
     public event EventHandler? SettingsChanged;
@@ -85,12 +87,21 @@ public sealed class AppServices
     {
         var previousProxyUrl = Settings.ProxyUrl;
         var previousBypassLocal = Settings.ProxyBypassLocal;
+        var previousGitHubConcurrency = Settings.GitHubConcurrency;
+        var previousAnalysisConcurrency = Settings.AnalysisConcurrency;
         mutate(Settings);
         Store.SaveSettings(Settings);
         if (!string.Equals(previousProxyUrl, Settings.ProxyUrl, StringComparison.Ordinal) ||
             previousBypassLocal != Settings.ProxyBypassLocal)
         {
             RebuildNetworkServices();
+        }
+        else
+        {
+            if (previousGitHubConcurrency != Settings.GitHubConcurrency)
+                GitHub.SetConcurrency(Settings.GitHubConcurrency);
+            if (previousAnalysisConcurrency != Settings.AnalysisConcurrency)
+                Analysis.SetAiConcurrency(Settings.AnalysisConcurrency);
         }
 
         SettingsChanged?.Invoke(this, EventArgs.Empty);
@@ -144,6 +155,8 @@ public sealed class AppServices
         Settings.FetchPageMetadata = incoming.FetchPageMetadata;
         Settings.AutoAnalyzeAfterImport = incoming.AutoAnalyzeAfterImport;
         Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
+        Settings.AnalysisConcurrency = incoming.AnalysisConcurrency is >= 1 and <= 8 ? incoming.AnalysisConcurrency : 3;
+        Settings.GitHubConcurrency = incoming.GitHubConcurrency is >= 1 and <= 8 ? incoming.GitHubConcurrency : 1;
         Settings.ProxyUrl = incoming.ProxyUrl ?? string.Empty;
         Settings.ProxyBypassLocal = incoming.ProxyBypassLocal;
         Settings.CustomAnalysisPrompt = incoming.CustomAnalysisPrompt ?? string.Empty;

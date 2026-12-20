@@ -89,6 +89,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         HasSavedProxy = !string.IsNullOrWhiteSpace(services.Settings.ProxyUrl);
         CustomCategoriesText = string.Join(Environment.NewLine, services.Settings.AnalysisCategories);
         CustomPromptText = services.Settings.CustomAnalysisPrompt;
+        AnalysisConcurrencyInput = services.Settings.AnalysisConcurrency.ToString(CultureInfo.InvariantCulture);
+        GitHubConcurrencyInput = services.Settings.GitHubConcurrency.ToString(CultureInfo.InvariantCulture);
         _initializingSettings = false;
 
         RefreshProviderCards(selectId: services.ActiveProvider?.Id);
@@ -178,6 +180,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string CustomPromptText { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string AnalysisConcurrencyInput { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string GitHubConcurrencyInput { get; set; } = string.Empty;
+
     /// <summary>Persists the analysis preference text boxes; called on focus loss and when closing settings.</summary>
     public void SaveAnalysisPreferences()
     {
@@ -192,16 +200,32 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (prompt.Length > 4000)
             prompt = prompt[..4000];
 
-        if (categories.SequenceEqual(_services.Settings.AnalysisCategories, StringComparer.OrdinalIgnoreCase) &&
-            string.Equals(prompt, _services.Settings.CustomAnalysisPrompt, StringComparison.Ordinal))
+        var aiValid = int.TryParse(AnalysisConcurrencyInput.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var aiConcurrency) &&
+                      aiConcurrency is >= 1 and <= 8;
+        var gitHubValid = int.TryParse(GitHubConcurrencyInput.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var gitHubConcurrency) &&
+                          gitHubConcurrency is >= 1 and <= 8;
+        if (!aiValid || !gitHubValid)
         {
-            return;
+            AnalysisConcurrencyInput = _services.Settings.AnalysisConcurrency.ToString(CultureInfo.InvariantCulture);
+            GitHubConcurrencyInput = _services.Settings.GitHubConcurrency.ToString(CultureInfo.InvariantCulture);
+            ShowSettingsError(_loc.Get("ValidationConcurrencyRange"));
+            aiConcurrency = _services.Settings.AnalysisConcurrency;
+            gitHubConcurrency = _services.Settings.GitHubConcurrency;
         }
+
+        var concurrencyChanged = aiConcurrency != _services.Settings.AnalysisConcurrency ||
+                                 gitHubConcurrency != _services.Settings.GitHubConcurrency;
+        var preferencesChanged = !categories.SequenceEqual(_services.Settings.AnalysisCategories, StringComparer.OrdinalIgnoreCase) ||
+                                 !string.Equals(prompt, _services.Settings.CustomAnalysisPrompt, StringComparison.Ordinal);
+        if (!preferencesChanged && !concurrencyChanged)
+            return;
 
         UpdateSettingsSafely(s =>
         {
             s.AnalysisCategories = categories;
             s.CustomAnalysisPrompt = prompt;
+            s.AnalysisConcurrency = aiConcurrency;
+            s.GitHubConcurrency = gitHubConcurrency;
         });
     }
 
@@ -309,9 +333,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial string EditorContextLength { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string EditorConcurrency { get; set; } = string.Empty;
-
-    [ObservableProperty]
     public partial string EditorError { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -382,7 +403,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnEditorModelChanged(string value) => OnEditorFieldChanged();
     partial void OnEditorTemperatureChanged(string value) => OnEditorFieldChanged();
     partial void OnEditorContextLengthChanged(string value) => OnEditorFieldChanged();
-    partial void OnEditorConcurrencyChanged(string value) => OnEditorFieldChanged();
 
     private void OnEditorFieldChanged()
     {
@@ -445,7 +465,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             EditorModel = string.Empty;
             EditorTemperature = string.Empty;
             EditorContextLength = string.Empty;
-            EditorConcurrency = string.Empty;
         }
         else
         {
@@ -456,7 +475,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             EditorModel = card.Model;
             EditorTemperature = config?.Temperature?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             EditorContextLength = config?.ContextLength?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            EditorConcurrency = config?.Concurrency?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
         _loadingEditor = false;
@@ -486,7 +504,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         EditorModel = string.Empty;
         EditorTemperature = string.Empty;
         EditorContextLength = string.Empty;
-        EditorConcurrency = string.Empty;
         _loadingEditor = false;
 
         IsAddingNew = true;
@@ -523,7 +540,6 @@ public sealed partial class SettingsViewModel : ObservableObject
                 existing.Model = draft.Model;
                 existing.Temperature = draft.Temperature;
                 existing.ContextLength = draft.ContextLength;
-                existing.Concurrency = draft.Concurrency;
             }
 
             if (string.IsNullOrWhiteSpace(activeId) || !_services.Providers.Providers.Any(p => p.Id == activeId))
@@ -733,18 +749,6 @@ public sealed partial class SettingsViewModel : ObservableObject
                 return SetEditorError("ValidationContextLengthInvalid");
             }
             draft.ContextLength = contextLength;
-        }
-
-        draft.Concurrency = null;
-        var concurrencyRaw = EditorConcurrency.Trim();
-        if (concurrencyRaw.Length > 0)
-        {
-            if (!int.TryParse(concurrencyRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var concurrency) ||
-                concurrency < 1 || concurrency > 8)
-            {
-                return SetEditorError("ValidationConcurrencyInvalid");
-            }
-            draft.Concurrency = concurrency;
         }
 
         return true;
@@ -1181,6 +1185,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         HasSavedProxy = !string.IsNullOrWhiteSpace(_services.Settings.ProxyUrl);
         CustomCategoriesText = string.Join(Environment.NewLine, _services.Settings.AnalysisCategories);
         CustomPromptText = _services.Settings.CustomAnalysisPrompt;
+        AnalysisConcurrencyInput = _services.Settings.AnalysisConcurrency.ToString(CultureInfo.InvariantCulture);
+        GitHubConcurrencyInput = _services.Settings.GitHubConcurrency.ToString(CultureInfo.InvariantCulture);
         _initializingSettings = false;
 
         OnPropertyChanged(nameof(IsChinese));

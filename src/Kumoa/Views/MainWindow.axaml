@@ -1196,9 +1196,16 @@
     <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusBar">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-          <Border Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding StatusLeftText}" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusLeftText}" />
+          <Button Classes="statusActivity" Classes.active="{Binding CanToggleBatchPanel}"
+                  Command="{Binding ToggleBatchPanelCommand}" ToolTip.Tip="{Binding StatusLeftTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <Border Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding StatusLeftText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+              <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10"
+                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
+                        IsVisible="{Binding CanToggleBatchPanel}" />
+            </StackPanel>
+          </Button>
           <Button Classes="ghost small" Command="{Binding CancelLinkCheckCommand}" IsVisible="{Binding IsCheckingLinks}"
                   Content="{DynamicResource Cancel}" Padding="7,0" MinHeight="20" FontSize="11" VerticalAlignment="Center" />
         </StackPanel>
@@ -1216,6 +1223,67 @@
           <TextBlock Text="·" VerticalAlignment="Center" />
           <TextBlock Text="{Binding StatusVersionText}" VerticalAlignment="Center" />
         </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============================== Floating analysis queue ============================== -->
+    <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Classes="batchPanel"
+            IsVisible="{Binding IsBatchPanelVisible}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+            Width="360" MaxHeight="390" Margin="14,0,0,12">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,11,10,8">
+          <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconSparkles}" Width="13" Height="13" Foreground="{DynamicResource AccentBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="9,0,8,0" VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="{DynamicResource AnalysisBatchTitle}" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{Binding AnalyzingProgressText}" Classes="caption" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="ghost small" Command="{Binding CancelAnalysisCommand}"
+                  Content="{DynamicResource AnalysisBatchCancelAll}" Margin="0,0,4,0" VerticalAlignment="Center" />
+          <Button Grid.Column="3" Classes="icon small" Command="{Binding ToggleBatchPanelCommand}"
+                  ToolTip.Tip="{DynamicResource AnalysisBatchHide}" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconChevronDown}" Width="13" Height="13" />
+          </Button>
+        </Grid>
+        <ProgressBar Grid.Row="1" Classes="thin" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
+                     Margin="14,0,14,8" />
+        <ScrollViewer Grid.Row="2" MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding BatchItems}" Margin="7,0,7,7">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AnalysisBatchItemViewModel">
+                <Border Classes="batchRow" Padding="7,6">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Classes="batchDot"
+                            Classes.running="{Binding IsRunning}"
+                            Classes.canceling="{Binding IsCanceling}"
+                            Classes.done="{Binding IsDone}"
+                            Classes.failed="{Binding IsFailed}"
+                            Classes.skipped="{Binding IsSkipped}"
+                            Classes.canceled="{Binding IsCanceled}"
+                            VerticalAlignment="Center" Margin="0,0,9,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding StatusText}" Classes="caption" />
+                        <TextBlock Text="{Binding Subtitle}" Classes="caption"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="180" />
+                      </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="batchCancel" Command="{Binding CancelCommand}"
+                            IsVisible="{Binding CanCancel}" ToolTip.Tip="{DynamicResource AnalysisBatchCancelItem}"
+                            VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
       </Grid>
     </Border>
 

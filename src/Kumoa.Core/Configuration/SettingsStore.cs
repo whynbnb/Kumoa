@@ -35,6 +35,10 @@ public sealed class SettingsStore
             settings.Theme = "System";
         settings.ActiveProviderId ??= string.Empty;
         settings.GitHubToken ??= string.Empty;
+        if (settings.AnalysisConcurrency is < 1 or > 8)
+            settings.AnalysisConcurrency = 3;
+        if (settings.GitHubConcurrency is < 1 or > 8)
+            settings.GitHubConcurrency = 1;
         settings.ProxyUrl ??= string.Empty;
         settings.CustomAnalysisPrompt ??= string.Empty;
         settings.AnalysisCategories = (settings.AnalysisCategories ?? [])
@@ -61,6 +65,8 @@ public sealed class SettingsStore
             FetchPageMetadata = settings.FetchPageMetadata,
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
             GitHubToken = _protector.Protect(settings.GitHubToken),
+            AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,
+            GitHubConcurrency = settings.GitHubConcurrency is >= 1 and <= 8 ? settings.GitHubConcurrency : 1,
             ProxyUrl = _protector.Protect(settings.ProxyUrl),
             ProxyBypassLocal = settings.ProxyBypassLocal,
             CustomAnalysisPrompt = settings.CustomAnalysisPrompt,

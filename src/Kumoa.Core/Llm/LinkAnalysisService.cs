@@ -32,6 +32,7 @@ public sealed class LinkAnalysisService
     private readonly GitHubService _github;
     private readonly PageMetadataService _pages;
     private readonly ILinkAnalyzer _analyzer;
+    private readonly AsyncConcurrencyGate _aiGate = new(3);
 
     public LinkAnalysisService(
         LinkRepository repository,
@@ -44,6 +45,9 @@ public sealed class LinkAnalysisService
         _pages = pages;
         _analyzer = analyzer;
     }
+
+    /// <summary>Sets the maximum number of concurrent LLM requests (clamped to 1–8).</summary>
+    public void SetAiConcurrency(int concurrency) => _aiGate.SetLimit(Math.Clamp(concurrency, 1, 8));
 
     public async Task<AnalysisOutcome> AnalyzeAsync(
         LinkRecord link,
@@ -77,12 +81,17 @@ public sealed class LinkAnalysisService
                 link.Id, link.Summary, link.Category, link.Tags, GitHubSynced: false, Warning: string.Empty, Skipped: true);
         }
 
+        var previousStatus = link.AnalysisStatus;
+        if (previousStatus == AnalysisStatus.Analyzing)
+            previousStatus = AnalysisStatus.New;
+        var previousError = link.AnalysisError;
         link.AnalysisStatus = AnalysisStatus.Analyzing;
         link.AnalysisError = string.Empty;
-        await _repository.SetAnalysisStateAsync(link.Id, AnalysisStatus.Analyzing, string.Empty, ct).ConfigureAwait(false);
 
         try
         {
+            await _repository.SetAnalysisStateAsync(link.Id, AnalysisStatus.Analyzing, string.Empty, ct).ConfigureAwait(false);
+
             var hasGitHubRepo = GitHubUrl.TryParseRepo(link.Url, out var owner, out var repo);
             if (hasGitHubRepo)
             {
@@ -181,7 +190,7 @@ public sealed class LinkAnalysisService
             AnalysisResult result;
             try
             {
-                var raw = await _analyzer.CompleteAsync(provider, context.Proxy, instructions, userInput, ct).ConfigureAwait(false);
+                var raw = await CompleteWithAiGateAsync(provider, context.Proxy, instructions, userInput, ct).ConfigureAwait(false);
                 try
                 {
                     result = AnalysisResponseParser.Parse(raw);
@@ -189,7 +198,7 @@ public sealed class LinkAnalysisService
                 catch (AnalysisParseException)
                 {
                     // One repair attempt: ask the model to reformat its previous answer as strict JSON.
-                    var repaired = await _analyzer.CompleteAsync(
+                    var repaired = await CompleteWithAiGateAsync(
                         provider,
                         context.Proxy,
                         instructions,
@@ -237,8 +246,11 @@ public sealed class LinkAnalysisService
         }
         catch (OperationCanceledException)
         {
-            await SafeSetStateAsync(link.Id, AnalysisStatus.New, string.Empty).ConfigureAwait(false);
-            link.AnalysisStatus = AnalysisStatus.New;
+            // Restore the state the link had before this run (usually New or Failed, or Done/previous
+            // result when re-analysing) instead of leaving it stuck in Analyzing.
+            await SafeSetStateAsync(link.Id, previousStatus, previousError).ConfigureAwait(false);
+            link.AnalysisStatus = previousStatus;
+            link.AnalysisError = previousError;
             throw;
         }
         catch (AnalysisFailedException ex)
@@ -254,6 +266,24 @@ public sealed class LinkAnalysisService
             var wrapped = new AnalysisFailedException(message, ex);
             await PersistFailureAsync(link, message).ConfigureAwait(false);
             throw wrapped;
+        }
+    }
+
+    private async Task<string> CompleteWithAiGateAsync(
+        LlmProviderConfig provider,
+        ProxyOptions proxy,
+        string instructions,
+        string input,
+        CancellationToken ct)
+    {
+        await _aiGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await _analyzer.CompleteAsync(provider, proxy, instructions, input, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _aiGate.Release();
         }
     }
 

@@ -81,20 +81,20 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 
 - Uses **Microsoft Agent Framework** (`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0) to create an `AIAgent` over OpenAI-compatible Chat Completions endpoints, returning strict JSON: `summary`, `tags`, `category`.
 - Analysis flow:
-  1. Clone the link record for background workers (default concurrency 3, cancellable).
+  1. Clone the link record for background workers, throttled separately by **AI concurrency** (default 3) and **GitHub request concurrency** (default 1); each item can be cancelled individually.
   2. **GitHub links**: first call the GitHub REST API for repository metadata (description, stars, forks, language, `/languages` breakdown, topics, license, default branch). **If the repository lookup fails (deleted/private repository, invalid token, rate limit or network error), analysis is marked as failed with the reason and the LLM is not called**, preventing fabricated summaries from the URL alone. Only after the repository is fetched successfully does it best-effort fetch the latest release / tag, default branch latest commit and README excerpt (failures in these supplementary requests never block analysis); DMCA-blocked repositories get the DMCA tag and skip analysis.
-     - GitHub requests are sent **serially per token** so concurrent batch workers do not trip GitHub secondary rate limits. Secondary rate limits (403/429, where the hourly quota often still shows thousands remaining) are retried up to 2 times using `Retry-After` or backoff. A genuinely exhausted hourly token quota (`x-ratelimit-remaining` = 0) is not retried and reports the reset time. A successfully verified token in Settings is saved automatically so analysis actually uses it.
+     - GitHub requests are **serial per token by default** (Settings → GitHub offers **GitHub request concurrency**, 1–8). Secondary rate limits (403/429, where the hourly quota often still shows thousands remaining) are retried up to 2 times using `Retry-After` or backoff. A genuinely exhausted hourly token quota (`x-ratelimit-remaining` = 0) is not retried and reports the reset time. A successfully verified token in Settings is saved automatically so analysis actually uses it.
   3. **Regular links**: optionally fetch page title, meta description, excerpt and readable content (8-second timeout, max 256 KB) to improve summaries and save content for offline reading; inaccessible sites degrade to bookmark metadata only.
   4. Call MAF `AIAgent.RunAsync` for structured output; if the first response is not valid JSON, one automatic repair follow-up is sent; persistent failures record the reason.
   5. Write back to SQLite in a FreeSql transaction and refresh the UI live; cancellation or failure restores/marks state correctly.
-- **Tunable analysis**: each model configuration can set **temperature (0–2)**, **context length (token limit, trimming input at ~3 characters per token)** and **concurrency (1–8, default 3)**. Settings → General offers a **fixed category list** (the model must choose from it) and a **custom analysis prompt** appended to the system prompt.
+- **Tunable analysis**: each model configuration can set **temperature (0–2)** and **context length (token limit, trimming input at ~3 characters per token)**. Settings → General → **AI analysis preferences** offers **AI concurrency (1–8, default 3)**, a **fixed category list** (the model must choose from it) and a **custom analysis prompt** appended to the system prompt; Settings → **GitHub** offers **GitHub request concurrency (1–8, default 1)**.
 - Tags are stored per source (`manual` / `imported` / `github` / `llm`): re-analysis replaces only LLM-generated tags and never overwrites manual, imported or GitHub tags. Orphan tags are not hard-deleted automatically; they are cleaned when the database is compacted.
 - **History**:
   - Every LLM analysis (success or failure) appends an analysis history entry (summary, category, tags, provider, model, time, error). The details panel lists history and lets you "Apply" a previous successful summary, category and LLM tags.
   - Page title, description, site name, excerpt and readable content fetched during analysis are stored as page snapshot history, browsable by time in the details panel; snapshots with content can be opened with "Read content" in the offline reader. You can also capture the current page manually with "Capture page snapshot".
 - Summaries, tags and categories follow the current interface language (Chinese or English); the provider name and model of each analysis are recorded on the link.
 - Automatic/manual analysis: the primary button analyzes pending links (unanalyzed or previously failed) in the **current directory** (the selected view, folder with its subfolders, or tag) by default; with links checked it becomes "Analyze selected" (including re-analysis). Single links can be re-analyzed from the details panel.
-- Auto-analysis after import can be enabled in settings; progress and cancellation are supported.
+- Auto-analysis after import can be enabled in settings; progress and cancellation are supported. During batch analysis, click the progress indicator at the bottom-left of the status bar to show or hide the **floating analysis queue**, inspect each item's status, and **cancel items individually or cancel all**; cancelled links restore their pre-analysis state (previous results or failure reason are preserved).
 
 ### GitHub enrichment
 
@@ -106,7 +106,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 
 ### Multiple model providers
 
-- Settings → **Models** lets you add any number of OpenAI-compatible endpoints, each with display name, Base URL, API key, model name, and optional temperature, context length and concurrency.
+- Settings → **Models** lets you add any number of OpenAI-compatible endpoints, each with display name, Base URL, API key, model name, and optional temperature and context length.
 - Supports **set as current model**, edit, delete and **test connection** (a real request through MAF showing latency and reply).
 - Base URLs without a path automatically get `/v1` appended (e.g. `http://localhost:11434` → `http://localhost:11434/v1`); gateway URLs with an existing path are kept as-is (minus trailing `/`).
 - The repository contains no API keys.
@@ -242,13 +242,12 @@ Settings → **Models** → **Add model**:
 | Model name | `hub/deepseek-flash`, `gpt-4o-mini`, `qwen3`, etc. |
 | Temperature (optional) | `0`–`2`, empty uses the model default |
 | Context length (optional) | prompt token budget, empty means unlimited |
-| Concurrency (optional) | `1`–`8`, empty defaults to 3 |
 
-After saving, click **Test connection** to verify endpoint, key, model and proxy settings; **Set as current model** chooses the configuration used for batch analysis. All model calls go through the MAF `AIAgent`. Settings → General → **AI analysis preferences** configures the fixed category list and custom analysis prompt.
+After saving, click **Test connection** to verify endpoint, key, model and proxy settings; **Set as current model** chooses the configuration used for batch analysis. All model calls go through the MAF `AIAgent`. Settings → General → **AI analysis preferences** configures AI concurrency, the fixed category list and the custom analysis prompt.
 
 ### 3. Configure a GitHub token
 
-Settings → **GitHub** → paste a PAT → **Test** (optional) → **Save**.
+Settings → **GitHub** → paste a PAT → **Test** (optional; a successful test saves the token automatically) → **Save**, and adjust **GitHub request concurrency** (default 1 = serial) as needed.
 
 - Read-only public access: a fine-grained token with *Public Repositories: Read-only* is enough.
 - Private repositories additionally need *Contents: Read-only* for the specific repositories.
@@ -269,7 +268,7 @@ Settings → **Network** → enter the address (e.g. `http://127.0.0.1:7890` or 
 - With nothing checked, the primary button **Analyze N pending** analyzes all unanalyzed or previously failed links in the current directory (the selected view, folder with its subfolders, or tag, with the advanced folder scope applied); the analyzed / pending counts under the header title use the same scope; if no model is configured, the Models settings page opens automatically.
 - With one or more links checked, the batch bar appears and the primary button becomes **Analyze selected N** (re-analyzes completed links too); you can also batch move to a folder, add / remove tags or delete.
 - **Analyze / Re-analyze** in the details panel applies to the current link.
-- Analysis progress is shown in the bottom status bar and can be **cancelled** at any time; completed results are kept and cancelled or unstarted links return to pending.
+- Analysis progress is shown in the bottom status bar; **click the bottom-left status** to show or hide the floating analysis queue with each link's queued / analyzing / done / failed / cancelled state, and **cancel items individually or cancel all**; completed results are kept and cancelled links restore their pre-analysis state.
 - Settings offers **auto-analyze after import** and **fetch page metadata**.
 
 ### 6. Language and theme
@@ -331,7 +330,7 @@ Kumoa.Core
 ```
 
 - Background analysis runs on cloned `LinkRecord` instances while the UI thread only reads its own records; each completed link is re-read through FreeSql and refreshed in the UI to avoid cross-thread data races.
-- Batch analysis limits concurrency with a `SemaphoreSlim` based on the current model's concurrency (default 3, max 8) and shares a `CancellationTokenSource` for cancellation; broken link checks use a separate concurrency of 4 and cancellation token. Analysis / check progress appears in the bottom status bar instead of layout-shifting cards above the list.
+- Batch analysis uses dynamically adjustable concurrency gates for **AI requests** (Settings → General, default 3, max 8) and **GitHub requests** (Settings → GitHub, default 1); the outer worker pool is sized to the larger limit so GitHub metadata and AI calls can pipeline. Each item has its own cancellation token (linked to the batch token), enabling per-item or cancel-all, and cancellation restores the link's pre-analysis status and error. Broken link checks use a separate concurrency of 4 and cancellation token. Analysis / check progress appears in the bottom status bar; clicking the bottom-left status expands the floating analysis queue panel.
 - Tags are written per source to `LinkTags(LinkId, TagId, Source)` and merged distinctly on read, so one tag can come from GitHub and LLM at the same time while re-analysis only clears the `llm` source.
 - Soft delete is intercepted by FreeSql `Aop.CommandBefore`: any `DELETE` on `kumoa_link` / `kumoa_folder` is rewritten to an `UPDATE` with batch and timestamp; `GlobalFilter` excludes deleted rows from regular queries. Archiving (`IsArchived`) and deletion are independent states.
 - List updates sync in place and preserve the scroll anchor so analysis, archiving and similar actions do not make the list jump; switching lists, filters, search or sort resets the scroll position to the top.

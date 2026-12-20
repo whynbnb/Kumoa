@@ -122,6 +122,10 @@ public static class ConfigBundleService
         }
 
         settings.GitHubToken ??= string.Empty;
+        if (settings.AnalysisConcurrency is < 1 or > 8)
+            settings.AnalysisConcurrency = 3;
+        if (settings.GitHubConcurrency is < 1 or > 8)
+            settings.GitHubConcurrency = 1;
         settings.ProxyUrl ??= string.Empty;
         settings.CustomAnalysisPrompt ??= string.Empty;
         settings.AnalysisCategories = (settings.AnalysisCategories ?? [])
@@ -190,6 +194,8 @@ public static class ConfigBundleService
         FetchPageMetadata = source.FetchPageMetadata,
         AutoAnalyzeAfterImport = source.AutoAnalyzeAfterImport,
         GitHubToken = source.GitHubToken,
+        AnalysisConcurrency = source.AnalysisConcurrency is >= 1 and <= 8 ? source.AnalysisConcurrency : 3,
+        GitHubConcurrency = source.GitHubConcurrency is >= 1 and <= 8 ? source.GitHubConcurrency : 1,
         ProxyUrl = source.ProxyUrl,
         ProxyBypassLocal = source.ProxyBypassLocal,
         CustomAnalysisPrompt = source.CustomAnalysisPrompt,

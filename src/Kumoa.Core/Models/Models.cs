@@ -396,6 +396,12 @@ public sealed class SettingsModel
     public bool AutoAnalyzeAfterImport { get; set; }
     public string GitHubToken { get; set; } = string.Empty;
 
+    /// <summary>Maximum number of concurrent LLM requests during batch analysis (1–8, default 3).</summary>
+    public int AnalysisConcurrency { get; set; } = 3;
+
+    /// <summary>Maximum number of concurrent GitHub API requests (1–8, default 1 = serial).</summary>
+    public int GitHubConcurrency { get; set; } = 1;
+
     /// <summary>Optional explicit proxy URL (http, https, socks5). Empty means use the system proxy.</summary>
     public string ProxyUrl { get; set; } = string.Empty;
 

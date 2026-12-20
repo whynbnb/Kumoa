@@ -41,6 +41,20 @@ public partial class App : Application
             var window = new MainWindow(services, viewModel);
             desktop.MainWindow = window;
 
+            // Compress snapshots created by older versions in the background so large legacy
+            // snapshot folders shrink without delaying startup.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await services.Backup.MigrateLegacySnapshotsAsync();
+                }
+                catch (Exception)
+                {
+                    // Migration is best effort; legacy .json snapshots remain fully supported.
+                }
+            });
+
             // Optional shortcuts:
             //   Kumoa --settings [general|providers|network|github|about]  opens a settings tab
             //   Kumoa --add-link                                            opens the add-link dialog

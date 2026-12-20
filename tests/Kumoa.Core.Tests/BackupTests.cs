@@ -118,7 +118,11 @@ public class BackupTests
         var created = await service.CreateSnapshotAsync("Manual snapshot", "manual");
         Assert.Equal(2, created.LinkCount);
         Assert.Equal(5, created.FolderCount);
+        Assert.EndsWith(".json.gz", created.FilePath);
         Assert.True(File.Exists(created.FilePath));
+        var compressedHeader = await File.ReadAllBytesAsync(created.FilePath);
+        Assert.Equal(0x1F, compressedHeader[0]);
+        Assert.Equal(0x8B, compressedHeader[1]);
 
         var listed = await service.ListSnapshotsAsync();
         var single = Assert.Single(listed);
@@ -190,11 +194,50 @@ public class BackupTests
         var daily = await service.CreateSafetySnapshotAsync("Daily", "auto-daily");
         Assert.NotNull(daily);
         File.Delete(daily!.FilePath + ".meta");
-        var before = Directory.EnumerateFiles(snapshotsDir, "*.json").Count();
+        var before = CountSnapshotFiles(snapshotsDir);
 
         await service.EnsureDailySnapshotAsync("Daily");
 
-        Assert.Equal(before, Directory.EnumerateFiles(snapshotsDir, "*.json").Count());
+        Assert.Equal(before, CountSnapshotFiles(snapshotsDir));
+    }
+
+    private static int CountSnapshotFiles(string directory)
+        => Directory.EnumerateFiles(directory)
+            .Count(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+                           path.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
+    public async Task Snapshots_AreCompressed_AndLegacyPlainJsonSnapshotsMigrateCleanly()
+    {
+        using var temp = new TempDirectory();
+        var (repo, _) = await CreateSeededAsync(temp);
+        var snapshotsDir = Path.Combine(temp.Path, "snapshots");
+        var service = new BackupService(repo, snapshotsDir, "test");
+
+        var created = await service.CreateSnapshotAsync("Compressed", "manual");
+        Assert.EndsWith(".json.gz", created.FilePath);
+        var exportPath = Path.Combine(temp.Path, "exported.json");
+        await service.ExportSnapshotAsync(created.Id, exportPath);
+        Assert.True(new FileInfo(created.FilePath).Length < new FileInfo(exportPath).Length);
+        Assert.Equal(2, (await service.ReadSnapshotAsync(created.Id)).Links.Count);
+
+        // Simulate a snapshot written by an older version (plain .json) and verify both reading
+        // and in-place background migration to the compressed format.
+        var legacyPath = Path.Combine(snapshotsDir, "legacy-snapshot.json");
+        await service.ExportBackupAsync(legacyPath);
+        var listed = await service.ListSnapshotsAsync();
+        Assert.Contains(listed, s => s.Id == "legacy-snapshot" && s.LinkCount == 2);
+        Assert.Equal(2, (await service.ReadSnapshotAsync("legacy-snapshot")).Links.Count);
+
+        var converted = await service.MigrateLegacySnapshotsAsync();
+
+        Assert.Equal(1, converted);
+        Assert.False(File.Exists(legacyPath));
+        Assert.True(File.Exists(legacyPath + ".gz"));
+        var afterMigration = await service.ListSnapshotsAsync();
+        Assert.Contains(afterMigration, s => s.Id == "legacy-snapshot" && s.LinkCount == 2);
+        Assert.Equal(2, (await service.ReadSnapshotAsync("legacy-snapshot")).Links.Count);
+        Assert.Equal(0, await service.MigrateLegacySnapshotsAsync());
     }
 
     [Fact]
@@ -233,6 +276,9 @@ public class BackupTests
 
         await service.ExportBackupAsync(backupPath);
         Assert.True(File.Exists(backupPath));
+        var rawBackup = await File.ReadAllTextAsync(backupPath);
+        Assert.DoesNotContain("\"displayTitle\"", rawBackup);
+        Assert.DoesNotContain("\"hasGitHubRepo\"", rawBackup);
         var read = await service.ReadBackupFileAsync(backupPath);
         Assert.Equal("export", read.Kind);
         Assert.Equal(2, read.Links.Count);

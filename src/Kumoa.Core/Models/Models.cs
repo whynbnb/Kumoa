@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Kumoa.Core.Models;
 
 /// <summary>Lifecycle of the LLM analysis attached to a link.</summary>
@@ -191,7 +193,10 @@ public sealed class LinkRecord
     /// <summary>Union of manual, imported, GitHub-derived and LLM tags.</summary>
     public List<string> Tags { get; set; } = [];
 
+    [JsonIgnore]
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Url : Title;
+
+    [JsonIgnore]
     public bool HasGitHubRepo => IsGitHub && !string.IsNullOrWhiteSpace(GitHubOwner) && !string.IsNullOrWhiteSpace(GitHubRepo);
 
     /// <summary>

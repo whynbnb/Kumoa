@@ -65,7 +65,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 - **Point-in-time snapshots**:
   - Create snapshots manually at any time.
   - A daily snapshot is created automatically on the first launch of each day; safety snapshots are also taken before import, delete and restore.
-  - Snapshots live in `snapshots/` inside the data directory (same JSON format as full backups, mode `0600`); at most the latest 30 automatic snapshots are kept, manual snapshots are never auto-removed.
+  - Snapshots live in `snapshots/` inside the data directory (mode `0600`) and are stored as **gzip-compressed compact JSON** (`.json.gz`, same structure as full backups, with unchanged default fields omitted and redundant computed fields removed) plus a lightweight `.meta` sidecar; at most the latest 30 automatic snapshots are kept and manual snapshots are never auto-removed. Pruning and the daily snapshot check no longer deserialize every snapshot. Legacy uncompressed `.json` snapshots from older versions are converted to `.json.gz` in the background after startup, while reading, restoring and exporting remain fully compatible; **exported snapshots and full backups are still plain readable `.json` files**.
   - Any snapshot can be **restored / exported / deleted**; exported snapshot files can be imported as regular full backups.
 - **Bulk cleanup**:
   - Group link counts by **category / folder (including subfolders) / tag / domain** and move an entire group to the trash in one click.
@@ -140,7 +140,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 
 - All bookmarks, tags, analysis results and settings stay on this device in local SQLite and JSON files.
 - Default data directories: `~/Library/Application Support/Kumoa` (macOS), `%LOCALAPPDATA%\Kumoa` (Windows), `~/.local/share/Kumoa` (Linux); override with the `KUMOA_DATA_DIR` environment variable, or view and open it from Settings → About.
-- Files: `kumoa.db` (SQLite, WAL mode), `settings.json`, `providers.json`, `secret.key`; snapshots live in `snapshots/` (full backup JSON, mode `0600`).
+- Files: `kumoa.db` (SQLite, WAL mode), `settings.json`, `providers.json`, `secret.key`; snapshots live in `snapshots/` (gzip-compressed full backup JSON `.json.gz` plus `.meta` cache, mode `0600`).
 - Data policy: all business deletes become soft deletes through FreeSql AOP (`IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`), and regular queries exclude trashed data through a global filter. Only "Delete permanently" or "Empty trash and compact database" perform physical deletes inside an explicit bypass scope.
 - **Local encryption**: API keys, the GitHub token and the proxy URL (including credentials) are encrypted with **AES-256-GCM** before being written to `settings.json` / `providers.json` (`enc:v1:` prefix). The key is `secret.key` in the data directory (random 32 bytes, Unix mode `0600`). Legacy plaintext values are recognized on first load and encrypted on next save. If `secret.key` is lost, those secrets must be re-entered; this is local file-based encryption, not the system keychain.
 - **Configuration backup**: Settings → About → Configuration backup exports / imports a portable config containing language, theme, analysis preferences, model providers, proxy and GitHub settings. Secrets are excluded by default (matching local secrets are preserved on import), with an option to include plaintext secrets.

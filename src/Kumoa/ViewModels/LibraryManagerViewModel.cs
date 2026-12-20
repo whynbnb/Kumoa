@@ -14,6 +14,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly LocalizationService _loc;
     private string _selectedTab = "overview";
+    private const int MaxQuickCleanupAnomalies = 20;
 
     public LibraryManagerViewModel(AppServices services)
     {
@@ -46,6 +47,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public ObservableCollection<TrashFolderItemViewModel> DeletedFolders { get; } = [];
     public ObservableCollection<ImportRunItemViewModel> ImportRuns { get; } = [];
     public ObservableCollection<LinkCleanupScopeOption> CleanupScopeOptions { get; } = [];
+    public ObservableCollection<LinkCleanupAnomalyItemViewModel> QuickCleanupAnomalies { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopCategories { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopDomains { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopTags { get; } = [];
@@ -109,6 +111,12 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public partial string QuickCleanupSummary { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string QuickCleanupAnomalySummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string QuickCleanupAnomalyCappedText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial LinkCleanupScopeOption? SelectedCleanupScopeOption { get; set; }
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
@@ -116,6 +124,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool HasNoSnapshots => Snapshots.Count == 0;
     public bool HasCleanupGroups => CleanupGroups.Count > 0;
     public bool HasNoCleanupGroups => CleanupGroups.Count == 0;
+    public bool HasQuickCleanupAnomalies => QuickCleanupAnomalies.Count > 0;
+    public bool HasQuickCleanupAnomalyCappedText => !string.IsNullOrWhiteSpace(QuickCleanupAnomalyCappedText);
     public bool HasDeletedLinks => DeletedLinks.Count > 0;
     public bool HasDeletedFolders => DeletedFolders.Count > 0;
     public bool HasNoTrashItems => DeletedLinks.Count == 0 && DeletedFolders.Count == 0;
@@ -702,6 +712,30 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryWithConflictsFormat", scopeName, preview.UpdateCount, preview.ConflictCount);
         else
             QuickCleanupSummary = _loc.Format("LinkCleanupQuickSummaryFormat", scopeName, preview.UpdateCount);
+
+        QuickCleanupAnomalies.Clear();
+        var conflictBadge = _loc.Get("LinkCleanupAnomalyConflictBadge");
+        var conflictTooltip = _loc.Get("LinkCleanupConflictTooltip");
+        var invalidBadge = _loc.Get("LinkCleanupAnomalyInvalidBadge");
+        var invalidTooltip = _loc.Get("LinkCleanupAnomalyInvalidTooltip");
+        foreach (var issue in preview.Anomalies.Take(MaxQuickCleanupAnomalies))
+        {
+            var isInvalid = issue.Kind == LinkCleanupIssueKind.InvalidUrl;
+            QuickCleanupAnomalies.Add(new LinkCleanupAnomalyItemViewModel(
+                string.IsNullOrWhiteSpace(issue.Title) ? issue.OldUrl : issue.Title,
+                issue.OldUrl,
+                issue.NewUrl,
+                isInvalid ? invalidBadge : conflictBadge,
+                isInvalid ? invalidTooltip : conflictTooltip));
+        }
+        QuickCleanupAnomalySummary = preview.AnomalyCount > 0
+            ? _loc.Format("LinkCleanupAnomaliesSummaryFormat", preview.AnomalyCount)
+            : string.Empty;
+        QuickCleanupAnomalyCappedText = preview.AnomalyCount > MaxQuickCleanupAnomalies
+            ? _loc.Format("LinkCleanupAnomaliesCappedFormat", MaxQuickCleanupAnomalies, preview.AnomalyCount)
+            : string.Empty;
+        OnPropertyChanged(nameof(HasQuickCleanupAnomalies));
+        OnPropertyChanged(nameof(HasQuickCleanupAnomalyCappedText));
     }
 
     [RelayCommand]

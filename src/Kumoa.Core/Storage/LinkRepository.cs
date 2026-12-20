@@ -145,8 +145,8 @@ public sealed class LinkRepository
             var singleId = linkId;
             target = e => string.Equals(e.Id, singleId, StringComparison.Ordinal);
         }
-        var changes = ComputeLinkCleanup(entities, rules, target);
-        return new LinkCleanupPreview(changes);
+        var (changes, issues) = ComputeLinkCleanup(entities, rules, target);
+        return new LinkCleanupPreview(changes, issues);
     }
 
     public Task<LinkCleanupApplyResult> ApplyLinkCleanupAsync(LinkCleanupRules rules, CancellationToken ct = default)
@@ -188,7 +188,7 @@ public sealed class LinkRepository
                     var singleId = linkId;
                     target = e => string.Equals(e.Id, singleId, StringComparison.Ordinal);
                 }
-                var changes = ComputeLinkCleanup(entities, rules, target);
+                var (changes, _) = ComputeLinkCleanup(entities, rules, target);
                 var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
                 var updated = 0;
                 var skipped = 0;
@@ -315,14 +315,15 @@ public sealed class LinkRepository
         return e => !e.IsArchived && !string.IsNullOrEmpty(e.FolderId) && ids.Contains(e.FolderId);
     }
 
-    private static List<LinkCleanupChange> ComputeLinkCleanup(
+    private static (List<LinkCleanupChange> Changes, List<LinkCleanupIssue> Issues) ComputeLinkCleanup(
         IReadOnlyList<LinkEntity> entities,
         LinkCleanupRules rules,
         Func<LinkEntity, bool>? targetFilter = null)
     {
         var changes = new List<LinkCleanupChange>();
+        var issues = new List<LinkCleanupIssue>();
         if (rules == LinkCleanupRules.None)
-            return changes;
+            return (changes, issues);
 
         var occupied = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entity in entities)
@@ -339,7 +340,10 @@ public sealed class LinkRepository
             if (targetFilter is not null && !targetFilter(entity))
                 continue;
             if (!LinkCleaner.TryCleanUrl(entity.Url, rules, out var newUrl))
+            {
+                issues.Add(new LinkCleanupIssue(entity.Id, entity.Title, entity.Url, string.Empty, LinkCleanupIssueKind.InvalidUrl));
                 continue;
+            }
 
             var newTitle = entity.Title;
             if (rules.HasFlag(LinkCleanupRules.NormalizeGitHubTitle) &&
@@ -366,10 +370,12 @@ public sealed class LinkRepository
                     claimed.Add(normalized);
             }
 
+            if (conflict)
+                issues.Add(new LinkCleanupIssue(entity.Id, entity.Title, entity.Url, newUrl, LinkCleanupIssueKind.Conflict));
             changes.Add(new LinkCleanupChange(entity.Id, entity.Title, entity.Url, newUrl, conflict, newTitle));
         }
 
-        return changes;
+        return (changes, issues);
     }
 
     /// <summary>Lists soft-deleted links in the trash (newest deletion first), including their preserved tags.</summary>

@@ -124,6 +124,10 @@ public class LinkCleanupTests
         Assert.Equal(1, preview.UpdateCount);
         Assert.Equal(1, preview.ConflictCount);
         Assert.True(preview.Changes.Single(c => c.LinkId == tracked.Id).Conflict);
+        var anomaly = Assert.Single(preview.Anomalies);
+        Assert.Equal(tracked.Id, anomaly.LinkId);
+        Assert.Equal(LinkCleanupIssueKind.Conflict, anomaly.Kind);
+        Assert.Equal("https://example.com/page", anomaly.NewUrl);
 
         var result = await repo.ApplyLinkCleanupAsync(LinkCleanupRules.RemoveTrackingParameters);
         Assert.Equal(1, result.Updated);
@@ -343,6 +347,35 @@ public class LinkCleanupTests
         Assert.Contains("utm_source", Assert.Single(links, l => l.Id == unfiledDoneLink.Id).Url);
         Assert.Contains("utm_source", Assert.Single(links, l => l.Id == archivedLink.Id).Url);
         Assert.Contains("utm_source", Assert.Single(links, l => l.Id == githubLink.Id).Url);
+    }
+
+    [Fact]
+    public async Task RepositoryCleanup_ReportsLegacyInvalidUrlsAsAnomalies()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var valid = LinkFactory.CreateManual("https://example.com/page?utm_source=x", "Valid", "", "", []);
+        await repo.AddLinkAsync(valid, []);
+        repo.Orm.Insert(new Kumoa.Core.Storage.LinkEntity
+        {
+            Id = "legacy-invalid",
+            Url = "mailto:someone@example.com",
+            NormalizedUrl = "mailto:someone@example.com",
+            ActiveUrlKey = "mailto:someone@example.com",
+            Title = "Legacy mail link",
+            CreatedAtUtc = DateTime.UtcNow,
+            ImportedAtUtc = DateTime.UtcNow,
+        }).ExecuteAffrows();
+
+        var preview = await repo.PreviewLinkCleanupAsync(LinkCleanupPresets.Quick);
+
+        Assert.Equal(1, preview.UpdateCount);
+        var anomaly = Assert.Single(preview.Anomalies);
+        Assert.Equal("legacy-invalid", anomaly.LinkId);
+        Assert.Equal(LinkCleanupIssueKind.InvalidUrl, anomaly.Kind);
+        Assert.Equal(string.Empty, anomaly.NewUrl);
     }
 
     [Fact]

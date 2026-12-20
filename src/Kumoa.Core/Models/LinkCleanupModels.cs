@@ -41,13 +41,37 @@ public sealed record LinkCleanupChange(
     public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
 }
 
-/// <summary>Preview of all URL changes for the selected cleanup rules.</summary>
-public sealed record LinkCleanupPreview(IReadOnlyList<LinkCleanupChange> Changes)
+/// <summary>Kind of a link that matches cleanup rules but cannot be applied cleanly.</summary>
+public enum LinkCleanupIssueKind
+{
+    Conflict,
+    InvalidUrl,
+}
+
+/// <summary>A link skipped by cleanup rules because of a conflict or an invalid URL.</summary>
+public sealed record LinkCleanupIssue(
+    string LinkId,
+    string Title,
+    string OldUrl,
+    string NewUrl,
+    LinkCleanupIssueKind Kind);
+
+/// <summary>Preview of all URL changes for the selected cleanup rules, plus skipped anomalies.</summary>
+public sealed record LinkCleanupPreview(
+    IReadOnlyList<LinkCleanupChange> Changes,
+    IReadOnlyList<LinkCleanupIssue>? Issues = null)
 {
     public int TotalCount => Changes.Count;
     public int UpdateCount => Changes.Count(c => !c.Conflict);
     public int ConflictCount => Changes.Count(c => c.Conflict);
     public bool HasChanges => Changes.Count > 0;
+
+    public IReadOnlyList<LinkCleanupIssue> Anomalies => Issues ?? Changes
+        .Where(c => c.Conflict)
+        .Select(c => new LinkCleanupIssue(c.LinkId, c.Title, c.OldUrl, c.NewUrl, LinkCleanupIssueKind.Conflict))
+        .ToList();
+
+    public int AnomalyCount => Anomalies.Count;
 }
 
 /// <summary>Result of applying URL cleanup to the library.</summary>

@@ -607,6 +607,49 @@
                     <TextBlock Classes="caption" Text="{DynamicResource LinkCleanupQuickRulesSummary}" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
+                <Border Classes="softCard" IsVisible="{Binding HasQuickCleanupAnomalies}">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconAlert}" Width="14" Height="14"
+                                Foreground="{DynamicResource GoldBrush}" VerticalAlignment="Center" />
+                      <TextBlock Classes="h3" Text="{DynamicResource LinkCleanupAnomaliesTitle}" />
+                      <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}"
+                                ToolTip.Tip="{DynamicResource LinkCleanupAnomaliesHint}" />
+                    </StackPanel>
+                    <TextBlock Classes="caption" Text="{Binding QuickCleanupAnomalySummary}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding QuickCleanupAnomalies}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LinkCleanupAnomalyItemViewModel">
+                          <Border Classes="softCard" Padding="10,8" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Title}" />
+                                <TextBlock Text="{Binding OldUrl}" Classes="caption" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding OldUrl}" />
+                                <TextBlock Text="{Binding NewUrl}" FontSize="12"
+                                           Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding NewUrl}" IsVisible="{Binding HasNewUrl}" />
+                              </StackPanel>
+                              <Border Grid.Column="1" Classes="statusPill failed" VerticalAlignment="Center"
+                                      Margin="10,0,0,0" ToolTip.Tip="{Binding Tooltip}">
+                                <TextBlock Text="{Binding BadgeText}" />
+                              </Border>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="caption" Text="{Binding QuickCleanupAnomalyCappedText}"
+                               IsVisible="{Binding HasQuickCleanupAnomalyCappedText}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Button Classes="primary" Command="{Binding QuickCleanLinksCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="7">

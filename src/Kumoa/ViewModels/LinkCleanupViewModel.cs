@@ -20,6 +20,42 @@ public sealed record LinkCleanupChangeViewModel(
     public bool HasTitleChange => !string.Equals(Title, NewTitle, StringComparison.Ordinal);
 }
 
+/// <summary>A category option for filtering the rule list in the deep cleanup panel.</summary>
+public sealed record LinkCleanupRuleCategoryOption(string Key, string DisplayName);
+
+/// <summary>One toggleable cleanup rule in the deep cleanup panel.</summary>
+public sealed partial class LinkCleanupRuleViewModel : ObservableObject
+{
+    private readonly Action _onChanged;
+
+    public LinkCleanupRuleViewModel(
+        string categoryKey,
+        LinkCleanupRules flag,
+        string name,
+        string description,
+        Action onChanged)
+    {
+        CategoryKey = categoryKey;
+        Flag = flag;
+        Name = name;
+        Description = description;
+        _onChanged = onChanged;
+    }
+
+    public string CategoryKey { get; }
+    public LinkCleanupRules Flag { get; }
+    public string Name { get; }
+    public string Description { get; }
+
+    [ObservableProperty]
+    public partial bool IsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsVisible { get; set; } = true;
+
+    partial void OnIsEnabledChanged(bool value) => _onChanged();
+}
+
 /// <summary>Deep link-cleanup panel: selectable styles/rules with a live preview before applying.</summary>
 public sealed partial class LinkCleanupViewModel : ObservableObject
 {
@@ -28,6 +64,7 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
     private readonly LocalizationService _loc;
     private readonly string? _linkId;
     private readonly LinkCleanupScope _initialScope;
+    private readonly List<LinkCleanupRuleViewModel> _rules;
     private bool _suppressRuleRefresh;
     private bool _suppressScopeRefresh;
     private int _previewVersion;
@@ -41,6 +78,36 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         SubtitleText = _linkId is null
             ? _loc.Get("LinkCleanupWindowSubtitle")
             : _loc.Get("LinkCleanupWindowSubtitleSingle");
+
+        _rules =
+        [
+            new("tracking", LinkCleanupRules.RemoveTrackingParameters,
+                _loc.Get("LinkCleanupRuleTracking"), _loc.Get("LinkCleanupRuleTrackingDesc"), OnRulesChanged),
+            new("tracking", LinkCleanupRules.RemoveAggressiveTrackingParameters,
+                _loc.Get("LinkCleanupRuleAggressive"), _loc.Get("LinkCleanupRuleAggressiveDesc"), OnRulesChanged),
+            new("github", LinkCleanupRules.NormalizeGitHubRepositoryUrl,
+                _loc.Get("LinkCleanupRuleGitHub"), _loc.Get("LinkCleanupRuleGitHubDesc"), OnRulesChanged),
+            new("github", LinkCleanupRules.NormalizeGitHubTitle,
+                _loc.Get("LinkCleanupRuleGitHubTitle"), _loc.Get("LinkCleanupRuleGitHubTitleDesc"), OnRulesChanged),
+            new("url", LinkCleanupRules.RemoveFragment,
+                _loc.Get("LinkCleanupRuleFragment"), _loc.Get("LinkCleanupRuleFragmentDesc"), OnRulesChanged),
+            new("url", LinkCleanupRules.UpgradeToHttps,
+                _loc.Get("LinkCleanupRuleHttps"), _loc.Get("LinkCleanupRuleHttpsDesc"), OnRulesChanged),
+            new("url", LinkCleanupRules.StripWwwPrefix,
+                _loc.Get("LinkCleanupRuleWww"), _loc.Get("LinkCleanupRuleWwwDesc"), OnRulesChanged),
+        ];
+        TrackingRules = _rules.Where(r => r.CategoryKey == "tracking").ToList();
+        GitHubRules = _rules.Where(r => r.CategoryKey == "github").ToList();
+        UrlRules = _rules.Where(r => r.CategoryKey == "url").ToList();
+        RuleCategories =
+        [
+            new("all", _loc.Get("LinkCleanupRuleCategoryAll")),
+            new("tracking", _loc.Get("LinkCleanupRuleCategoryTracking")),
+            new("github", _loc.Get("LinkCleanupRuleCategoryGitHub")),
+            new("url", _loc.Get("LinkCleanupRuleCategoryUrl")),
+        ];
+        SelectedRuleCategory = RuleCategories[0];
+        RefreshVisibleRules();
         ApplyRules(LinkCleanupPresets.Standard);
     }
 
@@ -52,36 +119,25 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
 
     public ObservableCollection<LinkCleanupChangeViewModel> Changes { get; } = [];
     public ObservableCollection<LinkCleanupScopeOption> ScopeOptions { get; } = [];
+    public IReadOnlyList<LinkCleanupRuleViewModel> TrackingRules { get; }
+    public IReadOnlyList<LinkCleanupRuleViewModel> GitHubRules { get; }
+    public IReadOnlyList<LinkCleanupRuleViewModel> UrlRules { get; }
+    public IReadOnlyList<LinkCleanupRuleCategoryOption> RuleCategories { get; }
 
     [ObservableProperty]
     public partial LinkCleanupScopeOption? SelectedScopeOption { get; set; }
+
+    [ObservableProperty]
+    public partial LinkCleanupRuleCategoryOption? SelectedRuleCategory { get; set; }
+
+    [ObservableProperty]
+    public partial string RuleFilterText { get; set; } = string.Empty;
 
     private LinkCleanupScope CurrentScope => _linkId is null
         ? SelectedScopeOption?.Scope ?? _initialScope
         : LinkCleanupScopes.All;
 
     private string CurrentScopeName => SelectedScopeOption?.Name ?? _loc.Get("NavAll");
-
-    [ObservableProperty]
-    public partial bool RemoveTrackingParameters { get; set; }
-
-    [ObservableProperty]
-    public partial bool RemoveAggressiveTrackingParameters { get; set; }
-
-    [ObservableProperty]
-    public partial bool NormalizeGitHubRepositoryUrl { get; set; }
-
-    [ObservableProperty]
-    public partial bool NormalizeGitHubTitle { get; set; }
-
-    [ObservableProperty]
-    public partial bool RemoveFragment { get; set; }
-
-    [ObservableProperty]
-    public partial bool UpgradeToHttps { get; set; }
-
-    [ObservableProperty]
-    public partial bool StripWwwPrefix { get; set; }
 
     [ObservableProperty]
     public partial int TotalCount { get; set; }
@@ -120,6 +176,16 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         : _loc.Get("LinkCleanupApplyButton");
     public bool CanApply => !IsBusy && UpdateCount > 0;
 
+    public bool HasTrackingRules => TrackingRules.Any(r => r.IsVisible);
+    public bool HasGitHubRules => GitHubRules.Any(r => r.IsVisible);
+    public bool HasUrlRules => UrlRules.Any(r => r.IsVisible);
+    public bool HasNoVisibleRules => _rules.All(r => !r.IsVisible);
+    public bool IsRuleFilterActive => SelectedRuleCategory is { Key: not "all" } || !string.IsNullOrWhiteSpace(RuleFilterText);
+    public int VisibleRuleCount => _rules.Count(r => r.IsVisible);
+    public int EnabledRuleCount => _rules.Count(r => r.IsEnabled);
+    public string RuleFilterSummaryText => _loc.Format(
+        "LinkCleanupRuleFilterSummaryFormat", VisibleRuleCount, _rules.Count, EnabledRuleCount);
+
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(CanApply));
 
@@ -130,52 +196,69 @@ public sealed partial class LinkCleanupViewModel : ObservableObject
         _ = RefreshPreviewSafeAsync();
     }
 
-    partial void OnRemoveTrackingParametersChanged(bool value) => OnRulesChanged();
-    partial void OnRemoveAggressiveTrackingParametersChanged(bool value) => OnRulesChanged();
-    partial void OnNormalizeGitHubRepositoryUrlChanged(bool value) => OnRulesChanged();
-    partial void OnNormalizeGitHubTitleChanged(bool value) => OnRulesChanged();
-    partial void OnRemoveFragmentChanged(bool value) => OnRulesChanged();
-    partial void OnUpgradeToHttpsChanged(bool value) => OnRulesChanged();
-    partial void OnStripWwwPrefixChanged(bool value) => OnRulesChanged();
+    partial void OnSelectedRuleCategoryChanged(LinkCleanupRuleCategoryOption? value) => RefreshVisibleRules();
+    partial void OnRuleFilterTextChanged(string value) => RefreshVisibleRules();
 
     private void OnRulesChanged()
     {
         if (_suppressRuleRefresh)
             return;
+        OnPropertyChanged(nameof(RuleFilterSummaryText));
         _ = RefreshPreviewSafeAsync();
+    }
+
+    private void RefreshVisibleRules()
+    {
+        var category = SelectedRuleCategory?.Key ?? "all";
+        var query = RuleFilterText.Trim();
+        foreach (var rule in _rules)
+        {
+            var matchesCategory = category == "all" || string.Equals(rule.CategoryKey, category, StringComparison.Ordinal);
+            var matchesQuery = query.Length == 0 ||
+                rule.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                rule.Description.Contains(query, StringComparison.OrdinalIgnoreCase);
+            rule.IsVisible = matchesCategory && matchesQuery;
+        }
+        OnPropertyChanged(nameof(HasTrackingRules));
+        OnPropertyChanged(nameof(HasGitHubRules));
+        OnPropertyChanged(nameof(HasUrlRules));
+        OnPropertyChanged(nameof(HasNoVisibleRules));
+        OnPropertyChanged(nameof(IsRuleFilterActive));
+        OnPropertyChanged(nameof(RuleFilterSummaryText));
+    }
+
+    [RelayCommand]
+    private void ClearRuleFilter()
+    {
+        SelectedRuleCategory = RuleCategories[0];
+        RuleFilterText = string.Empty;
+        RefreshVisibleRules();
     }
 
     private LinkCleanupRules BuildRules()
     {
         var rules = LinkCleanupRules.None;
-        if (RemoveTrackingParameters)
-            rules |= LinkCleanupRules.RemoveTrackingParameters;
-        if (RemoveAggressiveTrackingParameters)
-            rules |= LinkCleanupRules.RemoveAggressiveTrackingParameters;
-        if (NormalizeGitHubRepositoryUrl)
-            rules |= LinkCleanupRules.NormalizeGitHubRepositoryUrl;
-        if (NormalizeGitHubTitle)
-            rules |= LinkCleanupRules.NormalizeGitHubTitle;
-        if (RemoveFragment)
-            rules |= LinkCleanupRules.RemoveFragment;
-        if (UpgradeToHttps)
-            rules |= LinkCleanupRules.UpgradeToHttps;
-        if (StripWwwPrefix)
-            rules |= LinkCleanupRules.StripWwwPrefix;
+        foreach (var rule in _rules)
+        {
+            if (rule.IsEnabled)
+                rules |= rule.Flag;
+        }
         return rules;
     }
 
     private void ApplyRules(LinkCleanupRules rules)
     {
         _suppressRuleRefresh = true;
-        RemoveTrackingParameters = rules.HasFlag(LinkCleanupRules.RemoveTrackingParameters);
-        RemoveAggressiveTrackingParameters = rules.HasFlag(LinkCleanupRules.RemoveAggressiveTrackingParameters);
-        NormalizeGitHubRepositoryUrl = rules.HasFlag(LinkCleanupRules.NormalizeGitHubRepositoryUrl);
-        NormalizeGitHubTitle = rules.HasFlag(LinkCleanupRules.NormalizeGitHubTitle);
-        RemoveFragment = rules.HasFlag(LinkCleanupRules.RemoveFragment);
-        UpgradeToHttps = rules.HasFlag(LinkCleanupRules.UpgradeToHttps);
-        StripWwwPrefix = rules.HasFlag(LinkCleanupRules.StripWwwPrefix);
-        _suppressRuleRefresh = false;
+        try
+        {
+            foreach (var rule in _rules)
+                rule.IsEnabled = rules.HasFlag(rule.Flag);
+        }
+        finally
+        {
+            _suppressRuleRefresh = false;
+        }
+        OnPropertyChanged(nameof(RuleFilterSummaryText));
     }
 
     public async Task InitializeAsync()

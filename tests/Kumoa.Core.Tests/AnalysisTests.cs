@@ -383,7 +383,7 @@ public class LinkAnalysisServiceTests
     }
 
     [Fact]
-    public async Task Analyze_GitHubNotFound_StillCompletesSummaryAndReturnsWarning()
+    public async Task Analyze_GitHubNotFound_FailsWithoutCallingLlm()
     {
         using var temp = new TempDirectory();
         var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
@@ -395,16 +395,91 @@ public class LinkAnalysisServiceTests
         var link = Entry("https://github.com/octo/missing", "missing");
         await repo.AddLinkAsync(link, []);
 
-        var analyzer = new FakeAnalyzer((_, _, _, _) => Task.FromResult("""{"summary":"A private or missing repository.","tags":["github"],"category":"Code"}"""));
+        var analyzer = new FakeAnalyzer((_, _, _, _) => throw new InvalidOperationException("LLM must not be called when the repository is missing"));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+
+        var ex = await Assert.ThrowsAsync<AnalysisFailedException>(() =>
+            service.AnalyzeAsync(link, Provider, new AnalysisContext("en-US", "", false, new ProxyOptions("", true))));
+
+        Assert.Contains("Repository not found", ex.Message);
+        Assert.Equal(0, analyzer.Calls);
+        Assert.Empty(pageHandler.RequestLog);
+        var saved = await repo.GetLinkAsync(link.Id);
+        Assert.Equal(AnalysisStatus.Failed, saved!.AnalysisStatus);
+        Assert.Equal(string.Empty, saved.Summary);
+        Assert.Equal(string.Empty, saved.Category);
+        Assert.Contains("Repository not found", saved.AnalysisError);
+        Assert.DoesNotContain("github", saved.Tags);
+        var history = Assert.Single(await repo.GetAnalysisHistoryAsync(link.Id));
+        Assert.False(history.Succeeded);
+        Assert.Contains("Repository not found", history.Error);
+    }
+
+    [Fact]
+    public async Task Analyze_GitHubRateLimited_FailsWithoutCallingLlm()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var githubHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(
+            """{"message":"API rate limit exceeded"}""", HttpStatusCode.Forbidden));
+        var pageHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Text("", "text/html"));
+        var github = new GitHubService(new HttpClient(githubHandler));
+        var pages = new PageMetadataService(new HttpClient(pageHandler));
+        var link = Entry("https://github.com/octo/hello", "hello");
+        await repo.AddLinkAsync(link, []);
+
+        var analyzer = new FakeAnalyzer((_, _, _, _) => throw new InvalidOperationException("LLM must not be called when GitHub lookup fails"));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+
+        var ex = await Assert.ThrowsAsync<AnalysisFailedException>(() =>
+            service.AnalyzeAsync(link, Provider, new AnalysisContext("en-US", "", false, new ProxyOptions("", true))));
+
+        Assert.Contains("rate limit", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, analyzer.Calls);
+        var saved = await repo.GetLinkAsync(link.Id);
+        Assert.Equal(AnalysisStatus.Failed, saved!.AnalysisStatus);
+        Assert.Equal(string.Empty, saved.Summary);
+        Assert.Contains("rate limit", saved.AnalysisError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Analyze_GitHubSupplementaryFetchFailure_StillCompletesWithRepositoryData()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+        var githubHandler = new StubHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/repos/octo/hello")
+                return StubHttpMessageHandler.Json(RepoJson);
+            if (path == "/repos/octo/hello/languages")
+                return StubHttpMessageHandler.Json("""{"C#": 4000}""");
+            if (path == "/repos/octo/hello/readme")
+                throw new HttpRequestException("README unavailable");
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var pageHandler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Text("", "text/html"));
+        var github = new GitHubService(new HttpClient(githubHandler));
+        var pages = new PageMetadataService(new HttpClient(pageHandler));
+        var link = Entry("https://github.com/octo/hello", "hello");
+        await repo.AddLinkAsync(link, []);
+
+        var analyzer = new FakeAnalyzer((_, _, _, _) => Task.FromResult(
+            """{"summary":"Hello is a friendly greeting library.","tags":["greeting"],"category":"Developer Tools"}"""));
         var service = new LinkAnalysisService(repo, github, pages, analyzer);
 
         var outcome = await service.AnalyzeAsync(link, Provider, new AnalysisContext("en-US", "", false, new ProxyOptions("", true)));
 
-        Assert.False(outcome.GitHubSynced);
-        Assert.Contains("Repository not found", outcome.Warning);
+        Assert.True(outcome.GitHubSynced);
+        Assert.NotEmpty(outcome.Warning);
+        Assert.Equal(1, analyzer.Calls);
+        Assert.Contains("A friendly greeting tool", analyzer.Inputs[0]);
         var saved = await repo.GetLinkAsync(link.Id);
         Assert.Equal(AnalysisStatus.Done, saved!.AnalysisStatus);
-        Assert.Equal("A private or missing repository.", saved.Summary);
+        Assert.Equal("Hello is a friendly greeting library.", saved.Summary);
+        Assert.Equal(1234, saved.GitHubStars);
     }
 
     [Fact]

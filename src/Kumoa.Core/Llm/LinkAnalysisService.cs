@@ -86,18 +86,11 @@ public sealed class LinkAnalysisService
             var hasGitHubRepo = GitHubUrl.TryParseRepo(link.Url, out var owner, out var repo);
             if (hasGitHubRepo)
             {
+                // Repository lookup is mandatory for GitHub links: a missing/deleted repository must not
+                // fall through to the LLM, otherwise generic AI metadata would be generated from the URL alone.
                 try
                 {
                     repoInfo = await _github.GetRepositoryAsync(owner, repo, context.GitHubToken, ct).ConfigureAwait(false);
-                    var activity = await _github.GetLatestActivityAsync(owner, repo, context.GitHubToken, repoInfo.DefaultBranch, ct).ConfigureAwait(false);
-                    repoInfo = repoInfo.WithActivity(activity);
-                    readme = await _github.GetReadmeExcerptAsync(owner, repo, context.GitHubToken, 3600, ct).ConfigureAwait(false);
-
-                    LinkFactory.ApplyGitHubInfo(link, repoInfo);
-                    await _repository.UpdateGitHubAsync(link.Id, repoInfo, ct: ct).ConfigureAwait(false);
-                    var refreshed = await _repository.GetLinkAsync(link.Id, ct).ConfigureAwait(false);
-                    if (refreshed is not null)
-                        link.Tags = refreshed.Tags;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -128,8 +121,30 @@ public sealed class LinkAnalysisService
                 }
                 catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
                 {
+                    throw new AnalysisFailedException(GitHubErrors.Describe(ex, chinese), ex);
+                }
+
+                // Activity and README are supplementary; failures here never block analysis of a found repository.
+                try
+                {
+                    var activity = await _github.GetLatestActivityAsync(owner, repo, context.GitHubToken, repoInfo.DefaultBranch, ct).ConfigureAwait(false);
+                    repoInfo = repoInfo.WithActivity(activity);
+                    readme = await _github.GetReadmeExcerptAsync(owner, repo, context.GitHubToken, 3600, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
+                {
                     warnings.Add(GitHubErrors.Describe(ex, chinese));
                 }
+
+                LinkFactory.ApplyGitHubInfo(link, repoInfo);
+                await _repository.UpdateGitHubAsync(link.Id, repoInfo, ct: ct).ConfigureAwait(false);
+                var refreshed = await _repository.GetLinkAsync(link.Id, ct).ConfigureAwait(false);
+                if (refreshed is not null)
+                    link.Tags = refreshed.Tags;
             }
             else if (context.FetchPageMetadata &&
                      UrlNormalizer.TryNormalize(link.Url, out _, out var pageUri) && pageUri is not null)

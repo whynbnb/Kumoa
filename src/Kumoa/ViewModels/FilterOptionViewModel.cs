@@ -40,7 +40,19 @@ public sealed partial class FilterOptionViewModel : ObservableObject
 public sealed record SortOptionViewModel(string Key, string DisplayName);
 
 /// <summary>Choice row for the category/domain/status filter drop-downs.</summary>
-public sealed record FilterChoiceViewModel(string Key, string DisplayName);
+public sealed partial class FilterChoiceViewModel : ObservableObject
+{
+    public FilterChoiceViewModel(string key, string displayName)
+    {
+        Key = key;
+        DisplayName = displayName;
+    }
+
+    public string Key { get; }
+
+    [ObservableProperty]
+    public partial string DisplayName { get; set; }
+}
 
 /// <summary>Folder row inside the advanced filter flyout with independent "only" and "exclude" toggles.</summary>
 public sealed partial class AdvancedFolderOptionViewModel : ObservableObject

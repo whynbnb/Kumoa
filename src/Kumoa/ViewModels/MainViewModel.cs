@@ -957,47 +957,71 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = true;
         try
         {
-            var categories = _allLinks
-                .Select(l => (l.Category ?? string.Empty).Trim())
-                .Where(c => c.Length > 0)
-                .GroupBy(c => c, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new { Name = g.First(), Count = g.Count() })
+            // Aggregate categories and domains in one pass and update existing rows in place so
+            // combo boxes are not rebuilt after every delete/edit operation.
+            var categoryCounts = new Dictionary<string, (string Name, int Count)>(StringComparer.OrdinalIgnoreCase);
+            var domainCounts = new Dictionary<string, (string Name, int Count)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var link in _allLinks)
+            {
+                var category = (link.Category ?? string.Empty).Trim();
+                if (category.Length > 0)
+                {
+                    categoryCounts[category] = categoryCounts.TryGetValue(category, out var catEntry)
+                        ? (catEntry.Name, catEntry.Count + 1)
+                        : (category, 1);
+                }
+
+                var domain = (link.Domain ?? string.Empty).Trim();
+                if (domain.Length > 0)
+                {
+                    domainCounts[domain] = domainCounts.TryGetValue(domain, out var domainEntry)
+                        ? (domainEntry.Name, domainEntry.Count + 1)
+                        : (domain, 1);
+                }
+            }
+
+            var categories = categoryCounts.Values
                 .OrderByDescending(g => g.Count)
                 .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
-            CategoryFilters.Clear();
-            CategoryFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterCategoryAll")));
+            var categoryDesired = new List<(string Key, string DisplayName)>(categories.Count + 1)
+            {
+                ("all", _loc.Get("FilterCategoryAll")),
+            };
             foreach (var category in categories)
-                CategoryFilters.Add(new FilterChoiceViewModel(category.Name, _loc.Format("FilterCategoryOptionFormat", category.Name, category.Count)));
+                categoryDesired.Add((category.Name, _loc.Format("FilterCategoryOptionFormat", category.Name, category.Count)));
+            SyncFilterChoices(CategoryFilters, categoryDesired);
             SelectedCategoryFilter = CategoryFilters.FirstOrDefault(o => string.Equals(o.Key, _categoryFilter, StringComparison.OrdinalIgnoreCase))
                                      ?? CategoryFilters[0];
             if (SelectedCategoryFilter.Key == "all")
                 _categoryFilter = null;
 
-            var domains = _allLinks
-                .Select(l => (l.Domain ?? string.Empty).Trim())
-                .Where(d => d.Length > 0)
-                .GroupBy(d => d, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new { Name = g.First(), Count = g.Count() })
+            var domains = domainCounts.Values
                 .OrderByDescending(g => g.Count)
                 .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Take(80)
                 .ToList();
-            DomainFilters.Clear();
-            DomainFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterDomainAll")));
+            var domainDesired = new List<(string Key, string DisplayName)>(domains.Count + 1)
+            {
+                ("all", _loc.Get("FilterDomainAll")),
+            };
             foreach (var domain in domains)
-                DomainFilters.Add(new FilterChoiceViewModel(domain.Name, _loc.Format("FilterDomainOptionFormat", domain.Name, domain.Count)));
+                domainDesired.Add((domain.Name, _loc.Format("FilterDomainOptionFormat", domain.Name, domain.Count)));
+            SyncFilterChoices(DomainFilters, domainDesired);
             SelectedDomainFilter = DomainFilters.FirstOrDefault(o => string.Equals(o.Key, _domainFilter, StringComparison.OrdinalIgnoreCase))
                                    ?? DomainFilters[0];
             if (SelectedDomainFilter.Key == "all")
                 _domainFilter = null;
 
             var statusKey = _statusFilter ?? "all";
-            StatusFilters.Clear();
-            StatusFilters.Add(new FilterChoiceViewModel("all", _loc.Get("FilterStatusAll")));
-            StatusFilters.Add(new FilterChoiceViewModel("new", _loc.Get("FilterStatusNew")));
-            StatusFilters.Add(new FilterChoiceViewModel("done", _loc.Get("FilterStatusDone")));
-            StatusFilters.Add(new FilterChoiceViewModel("failed", _loc.Get("FilterStatusFailed")));
+            var statusDesired = new List<(string Key, string DisplayName)>
+            {
+                ("all", _loc.Get("FilterStatusAll")),
+                ("new", _loc.Get("FilterStatusNew")),
+                ("done", _loc.Get("FilterStatusDone")),
+                ("failed", _loc.Get("FilterStatusFailed")),
+            };
+            SyncFilterChoices(StatusFilters, statusDesired);
             SelectedStatusFilter = StatusFilters.FirstOrDefault(o => string.Equals(o.Key, statusKey, StringComparison.Ordinal)) ?? StatusFilters[0];
             _statusFilter = SelectedStatusFilter.Key == "all" ? null : SelectedStatusFilter.Key;
 
@@ -1007,6 +1031,36 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _suppressViewRefresh = false;
         }
+    }
+
+    private static void SyncFilterChoices(
+        ObservableCollection<FilterChoiceViewModel> collection,
+        IReadOnlyList<(string Key, string DisplayName)> desired)
+    {
+        var existing = new Dictionary<string, FilterChoiceViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in collection)
+            existing[item.Key] = item;
+
+        for (var i = 0; i < desired.Count; i++)
+        {
+            var (key, displayName) = desired[i];
+            if (existing.TryGetValue(key, out var item))
+            {
+                if (!string.Equals(item.DisplayName, displayName, StringComparison.Ordinal))
+                    item.DisplayName = displayName;
+                var currentIndex = collection.IndexOf(item);
+                if (currentIndex != i)
+                    collection.Move(currentIndex, i);
+                continue;
+            }
+
+            item = new FilterChoiceViewModel(key, displayName);
+            existing[key] = item;
+            collection.Insert(i, item);
+        }
+
+        while (collection.Count > desired.Count)
+            collection.RemoveAt(collection.Count - 1);
     }
 
     private void ResetDetailFilterSelections()
@@ -1130,10 +1184,13 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            await _services.Repository.AddFolderAsync(parentId, name.Trim());
+            var created = await _services.Repository.AddFolderAsync(parentId, name.Trim());
+            if (_allFolders.All(f => !string.Equals(f.Id, created.Id, StringComparison.Ordinal)))
+                _allFolders.Add(created);
             if (!string.IsNullOrEmpty(parentId))
                 _collapsedFolderIds.Remove(parentId);
-            await ReloadLinksAsync();
+            RefreshFolderOptions();
+            NotifyFilterFlags();
             ShowToast(_loc.Get("ToastFolderCreated"));
         }
         catch (Exception ex)
@@ -1159,7 +1216,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.RenameFolderAsync(folderId, name);
-            await ReloadLinksAsync();
+            await RefreshFoldersAndLinkPathsAsync();
             ShowToast(_loc.Get("ToastFolderRenamed"));
         }
         catch (Exception ex)
@@ -1184,7 +1241,7 @@ public sealed partial class MainViewModel : ObservableObject
             await _services.Repository.MoveFolderAsync(folderId, targetId);
             if (!string.IsNullOrEmpty(targetId))
                 _collapsedFolderIds.Remove(targetId);
-            await ReloadLinksAsync();
+            await RefreshFoldersAndLinkPathsAsync();
             ShowToast(_loc.Get("ToastFolderMoved"));
         }
         catch (Exception ex)
@@ -1212,12 +1269,14 @@ public sealed partial class MainViewModel : ObservableObject
         await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeDelete"), "auto-delete");
         try
         {
+            var removedLinkIds = _allLinks
+                .Where(l => !string.IsNullOrEmpty(l.FolderId) && subtreeIds.Contains(l.FolderId))
+                .Select(l => l.Id)
+                .ToList();
             var result = await _services.Repository.DeleteFolderAsync(folderId);
-            if (_folderFilter is not null && subtreeIds.Contains(_folderFilter))
-                _folderFilter = null;
-            foreach (var id in subtreeIds)
-                _collapsedFolderIds.Remove(id);
-            await ReloadLinksAsync();
+            RemoveLinksFromMemory(removedLinkIds);
+            RemoveFoldersFromMemory(subtreeIds);
+            RefreshAfterCollectionMutation();
             ShowToast(
                 _loc.Format("ToastFolderDeletedFormat", folder.Name, result.LinksDeleted),
                 actionText: _loc.Get("ToastUndo"),
@@ -1736,6 +1795,108 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void RemoveLinksFromMemory(IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0)
+            return;
+        var idSet = ids as HashSet<string> ?? ids.ToHashSet(StringComparer.Ordinal);
+        if (idSet.Count == 0)
+            return;
+        _allLinks.RemoveAll(link => idSet.Contains(link.Id));
+        foreach (var id in idSet)
+        {
+            _checkedIds.Remove(id);
+            if (string.Equals(_currentLinkId, id, StringComparison.Ordinal))
+                _currentLinkId = null;
+        }
+        SelectedCount = _checkedIds.Count;
+    }
+
+    private void RemoveFoldersFromMemory(IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0)
+            return;
+        var idSet = ids as HashSet<string> ?? ids.ToHashSet(StringComparer.Ordinal);
+        _allFolders.RemoveAll(folder => idSet.Contains(folder.Id));
+        _collapsedFolderIds.RemoveWhere(idSet.Contains);
+        _advancedIncludeFolderIds.RemoveWhere(idSet.Contains);
+        _advancedExcludeFolderIds.RemoveWhere(idSet.Contains);
+        if (_folderFilter is not null && idSet.Contains(_folderFilter))
+            _folderFilter = null;
+    }
+
+    private void RefreshAfterCollectionMutation()
+    {
+        var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        if (_folderFilter is not null && !validFolderIds.Contains(_folderFilter))
+            _folderFilter = null;
+        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        _advancedExcludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+
+        if (_tagFilter is not null &&
+            !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
+        {
+            _tagFilter = null;
+        }
+
+        var validLinkIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        _checkedIds.RemoveWhere(id => !validLinkIds.Contains(id));
+        SelectedCount = _checkedIds.Count;
+
+        RefreshFolderOptions();
+        RefreshTagOptions();
+        RefreshDetailFilterOptions();
+        NotifyFilterFlags();
+        RebuildView();
+    }
+
+    private void RefreshAfterTagMutation()
+    {
+        if (_tagFilter is not null &&
+            !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
+        {
+            _tagFilter = null;
+        }
+        RefreshTagOptions();
+        NotifyFilterFlags();
+        RebuildView();
+    }
+
+    private async Task RefreshFoldersAndLinkPathsAsync()
+    {
+        var folders = await _services.Repository.GetFoldersAsync();
+        _allFolders.Clear();
+        _allFolders.AddRange(folders);
+        var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        if (_folderFilter is not null && !validFolderIds.Contains(_folderFilter))
+            _folderFilter = null;
+        _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        _advancedExcludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+
+        var pathById = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var folder in _allFolders)
+            pathById[folder.Id] = folder.Path;
+
+        for (var i = 0; i < _allLinks.Count; i++)
+        {
+            var link = _allLinks[i];
+            var path = !string.IsNullOrEmpty(link.FolderId) && pathById.TryGetValue(link.FolderId, out var resolved)
+                ? resolved
+                : string.Empty;
+            if (string.Equals(link.FolderPath, path, StringComparison.Ordinal))
+                continue;
+            var updated = link.Clone();
+            updated.FolderPath = path;
+            _allLinks[i] = updated;
+        }
+
+        RefreshFolderOptions();
+        NotifyFilterFlags();
+        RebuildView();
+    }
+
     private void ApplyFolderAssignmentsToMemory(IReadOnlyDictionary<string, string> assignments)
     {
         if (assignments.Count == 0)
@@ -1801,7 +1962,29 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var affected = await _services.Repository.AddTagsToLinksAsync(ids, tags);
-            await ReloadLinksAsync();
+            if (affected > 0)
+            {
+                var normalized = TagNormalizer.Normalize(tags, maxTags: 24);
+                var idSet = ids.ToHashSet(StringComparer.Ordinal);
+                for (var i = 0; i < _allLinks.Count; i++)
+                {
+                    var link = _allLinks[i];
+                    if (!idSet.Contains(link.Id))
+                        continue;
+                    if (normalized.All(tag => link.Tags.Any(existing => string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase))))
+                        continue;
+                    var merged = new List<string>(link.Tags);
+                    foreach (var tag in normalized)
+                    {
+                        if (merged.All(existing => !string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase)))
+                            merged.Add(tag);
+                    }
+                    var updated = link.Clone();
+                    updated.Tags = merged;
+                    _allLinks[i] = updated;
+                }
+                RefreshAfterTagMutation();
+            }
             ShowToast(_loc.Format("ToastTagsAddedFormat", affected, string.Join("  ", tags)));
         }
         catch (Exception ex)
@@ -1833,7 +2016,25 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var affected = await _services.Repository.RemoveTagsFromLinksAsync(ids, tags);
-            await ReloadLinksAsync();
+            if (affected > 0)
+            {
+                var normalized = TagNormalizer.Normalize(tags, maxTags: 24);
+                var removeSet = normalized.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var idSet = ids.ToHashSet(StringComparer.Ordinal);
+                for (var i = 0; i < _allLinks.Count; i++)
+                {
+                    var link = _allLinks[i];
+                    if (!idSet.Contains(link.Id))
+                        continue;
+                    if (!link.Tags.Any(tag => removeSet.Contains(tag)))
+                        continue;
+                    var remaining = link.Tags.Where(tag => !removeSet.Contains(tag)).ToList();
+                    var updated = link.Clone();
+                    updated.Tags = remaining;
+                    _allLinks[i] = updated;
+                }
+                RefreshAfterTagMutation();
+            }
             ShowToast(_loc.Format("ToastTagsRemovedFormat", affected, string.Join("  ", tags)));
         }
         catch (Exception ex)
@@ -2045,15 +2246,8 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.DeleteLinksAsync(ids);
-            foreach (var id in ids)
-            {
-                _checkedIds.Remove(id);
-                if (_currentLinkId == id)
-                    _currentLinkId = null;
-            }
-
-            SelectedCount = _checkedIds.Count;
-            await ReloadLinksAsync();
+            RemoveLinksFromMemory(ids);
+            RefreshAfterCollectionMutation();
             ShowToast(
                 _loc.Format("ToastDeletedFormat", ids.Count),
                 actionText: _loc.Get("ToastUndo"),

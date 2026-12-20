@@ -21,6 +21,27 @@ public sealed class BackupService
         WriteIndented = true,
     };
 
+    private static readonly JsonSerializerOptions MetaJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private sealed class SnapshotMeta
+    {
+        public DateTimeOffset CreatedAtUtc { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public string Kind { get; set; } = "manual";
+        public int LinkCount { get; set; }
+        public int FolderCount { get; set; }
+        public long FileLength { get; set; }
+    }
+
+    private sealed class SnapshotHeader
+    {
+        public int FormatVersion { get; set; }
+        public DateTimeOffset CreatedAtUtc { get; set; }
+        public string AppVersion { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+        public string Kind { get; set; } = "manual";
+    }
+
     private readonly LinkRepository _repository;
     private readonly string _appVersion;
 
@@ -48,22 +69,26 @@ public sealed class BackupService
             ct.ThrowIfCancellationRequested();
             try
             {
-                var json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
-                var backup = DeserializeBackup(json);
                 var info = new FileInfo(path);
-                result.Add(new SnapshotInfo
+                var meta = await TryReadSnapshotMetaAsync(path, info, ct).ConfigureAwait(false);
+                if (meta is null)
                 {
-                    Id = Path.GetFileNameWithoutExtension(path),
-                    CreatedAtUtc = backup.CreatedAtUtc == default
-                        ? new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)
-                        : backup.CreatedAtUtc,
-                    Label = backup.Label,
-                    Kind = backup.Kind,
-                    LinkCount = backup.Links.Count,
-                    FolderCount = backup.Folders.Count,
-                    SizeBytes = info.Length,
-                    FilePath = path,
-                });
+                    // Legacy snapshot without a sidecar: parse once and cache lightweight metadata.
+                    var json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
+                    var backup = DeserializeBackup(json);
+                    meta = new SnapshotMeta
+                    {
+                        CreatedAtUtc = backup.CreatedAtUtc,
+                        Label = backup.Label,
+                        Kind = backup.Kind,
+                        LinkCount = backup.Links.Count,
+                        FolderCount = backup.Folders.Count,
+                        FileLength = info.Length,
+                    };
+                    await WriteSnapshotMetaAsync(path, meta, ct).ConfigureAwait(false);
+                }
+
+                result.Add(ToSnapshotInfo(path, info, meta));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
@@ -94,10 +119,42 @@ public sealed class BackupService
 
     public async Task EnsureDailySnapshotAsync(string label, CancellationToken ct = default)
     {
-        var snapshots = await ListSnapshotsAsync(ct).ConfigureAwait(false);
-        var today = DateTimeOffset.Now.Date;
-        if (snapshots.Any(s => s.Kind == "auto-daily" && s.CreatedAtUtc.ToLocalTime().Date == today))
-            return;
+        if (Directory.Exists(SnapshotsDirectory))
+        {
+            var today = DateTimeOffset.Now.Date;
+            foreach (var path in Directory.EnumerateFiles(SnapshotsDirectory, "*.json"))
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var info = new FileInfo(path);
+                    var meta = await TryReadSnapshotMetaAsync(path, info, ct).ConfigureAwait(false);
+                    if (meta is null)
+                    {
+                        var header = await TryReadSnapshotHeaderAsync(path, info, ct).ConfigureAwait(false);
+                        if (header is null)
+                            continue;
+                        meta = new SnapshotMeta
+                        {
+                            CreatedAtUtc = header.CreatedAtUtc,
+                            Label = header.Label,
+                            Kind = header.Kind,
+                        };
+                    }
+                    var created = ResolveCreatedAt(meta.CreatedAtUtc, info);
+                    if (string.Equals(meta.Kind, "auto-daily", StringComparison.Ordinal) &&
+                        created.ToLocalTime().Date == today)
+                    {
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+                {
+                    // Ignore unreadable snapshots here; listing/restoring reports them separately.
+                }
+            }
+        }
+
         await CreateSafetySnapshotAsync(label, "auto-daily", ct).ConfigureAwait(false);
     }
 
@@ -120,8 +177,7 @@ public sealed class BackupService
     {
         ct.ThrowIfCancellationRequested();
         var path = ResolveSnapshotPath(snapshotId);
-        if (File.Exists(path))
-            File.Delete(path);
+        DeleteSnapshotFiles(path);
         return Task.CompletedTask;
     }
 
@@ -198,40 +254,190 @@ public sealed class BackupService
         var id = $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}"[..32];
         var path = Path.Combine(SnapshotsDirectory, id + ".json");
         await WriteBackupFileAsync(path, backup, ct).ConfigureAwait(false);
-        await PruneAutomaticSnapshotsAsync(ct).ConfigureAwait(false);
 
         var info = new FileInfo(path);
-        return new SnapshotInfo
+        var meta = new SnapshotMeta
         {
-            Id = id,
             CreatedAtUtc = backup.CreatedAtUtc,
             Label = backup.Label,
             Kind = backup.Kind,
             LinkCount = backup.Links.Count,
             FolderCount = backup.Folders.Count,
-            SizeBytes = info.Exists ? info.Length : 0,
-            FilePath = path,
+            FileLength = info.Exists ? info.Length : 0,
         };
+        await WriteSnapshotMetaAsync(path, meta, ct).ConfigureAwait(false);
+        await PruneAutomaticSnapshotsAsync(ct).ConfigureAwait(false);
+
+        return ToSnapshotInfo(path, info, meta);
     }
 
     private async Task PruneAutomaticSnapshotsAsync(CancellationToken ct)
     {
-        var snapshots = await ListSnapshotsAsync(ct).ConfigureAwait(false);
-        var automatic = snapshots
-            .Where(s => s.Kind.StartsWith("auto-", StringComparison.Ordinal))
-            .Skip(MaxAutomaticSnapshots)
-            .ToList();
-        foreach (var old in automatic)
+        if (!Directory.Exists(SnapshotsDirectory))
+            return;
+
+        var automatic = new List<(string Path, string Id, DateTimeOffset CreatedAtUtc)>();
+        foreach (var path in Directory.EnumerateFiles(SnapshotsDirectory, "*.json"))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var info = new FileInfo(path);
+                var meta = await TryReadSnapshotMetaAsync(path, info, ct).ConfigureAwait(false);
+                if (meta is null)
+                {
+                    var header = await TryReadSnapshotHeaderAsync(path, info, ct).ConfigureAwait(false);
+                    if (header is null)
+                        continue;
+                    meta = new SnapshotMeta
+                    {
+                        CreatedAtUtc = header.CreatedAtUtc,
+                        Label = header.Label,
+                        Kind = header.Kind,
+                    };
+                }
+
+                if (!meta.Kind.StartsWith("auto-", StringComparison.Ordinal))
+                    continue;
+                automatic.Add((
+                    path,
+                    Path.GetFileNameWithoutExtension(path),
+                    ResolveCreatedAt(meta.CreatedAtUtc, info)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            {
+                // Pruning is best effort.
+            }
+        }
+
+        foreach (var old in automatic
+                     .OrderByDescending(s => s.CreatedAtUtc)
+                     .ThenByDescending(s => s.Id, StringComparer.Ordinal)
+                     .Skip(MaxAutomaticSnapshots))
         {
             try
             {
-                if (File.Exists(old.FilePath))
-                    File.Delete(old.FilePath);
+                DeleteSnapshotFiles(old.Path);
             }
             catch (IOException)
             {
                 // Pruning is best effort.
             }
+            catch (UnauthorizedAccessException)
+            {
+                // Pruning is best effort.
+            }
+        }
+    }
+
+    private static DateTimeOffset ResolveCreatedAt(DateTimeOffset createdAtUtc, FileInfo info)
+        => createdAtUtc == default
+            ? new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)
+            : createdAtUtc;
+
+    private static SnapshotInfo ToSnapshotInfo(string path, FileInfo info, SnapshotMeta meta) => new()
+    {
+        Id = Path.GetFileNameWithoutExtension(path),
+        CreatedAtUtc = ResolveCreatedAt(meta.CreatedAtUtc, info),
+        Label = meta.Label ?? string.Empty,
+        Kind = string.IsNullOrWhiteSpace(meta.Kind) ? "manual" : meta.Kind,
+        LinkCount = meta.LinkCount,
+        FolderCount = meta.FolderCount,
+        SizeBytes = info.Exists ? info.Length : 0,
+        FilePath = path,
+    };
+
+    private static string SnapshotMetaPath(string snapshotPath) => snapshotPath + ".meta";
+
+    private static void DeleteSnapshotFiles(string snapshotPath)
+    {
+        if (File.Exists(snapshotPath))
+            File.Delete(snapshotPath);
+        var metaPath = SnapshotMetaPath(snapshotPath);
+        if (File.Exists(metaPath))
+            File.Delete(metaPath);
+    }
+
+    private static async Task<SnapshotMeta?> TryReadSnapshotMetaAsync(string snapshotPath, FileInfo info, CancellationToken ct)
+    {
+        var metaPath = SnapshotMetaPath(snapshotPath);
+        if (!File.Exists(metaPath))
+            return null;
+        try
+        {
+            var json = await File.ReadAllTextAsync(metaPath, ct).ConfigureAwait(false);
+            var meta = JsonSerializer.Deserialize<SnapshotMeta>(json, MetaJsonOptions);
+            if (meta is null || meta.FileLength != info.Length)
+                return null;
+            return meta;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task WriteSnapshotMetaAsync(string snapshotPath, SnapshotMeta meta, CancellationToken ct)
+    {
+        try
+        {
+            var metaPath = SnapshotMetaPath(snapshotPath);
+            var temporaryPath = metaPath + ".tmp";
+            await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(meta, MetaJsonOptions), new UTF8Encoding(false), ct).ConfigureAwait(false);
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                {
+                }
+            }
+            File.Move(temporaryPath, metaPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The sidecar is only a cache; the full snapshot remains authoritative.
+        }
+    }
+
+    private static async Task<SnapshotHeader?> TryReadSnapshotHeaderAsync(string path, FileInfo info, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite,
+                4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var buffer = new byte[8192];
+            var read = await stream.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+            if (read <= 0)
+                return null;
+            var text = Encoding.UTF8.GetString(buffer, 0, read);
+            var foldersMarker = text.IndexOf("\"folders\":", StringComparison.OrdinalIgnoreCase);
+            string json;
+            if (foldersMarker > 0)
+            {
+                json = text[..foldersMarker].TrimEnd();
+                if (json.EndsWith(','))
+                    json = json[..^1].TrimEnd();
+                json += "}";
+            }
+            else
+            {
+                // Very small snapshot: the whole document fits in the prefix buffer.
+                json = text;
+            }
+
+            return JsonSerializer.Deserialize<SnapshotHeader>(json, JsonOptions);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
         }
     }
 
@@ -274,10 +480,53 @@ public sealed class BackupService
         return backup;
     }
 
-    private static Task WriteBackupFileAsync(string destinationPath, LibraryBackup backup, CancellationToken ct)
+    private static async Task WriteBackupFileAsync(string destinationPath, LibraryBackup backup, CancellationToken ct)
     {
-        var json = JsonSerializer.Serialize(backup, JsonOptions);
-        return WriteTextFileAsync(destinationPath, json, restrictPermissions: true, ct);
+        if (string.IsNullOrWhiteSpace(destinationPath))
+            throw new ArgumentException("A destination path is required.", nameof(destinationPath));
+        var directory = Path.GetDirectoryName(destinationPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+            Directory.CreateDirectory(directory);
+        var temporaryPath = destinationPath + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(
+                             temporaryPath,
+                             FileMode.Create,
+                             FileAccess.Write,
+                             FileShare.None,
+                             64 * 1024,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await JsonSerializer.SerializeAsync(stream, backup, JsonOptions, ct).ConfigureAwait(false);
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                {
+                }
+            }
+            File.Move(temporaryPath, destinationPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            throw;
+        }
     }
 
     private static async Task WriteTextFileAsync(

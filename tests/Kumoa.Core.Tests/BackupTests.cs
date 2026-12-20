@@ -148,6 +148,53 @@ public class BackupTests
         await service.DeleteSnapshotAsync(created.Id);
         Assert.Empty(await service.ListSnapshotsAsync());
         Assert.False(File.Exists(created.FilePath));
+        Assert.False(File.Exists(created.FilePath + ".meta"));
+    }
+
+    [Fact]
+    public async Task SnapshotSidecars_KeepLegacySnapshotsReadableAndPruneAutomaticOnly()
+    {
+        using var temp = new TempDirectory();
+        var (repo, _) = await CreateSeededAsync(temp);
+        var snapshotsDir = Path.Combine(temp.Path, "snapshots");
+        var service = new BackupService(repo, snapshotsDir, "test");
+
+        var manual = await service.CreateSnapshotAsync("Keep me", "manual");
+        Assert.True(File.Exists(manual.FilePath + ".meta"));
+        for (var i = 0; i < 32; i++)
+            await service.CreateSafetySnapshotAsync($"Auto {i}", "auto-delete");
+
+        var listed = await service.ListSnapshotsAsync();
+        Assert.Equal(31, listed.Count); // 30 newest automatic snapshots plus the manual one
+        Assert.Equal(30, listed.Count(s => s.Kind == "auto-delete"));
+        Assert.Contains(listed, s => s.Id == manual.Id);
+        Assert.All(listed, s => Assert.Equal(2, s.LinkCount));
+
+        // Simulate snapshots created before sidecars existed: header parsing must still list them.
+        foreach (var metaPath in Directory.EnumerateFiles(snapshotsDir, "*.meta"))
+            File.Delete(metaPath);
+        var legacyListed = await service.ListSnapshotsAsync();
+        Assert.Equal(31, legacyListed.Count);
+        Assert.Contains(legacyListed, s => s.Id == manual.Id && s.Label == "Keep me");
+        Assert.True(Directory.EnumerateFiles(snapshotsDir, "*.meta").Any());
+    }
+
+    [Fact]
+    public async Task EnsureDailySnapshot_DetectsLegacyDailySnapshotWithoutSidecar()
+    {
+        using var temp = new TempDirectory();
+        var (repo, _) = await CreateSeededAsync(temp);
+        var snapshotsDir = Path.Combine(temp.Path, "snapshots");
+        var service = new BackupService(repo, snapshotsDir, "test");
+
+        var daily = await service.CreateSafetySnapshotAsync("Daily", "auto-daily");
+        Assert.NotNull(daily);
+        File.Delete(daily!.FilePath + ".meta");
+        var before = Directory.EnumerateFiles(snapshotsDir, "*.json").Count();
+
+        await service.EnsureDailySnapshotAsync("Daily");
+
+        Assert.Equal(before, Directory.EnumerateFiles(snapshotsDir, "*.json").Count());
     }
 
     [Fact]

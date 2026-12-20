@@ -653,7 +653,10 @@ public partial class MainWindow : Window
         var saved = await editor.ShowDialog<bool>(this);
         if (saved && editor.SavedLinkId is { } id)
         {
-            await _viewModel.ShowLinkAsync(id);
+            if (existing is not null || _services.Settings.FocusImportedLink)
+                await _viewModel.ShowLinkAsync(id);
+            else
+                await _viewModel.ReloadLinksAsync();
             _viewModel.ShowToast(_services.Localization.Get(existing is null ? "ToastLinkSaved" : "ToastLinkUpdated"));
         }
     }

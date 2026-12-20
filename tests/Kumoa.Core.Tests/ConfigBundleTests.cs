@@ -19,6 +19,7 @@ public class ConfigBundleTests
         CustomAnalysisPrompt = "focus on audience",
         AnalysisCategories = ["Tools", "Learning"],
         BrowserRenderFallback = false,
+        FocusImportedLink = false,
     };
 
     private static ProviderStore Providers() => new()
@@ -54,6 +55,7 @@ public class ConfigBundleTests
         Assert.Equal("focus on audience", bundle.Settings.CustomAnalysisPrompt);
         Assert.Equal(["Tools", "Learning"], bundle.Settings.AnalysisCategories);
         Assert.False(bundle.Settings.BrowserRenderFallback);
+        Assert.False(bundle.Settings.FocusImportedLink);
         var provider = Assert.Single(bundle.Providers.Providers);
         Assert.Equal(string.Empty, provider.ApiKey);
         Assert.Equal(0.4, provider.Temperature);
@@ -165,6 +167,7 @@ public class ConfigBundleTests
 
         Assert.True(bundle.Settings.ProxyEnabled);
         Assert.Equal(ProxyPriorities.PreferProxy, bundle.Settings.ProxyPriority);
+        Assert.True(bundle.Settings.FocusImportedLink);
     }
 
     [Fact]

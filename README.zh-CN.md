@@ -13,6 +13,7 @@ Kumoa 是一个基于 **.NET 10 / C# 14 / Avalonia 12** 的本地优先桌面书
 ## 特性概览
 
 - 导入 Netscape HTML、Chromium / Firefox / 通用 JSON 与 CSV 导出文件，支持文件夹层级、导入追踪、差异对比与撤销导入。
+- 「添加链接」支持导入前加载网页 / GitHub 信息或 AI 分析预览；添加 / 导入后默认自动聚焦新链接（可在设置中关闭）。
 - 无限层级收藏夹、带来源追踪的标签、收藏、归档、回收站与手动拖拽排序。
 - 可选 AI 分析：基于 Microsoft Agent Framework（`AIAgent`），支持多个 OpenAI 兼容端点、按模型配置温度 / 上下文预算 / 并发数，并提供分析历史与离线网页快照。
 - GitHub 仓库信息增强（Star、Fork、语言、许可证、Topics、最新 Release / Tag / 提交、README）；遇到 DMCA（HTTP 451）自动跳过 LLM、添加 `DMCA` 标签并保留全部已有标签。

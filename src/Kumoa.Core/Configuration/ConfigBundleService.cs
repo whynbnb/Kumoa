@@ -229,6 +229,7 @@ public static class ConfigBundleService
         FetchPageMetadata = source.FetchPageMetadata,
         BrowserRenderFallback = source.BrowserRenderFallback,
         AutoAnalyzeAfterImport = source.AutoAnalyzeAfterImport,
+        FocusImportedLink = source.FocusImportedLink,
         GitHubToken = source.GitHubToken,
         AnalysisConcurrency = source.AnalysisConcurrency is >= 1 and <= 8 ? source.AnalysisConcurrency : 3,
         GitHubConcurrency = source.GitHubConcurrency is >= 1 and <= 8 ? source.GitHubConcurrency : 1,

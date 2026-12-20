@@ -186,50 +186,7 @@ public sealed class LinkAnalysisService
                 }
             }
 
-            var instructions = LinkAnalysisPromptBuilder.BuildInstructions(context.Language, context.Categories, context.CustomPrompt);
-            var userInput = LinkAnalysisPromptBuilder.ApplyContextBudget(
-                LinkAnalysisPromptBuilder.BuildInput(link, page, repoInfo, readme, context.Language),
-                provider.ContextLength);
-
-            AnalysisResult result;
-            try
-            {
-                var raw = await CompleteWithAiGateAsync(provider, context.Proxy, instructions, userInput, ct).ConfigureAwait(false);
-                try
-                {
-                    result = AnalysisResponseParser.Parse(raw);
-                }
-                catch (AnalysisParseException)
-                {
-                    // One repair attempt: ask the model to reformat its previous answer as strict JSON.
-                    var repaired = await CompleteWithAiGateAsync(
-                        provider,
-                        context.Proxy,
-                        instructions,
-                        LinkAnalysisPromptBuilder.BuildRepairInput(raw),
-                        ct).ConfigureAwait(false);
-                    try
-                    {
-                        result = AnalysisResponseParser.Parse(repaired);
-                    }
-                    catch (AnalysisParseException ex)
-                    {
-                        throw new LlmRequestException(LlmErrorKind.InvalidResponse, ex.Message, inner: ex);
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (LlmRequestException ex)
-            {
-                throw new AnalysisFailedException(LlmErrors.Describe(ex, chinese), ex);
-            }
-
-            if (string.IsNullOrWhiteSpace(result.Summary))
-                throw new AnalysisFailedException(LlmErrors.Describe(
-                    new LlmRequestException(LlmErrorKind.InvalidResponse, "Empty summary."), chinese));
+            var result = await RunLlmAsync(link, page, repoInfo, readme, provider, context, ct).ConfigureAwait(false);
 
             await _repository.UpdateAnalysisSuccessAsync(
                 link.Id,
@@ -271,6 +228,195 @@ public sealed class LinkAnalysisService
             await PersistFailureAsync(link, message).ConfigureAwait(false);
             throw wrapped;
         }
+    }
+
+    /// <summary>
+    /// Loads page or GitHub metadata for an unsaved link draft without writing to the database.
+    /// GitHub repository lookup failures fail the preview (the LLM is not called for missing repos);
+    /// page metadata loading is best-effort and reports what could be loaded.
+    /// </summary>
+    public async Task<ImportPreviewResult> LoadImportPreviewAsync(
+        LinkRecord draft,
+        AnalysisContext context,
+        CancellationToken ct = default)
+    {
+        var chinese = context.Chinese;
+        var warnings = new List<string>();
+        GitHubRepoInfo? repoInfo = null;
+        string? readme = null;
+        PageMetadata? page = null;
+
+        if (GitHubUrl.TryParseRepo(draft.Url, out var owner, out var repo))
+        {
+            try
+            {
+                repoInfo = await _github.GetRepositoryAsync(owner, repo, context.GitHubToken, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (GitHubApiException ex) when (ex.IsDmca)
+            {
+                return new ImportPreviewResult(
+                    draft,
+                    null,
+                    null,
+                    string.Empty,
+                    GitHubDmca: true,
+                    Warning: GitHubErrors.Describe(ex, chinese));
+            }
+            catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
+            {
+                throw new AnalysisFailedException(GitHubErrors.Describe(ex, chinese), ex);
+            }
+
+            try
+            {
+                var activity = await _github.GetLatestActivityAsync(owner, repo, context.GitHubToken, repoInfo.DefaultBranch, ct).ConfigureAwait(false);
+                repoInfo = repoInfo.WithActivity(activity);
+                readme = await _github.GetReadmeExcerptAsync(owner, repo, context.GitHubToken, 3600, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is GitHubApiException or HttpRequestException or OperationCanceledException or TimeoutException)
+            {
+                warnings.Add(GitHubErrors.Describe(ex, chinese));
+            }
+
+            LinkFactory.ApplyGitHubInfo(draft, repoInfo);
+        }
+        else if (context.FetchPageMetadata &&
+                 UrlNormalizer.TryNormalize(draft.Url, out _, out var pageUri) && pageUri is not null)
+        {
+            try
+            {
+                page = await _pages.FetchAsync(
+                    pageUri,
+                    ct,
+                    allowBrowserFallback: context.UseBrowserRender).WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+            {
+                // Page metadata is best-effort; the user can still save the bookmark.
+            }
+        }
+
+        return new ImportPreviewResult(
+            draft,
+            page,
+            repoInfo,
+            readme ?? string.Empty,
+            GitHubDmca: false,
+            Warning: string.Join(" ", warnings));
+    }
+
+    /// <summary>Runs an LLM analysis for a preview result without persisting the link or history.</summary>
+    public async Task<ImportPreviewResult> AnalyzeImportPreviewAsync(
+        ImportPreviewResult loaded,
+        LlmProviderConfig provider,
+        AnalysisContext context,
+        CancellationToken ct = default)
+    {
+        if (loaded.GitHubDmca)
+            return loaded;
+
+        try
+        {
+            var result = await RunLlmAsync(
+                loaded.Draft,
+                loaded.Page,
+                loaded.Repo,
+                loaded.ReadmeExcerpt,
+                provider,
+                context,
+                ct).ConfigureAwait(false);
+            return loaded with
+            {
+                Analysis = result,
+                ProviderName = provider.Name,
+                Model = provider.Model,
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (AnalysisFailedException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var message = context.Chinese
+                ? $"分析失败：{LlmErrors.Sanitize(ex.Message, provider.ApiKey)}"
+                : $"Analysis failed: {LlmErrors.Sanitize(ex.Message, provider.ApiKey)}";
+            throw new AnalysisFailedException(message, ex);
+        }
+    }
+
+    private async Task<AnalysisResult> RunLlmAsync(
+        LinkRecord link,
+        PageMetadata? page,
+        GitHubRepoInfo? repoInfo,
+        string? readme,
+        LlmProviderConfig provider,
+        AnalysisContext context,
+        CancellationToken ct)
+    {
+        var chinese = context.Chinese;
+        var instructions = LinkAnalysisPromptBuilder.BuildInstructions(context.Language, context.Categories, context.CustomPrompt);
+        var userInput = LinkAnalysisPromptBuilder.ApplyContextBudget(
+            LinkAnalysisPromptBuilder.BuildInput(link, page, repoInfo, readme, context.Language),
+            provider.ContextLength);
+
+        AnalysisResult result;
+        try
+        {
+            var raw = await CompleteWithAiGateAsync(provider, context.Proxy, instructions, userInput, ct).ConfigureAwait(false);
+            try
+            {
+                result = AnalysisResponseParser.Parse(raw);
+            }
+            catch (AnalysisParseException)
+            {
+                // One repair attempt: ask the model to reformat its previous answer as strict JSON.
+                var repaired = await CompleteWithAiGateAsync(
+                    provider,
+                    context.Proxy,
+                    instructions,
+                    LinkAnalysisPromptBuilder.BuildRepairInput(raw),
+                    ct).ConfigureAwait(false);
+                try
+                {
+                    result = AnalysisResponseParser.Parse(repaired);
+                }
+                catch (AnalysisParseException ex)
+                {
+                    throw new LlmRequestException(LlmErrorKind.InvalidResponse, ex.Message, inner: ex);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (LlmRequestException ex)
+        {
+            throw new AnalysisFailedException(LlmErrors.Describe(ex, chinese), ex);
+        }
+
+        if (string.IsNullOrWhiteSpace(result.Summary))
+            throw new AnalysisFailedException(LlmErrors.Describe(
+                new LlmRequestException(LlmErrorKind.InvalidResponse, "Empty summary."), chinese));
+
+        return result;
     }
 
     private async Task<string> CompleteWithAiGateAsync(

@@ -171,6 +171,69 @@ public class LinkAnalysisServiceTests
     private static LlmProviderConfig Provider => new() { Name = "Fake", BaseUrl = "http://localhost:1/v1", ApiKey = "secret-key", Model = "fake-model" };
 
     [Fact]
+    public async Task ImportPreview_LoadsPageAndAnalyzesWithoutPersisting()
+    {
+        using var temp = new TempDirectory();
+        var (repo, github, pages, _, pageHandler) = CreateServices(temp);
+        var draft = Entry("https://example.com/widgets", "Widgets");
+        var analyzer = new FakeAnalyzer((_, _, _, _) => Task.FromResult(
+            """{"summary":"A practical guide to widgets.","tags":["widgets","guide"],"category":"Reference"}"""));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+        var context = new AnalysisContext("en-US", "ghp_test_token", FetchPageMetadata: true, new ProxyOptions("", true));
+
+        var loaded = await service.LoadImportPreviewAsync(draft, context);
+
+        Assert.NotNull(loaded.Page);
+        Assert.Equal("Widgets Explained", loaded.Page!.Title);
+        Assert.False(loaded.HasAnalysis);
+        Assert.Single(pageHandler.RequestLog);
+        Assert.Empty(await repo.GetLinksAsync());
+
+        var analyzed = await service.AnalyzeImportPreviewAsync(loaded, Provider, context);
+
+        Assert.True(analyzed.HasAnalysis);
+        Assert.Equal("A practical guide to widgets.", analyzed.Analysis!.Summary);
+        Assert.Equal("Reference", analyzed.Analysis.Category);
+        Assert.Equal(["widgets", "guide"], analyzed.Analysis.Tags);
+        Assert.Equal("Fake", analyzed.ProviderName);
+        Assert.Equal("fake-model", analyzed.Model);
+        Assert.Equal(1, analyzer.Calls);
+        Assert.Contains("Widgets Explained", analyzer.Inputs[0]);
+        Assert.Empty(await repo.GetLinksAsync());
+        Assert.Empty(await repo.GetPageSnapshotsAsync(draft.Id));
+    }
+
+    [Fact]
+    public async Task ImportPreview_GitHubLoadsRepositoryAndAnalyzesWithoutPersisting()
+    {
+        using var temp = new TempDirectory();
+        var (repo, github, pages, githubHandler, _) = CreateServices(temp);
+        var draft = Entry("https://github.com/octo/hello", "hello");
+        var analyzer = new FakeAnalyzer((_, _, _, _) => Task.FromResult(
+            """{"summary":"Hello is a friendly greeting library.","tags":["greeting","cli"],"category":"Developer Tools"}"""));
+        var service = new LinkAnalysisService(repo, github, pages, analyzer);
+        var context = new AnalysisContext("en-US", "ghp_test_token", FetchPageMetadata: true, new ProxyOptions("", true));
+
+        var loaded = await service.LoadImportPreviewAsync(draft, context);
+
+        Assert.NotNull(loaded.Repo);
+        Assert.Equal("octo/hello", loaded.Repo!.FullName);
+        Assert.Equal("A friendly greeting tool", loaded.Repo.Description);
+        Assert.Equal(1234, loaded.Repo.Stars);
+        Assert.False(loaded.GitHubDmca);
+        Assert.Empty(await repo.GetLinksAsync());
+
+        var analyzed = await service.AnalyzeImportPreviewAsync(loaded, Provider, context);
+
+        Assert.True(analyzed.HasAnalysis);
+        Assert.Equal("Hello is a friendly greeting library.", analyzed.Analysis!.Summary);
+        Assert.Contains("octo/hello", analyzer.Inputs[0]);
+        Assert.Contains("A friendly greeting tool", analyzer.Inputs[0]);
+        Assert.DoesNotContain(githubHandler.RequestLog, r => r.Uri!.AbsolutePath.Contains("commits", StringComparison.Ordinal) && r.AuthorizationParameter != "ghp_test_token");
+        Assert.Empty(await repo.GetLinksAsync());
+    }
+
+    [Fact]
     public async Task AnalyzeGitHubLink_EnrichesRepositoryThenPromptsWithRepoDataAndReadme()
     {
         using var temp = new TempDirectory();

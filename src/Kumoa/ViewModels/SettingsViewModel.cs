@@ -80,6 +80,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         _initializingSettings = true;
         AutoAnalyze = services.Settings.AutoAnalyzeAfterImport;
+        FocusImportedLink = services.Settings.FocusImportedLink;
         FetchPageMetadata = services.Settings.FetchPageMetadata;
         BrowserRenderFallback = services.Settings.BrowserRenderFallback;
         GitHubTokenInput = services.Settings.GitHubToken;
@@ -243,6 +244,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool AutoAnalyze { get; set; }
 
     [ObservableProperty]
+    public partial bool FocusImportedLink { get; set; } = true;
+
+    [ObservableProperty]
     public partial bool FetchPageMetadata { get; set; }
 
     [ObservableProperty]
@@ -260,6 +264,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (_initializingSettings)
             return;
         UpdateSettingsSafely(s => s.AutoAnalyzeAfterImport = value);
+    }
+
+    partial void OnFocusImportedLinkChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        UpdateSettingsSafely(s => s.FocusImportedLink = value);
     }
 
     partial void OnFetchPageMetadataChanged(bool value)
@@ -1229,6 +1240,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _initializingSettings = true;
         AutoAnalyze = _services.Settings.AutoAnalyzeAfterImport;
+        FocusImportedLink = _services.Settings.FocusImportedLink;
         FetchPageMetadata = _services.Settings.FetchPageMetadata;
         BrowserRenderFallback = _services.Settings.BrowserRenderFallback;
         GitHubTokenInput = _services.Settings.GitHubToken;

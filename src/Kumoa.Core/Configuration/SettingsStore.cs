@@ -74,6 +74,7 @@ public sealed class SettingsStore
             FetchPageMetadata = settings.FetchPageMetadata,
             BrowserRenderFallback = settings.BrowserRenderFallback,
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
+            FocusImportedLink = settings.FocusImportedLink,
             GitHubToken = _protector.Protect(settings.GitHubToken),
             AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,
             GitHubConcurrency = settings.GitHubConcurrency is >= 1 and <= 8 ? settings.GitHubConcurrency : 1,

@@ -2147,6 +2147,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (parsedFiles.Count > 0)
             await TryCreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeImport"), "auto-import");
 
+        var existingIds = _allLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
         var added = 0;
         var skipped = 0;
         var foldersAdded = 0;
@@ -2177,6 +2178,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await ReloadLinksAsync();
+        var focusLinkId = added > 0 && _services.Settings.FocusImportedLink
+            ? _allLinks
+                .Where(l => !existingIds.Contains(l.Id))
+                .OrderByDescending(l => l.ImportedAtUtc)
+                .ThenByDescending(l => l.CreatedAtUtc)
+                .Select(l => l.Id)
+                .FirstOrDefault()
+            : null;
         if (recognized.Count > 0)
         {
             var first = recognized[0];
@@ -2206,6 +2215,9 @@ public sealed partial class MainViewModel : ObservableObject
             ShowToast(_loc.Format("ToastImportNone", skipped));
         else
             ShowToast(_loc.Get("ToastImportEmpty"), isError: true);
+
+        if (focusLinkId is not null)
+            await ShowLinkAsync(focusLinkId);
 
         if (added > 0 &&
             _services.Settings.AutoAnalyzeAfterImport &&

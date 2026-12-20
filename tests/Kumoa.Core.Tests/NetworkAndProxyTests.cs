@@ -437,6 +437,7 @@ public class SettingsStoreTests
             FetchPageMetadata = false,
             BrowserRenderFallback = false,
             AutoAnalyzeAfterImport = true,
+            FocusImportedLink = false,
             GitHubToken = "ghp_secret",
             ProxyEnabled = true,
             ProxyUrl = "socks5://127.0.0.1:1080",
@@ -452,6 +453,7 @@ public class SettingsStoreTests
         Assert.False(loaded.FetchPageMetadata);
         Assert.False(loaded.BrowserRenderFallback);
         Assert.True(loaded.AutoAnalyzeAfterImport);
+        Assert.False(loaded.FocusImportedLink);
         Assert.Equal("ghp_secret", loaded.GitHubToken);
         Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);
         Assert.True(loaded.ProxyEnabled);
@@ -462,6 +464,12 @@ public class SettingsStoreTests
         {
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(temp.Path, "settings.json")));
         }
+    }
+
+    [Fact]
+    public void SettingsModel_FocusImportedLinkDefaultsToTrue()
+    {
+        Assert.True(new SettingsModel().FocusImportedLink);
     }
 
     [Fact]

@@ -123,8 +123,27 @@
   <!-- Link editor -->
   <x:String x:Key="LinkEditorAddTitle">Add a link</x:String>
   <x:String x:Key="LinkEditorEditTitle">Edit link</x:String>
-  <x:String x:Key="LinkEditorSubtitleAdd">Save a web page manually and analyse it with AI later.</x:String>
+  <x:String x:Key="LinkEditorSubtitleAdd">Save a web page manually: load page / repository details or preview an AI analysis before deciding whether to import.</x:String>
   <x:String x:Key="LinkEditorSubtitleEdit">Update the title, URL, folder, notes and tags.</x:String>
+  <x:String x:Key="LinkEditorPreviewTitle">Preview before importing</x:String>
+  <x:String x:Key="LinkEditorPreviewHint">Load page / GitHub repository details or analyze with the active model to preview the summary, category and tags before deciding whether to save; cancelling writes nothing to the library.</x:String>
+  <x:String x:Key="LinkEditorLoadPage">Load page</x:String>
+  <x:String x:Key="LinkEditorAnalyze">Analyze with AI</x:String>
+  <x:String x:Key="LinkEditorLoadingPage">Loading page / repository details…</x:String>
+  <x:String x:Key="LinkEditorAnalyzing">Preparing AI analysis…</x:String>
+  <x:String x:Key="LinkEditorAnalyzingWithProviderFormat">Analyzing with {0}…</x:String>
+  <x:String x:Key="LinkEditorPreviewLoaded">Page / repository details loaded. You can analyze with AI or save now.</x:String>
+  <x:String x:Key="LinkEditorPreviewNothing">Could not load page details; you can still save or try again.</x:String>
+  <x:String x:Key="LinkEditorPreviewDmca">This GitHub repository is blocked by a DMCA takedown, so AI analysis is skipped; saving still marks it DMCA and keeps tags.</x:String>
+  <x:String x:Key="LinkEditorPreviewAnalyzedFormat">Analysis preview completed with {0}. Click Save to import the link with these results.</x:String>
+  <x:String x:Key="LinkEditorPreviewAnalyzeFailed">AI analysis failed; loaded page details are kept and you can still save.</x:String>
+  <x:String x:Key="LinkEditorNoProvider">Configure a model provider in Settings → Models before analyzing with AI.</x:String>
+  <x:String x:Key="ErrorPreviewFailedFormat">Preview failed: {0}</x:String>
+  <x:String x:Key="LinkEditorPreviewSummary">AI summary</x:String>
+  <x:String x:Key="LinkEditorPreviewCategoryFormat">Category: {0}</x:String>
+  <x:String x:Key="LinkEditorPreviewTagsFormat">AI tags: {0}</x:String>
+  <x:String x:Key="LinkEditorPreviewPageMetaFormat">Fetch method: {0}</x:String>
+  <x:String x:Key="LinkEditorPreviewRepositoryMetaFormat">GitHub repository · ★ {0} · {1}</x:String>
   <x:String x:Key="FieldUrl">URL</x:String>
   <x:String x:Key="FieldUrlPlaceholder">https://example.com/article</x:String>
   <x:String x:Key="FieldTitle">Title</x:String>
@@ -168,6 +187,8 @@
   <x:String x:Key="SettingsBehavior">Analysis</x:String>
   <x:String x:Key="SettingsAutoAnalyze">Analyze after import</x:String>
   <x:String x:Key="SettingsAutoAnalyzeDesc">Immediately analyse newly imported links with the active model. Uses model quota; turn it on after a model is configured.</x:String>
+  <x:String x:Key="SettingsFocusImported">Focus new links after adding or importing</x:String>
+  <x:String x:Key="SettingsFocusImportedDesc">After saving a new link or importing bookmark files, automatically select and scroll to the newly added link (clears the current search and filters). When off, the list refreshes without changing the current selection or filters.</x:String>
   <x:String x:Key="SettingsFetchPage">Fetch page details</x:String>
   <x:String x:Key="SettingsFetchPageDesc">Reads the page title, description and text excerpt for better summaries; unreachable pages are skipped automatically.</x:String>
   <x:String x:Key="SettingsBrowserRender">Browser render fallback</x:String>

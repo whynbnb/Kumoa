@@ -123,8 +123,27 @@
   <!-- Link editor -->
   <x:String x:Key="LinkEditorAddTitle">添加链接</x:String>
   <x:String x:Key="LinkEditorEditTitle">编辑链接</x:String>
-  <x:String x:Key="LinkEditorSubtitleAdd">手动保存一个网页，稍后可以用 AI 分析它。</x:String>
+  <x:String x:Key="LinkEditorSubtitleAdd">手动保存一个网页：可以先加载网页 / 仓库信息，或用 AI 分析预览后再决定是否导入。</x:String>
   <x:String x:Key="LinkEditorSubtitleEdit">修改标题、网址、收藏夹、描述与标签。</x:String>
+  <x:String x:Key="LinkEditorPreviewTitle">导入前预览</x:String>
+  <x:String x:Key="LinkEditorPreviewHint">可以先加载网页 / GitHub 仓库信息，或用当前模型分析并查看摘要、分类与标签，再决定是否保存导入；取消不会写入书签库。</x:String>
+  <x:String x:Key="LinkEditorLoadPage">加载网页</x:String>
+  <x:String x:Key="LinkEditorAnalyze">AI 分析</x:String>
+  <x:String x:Key="LinkEditorLoadingPage">正在加载网页 / 仓库信息…</x:String>
+  <x:String x:Key="LinkEditorAnalyzing">正在准备 AI 分析…</x:String>
+  <x:String x:Key="LinkEditorAnalyzingWithProviderFormat">正在通过 {0} 分析…</x:String>
+  <x:String x:Key="LinkEditorPreviewLoaded">已加载网页 / 仓库信息，可继续 AI 分析或直接保存。</x:String>
+  <x:String x:Key="LinkEditorPreviewNothing">未能加载网页信息，仍可直接保存或重试。</x:String>
+  <x:String x:Key="LinkEditorPreviewDmca">该 GitHub 仓库因 DMCA 投诉受限，AI 分析已跳过；保存后仍会标记 DMCA 并保留标签。</x:String>
+  <x:String x:Key="LinkEditorPreviewAnalyzedFormat">已通过 {0} 完成分析预览，点击“保存”后写入书签库并保留分析结果。</x:String>
+  <x:String x:Key="LinkEditorPreviewAnalyzeFailed">AI 分析失败，已保留已加载的网页信息，仍可直接保存。</x:String>
+  <x:String x:Key="LinkEditorNoProvider">请先在设置 → 模型服务中配置模型，然后再进行 AI 分析。</x:String>
+  <x:String x:Key="ErrorPreviewFailedFormat">预览失败：{0}</x:String>
+  <x:String x:Key="LinkEditorPreviewSummary">AI 摘要</x:String>
+  <x:String x:Key="LinkEditorPreviewCategoryFormat">分类：{0}</x:String>
+  <x:String x:Key="LinkEditorPreviewTagsFormat">AI 标签：{0}</x:String>
+  <x:String x:Key="LinkEditorPreviewPageMetaFormat">抓取方式：{0}</x:String>
+  <x:String x:Key="LinkEditorPreviewRepositoryMetaFormat">GitHub 仓库 · ★ {0} · {1}</x:String>
   <x:String x:Key="FieldUrl">网址</x:String>
   <x:String x:Key="FieldUrlPlaceholder">https://example.com/article</x:String>
   <x:String x:Key="FieldTitle">标题</x:String>
@@ -168,6 +187,8 @@
   <x:String x:Key="SettingsBehavior">分析</x:String>
   <x:String x:Key="SettingsAutoAnalyze">导入后自动分析</x:String>
   <x:String x:Key="SettingsAutoAnalyzeDesc">导入完成后，立即用当前模型分析新加入的链接。会消耗模型额度，建议配置好模型后再开启。</x:String>
+  <x:String x:Key="SettingsFocusImported">添加 / 导入后聚焦新链接</x:String>
+  <x:String x:Key="SettingsFocusImportedDesc">保存新链接或导入书签文件后，自动选中并定位到新加入的链接（会清除当前搜索与筛选条件）。关闭后只刷新列表，不改变当前选中项与筛选。</x:String>
   <x:String x:Key="SettingsFetchPage">抓取网页信息</x:String>
   <x:String x:Key="SettingsFetchPageDesc">分析普通网页时读取页面标题、描述和正文摘录，让摘要更准确；无法访问的页面会自动跳过。</x:String>
   <x:String x:Key="SettingsBrowserRender">浏览器渲染兜底</x:String>

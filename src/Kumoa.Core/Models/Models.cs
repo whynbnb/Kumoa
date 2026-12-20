@@ -431,6 +431,10 @@ public sealed class SettingsModel
     public bool BrowserRenderFallback { get; set; } = true;
 
     public bool AutoAnalyzeAfterImport { get; set; }
+
+    /// <summary>When true, newly added or imported links are selected and focused automatically.</summary>
+    public bool FocusImportedLink { get; set; } = true;
+
     public string GitHubToken { get; set; } = string.Empty;
 
     /// <summary>Maximum number of concurrent LLM requests during batch analysis (1–8, default 3).</summary>

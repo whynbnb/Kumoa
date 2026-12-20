@@ -517,6 +517,20 @@
   <x:String x:Key="FilterDomainChipPrefix">域名：{0}</x:String>
   <x:String x:Key="FilterStatusChipPrefix">状态：{0}</x:String>
 
+  <!-- Advanced filters -->
+  <x:String x:Key="FilterAdvanced">高级筛选</x:String>
+  <x:String x:Key="FilterAdvancedTooltip">高级筛选：限定只看或不看某些文件夹（包含其子文件夹）</x:String>
+  <x:String x:Key="FilterAdvancedReset">重置</x:String>
+  <x:String x:Key="FilterAdvancedFolderSection">文件夹范围</x:String>
+  <x:String x:Key="FilterAdvancedFolderModeNone">不限文件夹</x:String>
+  <x:String x:Key="FilterAdvancedFolderModeInclude">只看所选文件夹</x:String>
+  <x:String x:Key="FilterAdvancedFolderModeExclude">不看所选文件夹</x:String>
+  <x:String x:Key="FilterAdvancedFolderHint">所选文件夹包含其所有子文件夹；可同时勾选多个文件夹。</x:String>
+  <x:String x:Key="FilterAdvancedNoFolders">暂无收藏夹</x:String>
+  <x:String x:Key="FilterAdvancedMoreFormat">{0} 等 {1} 个</x:String>
+  <x:String x:Key="FilterAdvancedIncludeChipFormat">只看文件夹：{0}</x:String>
+  <x:String x:Key="FilterAdvancedExcludeChipFormat">不看文件夹：{0}</x:String>
+
   <!-- Link health checker -->
   <x:String x:Key="NavBroken">失效链接</x:String>
   <x:String x:Key="HeaderBrokenTitle">失效链接</x:String>

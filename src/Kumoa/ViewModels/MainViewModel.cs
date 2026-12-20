@@ -33,6 +33,8 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _domainFilter;
     private string? _statusFilter;
     private bool _onlyGitHubEnriched;
+    private string? _advancedFolderMode;
+    private readonly HashSet<string> _advancedFolderIds = new(StringComparer.Ordinal);
     private bool _suppressViewRefresh;
 
     private CancellationTokenSource? _analysisCts;
@@ -66,6 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
         _services.ProvidersChanged += OnProvidersChanged;
 
         RefreshSortOptions();
+        RefreshFolderScopeModes();
         RefreshFilterOptions();
         RefreshDetailFilterOptions();
         RebuildView();
@@ -118,6 +121,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<FilterChoiceViewModel> CategoryFilters { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> DomainFilters { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> StatusFilters { get; } = [];
+    public ObservableCollection<FilterChoiceViewModel> FolderScopeModes { get; } = [];
+    public ObservableCollection<AdvancedFolderOptionViewModel> AdvancedFolders { get; } = [];
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
@@ -139,6 +144,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool OnlyGitHubEnriched { get; set; }
+
+    [ObservableProperty]
+    public partial FilterChoiceViewModel? SelectedFolderScopeMode { get; set; }
 
     [ObservableProperty]
     public partial int SelectedCount { get; set; }
@@ -210,23 +218,39 @@ public sealed partial class MainViewModel : ObservableObject
         if (_folderFilter is not null)
         {
             var folderIds = GetFolderSubtreeIds(_folderFilter);
-            return query.Where(l => !l.IsArchived && folderIds.Contains(l.FolderId));
+            query = query.Where(l => !l.IsArchived && folderIds.Contains(l.FolderId));
         }
-        if (_tagFilter is not null)
+        else if (_tagFilter is not null)
         {
             var tagFilter = _tagFilter;
-            return query.Where(l => !l.IsArchived &&
+            query = query.Where(l => !l.IsArchived &&
                 l.Tags.Any(t => string.Equals(t, tagFilter, StringComparison.OrdinalIgnoreCase)));
         }
-        return _filterKind switch
+        else
         {
-            "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
-            "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
-            "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
-            "broken" => query.Where(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken),
-            "archived" => query.Where(l => l.IsArchived),
-            _ => query.Where(l => !l.IsArchived),
-        };
+            query = _filterKind switch
+            {
+                "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
+                "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
+                "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
+                "broken" => query.Where(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken),
+                "archived" => query.Where(l => l.IsArchived),
+                _ => query.Where(l => !l.IsArchived),
+            };
+        }
+        return ApplyAdvancedFolderFilter(query);
+    }
+
+    private IEnumerable<LinkRecord> ApplyAdvancedFolderFilter(IEnumerable<LinkRecord> query)
+    {
+        if (_advancedFolderMode is not ("include" or "exclude") || _advancedFolderIds.Count == 0)
+            return query;
+        var subtreeIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folderId in _advancedFolderIds)
+            subtreeIds.UnionWith(GetFolderSubtreeIds(folderId));
+        return _advancedFolderMode == "include"
+            ? query.Where(l => subtreeIds.Contains(l.FolderId))
+            : query.Where(l => !subtreeIds.Contains(l.FolderId));
     }
 
     /// <summary>Pending (not yet analyzed or failed) links in the current directory, shown in the header and primary button.</summary>
@@ -324,13 +348,43 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasDomainFilter => _domainFilter is not null;
     public bool HasStatusFilter => _statusFilter is not null;
     public bool HasGitHubEnrichedFilter => _onlyGitHubEnriched;
-    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter || HasCategoryFilter || HasDomainFilter || HasStatusFilter || HasGitHubEnrichedFilter;
+    public bool ShowAdvancedFolderList => _advancedFolderMode is "include" or "exclude";
+    public bool HasAdvancedFolders => _allFolders.Count > 0;
+    public bool HasNoAdvancedFolders => _allFolders.Count == 0;
+    public bool HasAdvancedFolderFilter => _advancedFolderMode is "include" or "exclude" && _advancedFolderIds.Count > 0;
+    public int AdvancedFilterCount => HasAdvancedFolderFilter ? _advancedFolderIds.Count : 0;
+    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter || HasCategoryFilter || HasDomainFilter || HasStatusFilter || HasGitHubEnrichedFilter || HasAdvancedFolderFilter;
     public string CategoryFilterText => _loc.Format("FilterCategoryChipPrefix", _categoryFilter ?? string.Empty);
     public string DomainFilterText => _loc.Format("FilterDomainChipPrefix", _domainFilter ?? string.Empty);
     public string StatusFilterText => _loc.Format(
         "FilterStatusChipPrefix",
         StatusFilters.FirstOrDefault(o => string.Equals(o.Key, _statusFilter, StringComparison.Ordinal))?.DisplayName ?? string.Empty);
     public string GitHubEnrichedFilterText => _loc.Get("FilterGitHubEnriched");
+    public string AdvancedFolderFilterText
+    {
+        get
+        {
+            var selected = AdvancedFolders.Where(o => _advancedFolderIds.Contains(o.Key)).ToList();
+            if (selected.Count == 0)
+                return string.Empty;
+            var names = string.Join("、", selected.Take(2).Select(o => o.DisplayName));
+            if (selected.Count > 2)
+                names = _loc.Format("FilterAdvancedMoreFormat", names, selected.Count - 2);
+            return _loc.Format(
+                _advancedFolderMode == "exclude" ? "FilterAdvancedExcludeChipFormat" : "FilterAdvancedIncludeChipFormat",
+                names);
+        }
+    }
+    public string AdvancedFolderFilterTooltip
+    {
+        get
+        {
+            var selected = AdvancedFolders.Where(o => _advancedFolderIds.Contains(o.Key)).ToList();
+            return selected.Count == 0
+                ? string.Empty
+                : string.Join("  ·  ", selected.Select(o => o.Tooltip));
+        }
+    }
     public string FolderFilterText => _folderFilter is null
         ? string.Empty
         : _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Path
@@ -445,6 +499,21 @@ public sealed partial class MainViewModel : ObservableObject
         if (_suppressViewRefresh)
             return;
         _onlyGitHubEnriched = value;
+        RebuildView(resetScroll: true);
+    }
+
+    partial void OnSelectedFolderScopeModeChanged(FilterChoiceViewModel? value)
+    {
+        if (_suppressViewRefresh)
+            return;
+        var key = value?.Key;
+        _advancedFolderMode = key is "include" or "exclude" ? key : null;
+        if (_advancedFolderMode is null)
+        {
+            _advancedFolderIds.Clear();
+            foreach (var item in AdvancedFolders)
+                item.IsSelected = false;
+        }
         RebuildView(resetScroll: true);
     }
 
@@ -624,6 +693,13 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasDomainFilter));
         OnPropertyChanged(nameof(HasStatusFilter));
         OnPropertyChanged(nameof(HasGitHubEnrichedFilter));
+        OnPropertyChanged(nameof(ShowAdvancedFolderList));
+        OnPropertyChanged(nameof(HasAdvancedFolders));
+        OnPropertyChanged(nameof(HasNoAdvancedFolders));
+        OnPropertyChanged(nameof(HasAdvancedFolderFilter));
+        OnPropertyChanged(nameof(AdvancedFilterCount));
+        OnPropertyChanged(nameof(AdvancedFolderFilterText));
+        OnPropertyChanged(nameof(AdvancedFolderFilterTooltip));
         OnPropertyChanged(nameof(HasAnyExtraFilters));
         OnPropertyChanged(nameof(FolderFilterText));
         OnPropertyChanged(nameof(TagFilterText));
@@ -657,6 +733,24 @@ public sealed partial class MainViewModel : ObservableObject
         SortOptions.Add(new SortOptionViewModel("stars", _loc.Get("SortStars")));
         SelectedSort = SortOptions.FirstOrDefault(o => o.Key == activeKey) ?? SortOptions[0];
         _suppressViewRefresh = false;
+    }
+
+    private void RefreshFolderScopeModes()
+    {
+        var activeKey = SelectedFolderScopeMode?.Key ?? "none";
+        _suppressViewRefresh = true;
+        try
+        {
+            FolderScopeModes.Clear();
+            FolderScopeModes.Add(new FilterChoiceViewModel("none", _loc.Get("FilterAdvancedFolderModeNone")));
+            FolderScopeModes.Add(new FilterChoiceViewModel("include", _loc.Get("FilterAdvancedFolderModeInclude")));
+            FolderScopeModes.Add(new FilterChoiceViewModel("exclude", _loc.Get("FilterAdvancedFolderModeExclude")));
+            SelectedFolderScopeMode = FolderScopeModes.FirstOrDefault(o => o.Key == activeKey) ?? FolderScopeModes[0];
+        }
+        finally
+        {
+            _suppressViewRefresh = false;
+        }
     }
 
     private void RefreshFilterOptions()
@@ -714,6 +808,29 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         AppendFolders(string.Empty, 0);
+
+        _advancedFolderIds.RemoveWhere(id => _allFolders.All(f => !string.Equals(f.Id, id, StringComparison.Ordinal)));
+        AdvancedFolders.Clear();
+        void AppendAdvancedFolders(string parentId, int depth)
+        {
+            if (!childrenByParent.TryGetValue(parentId, out var children))
+                return;
+            foreach (var folder in children)
+            {
+                AdvancedFolders.Add(new AdvancedFolderOptionViewModel(
+                    folder.Id,
+                    folder.Name,
+                    folder.Path,
+                    depth,
+                    CountFor(folder.Id),
+                    _advancedFolderIds.Contains(folder.Id),
+                    ToggleAdvancedFolder));
+                AppendAdvancedFolders(folder.Id, depth + 1);
+            }
+        }
+        AppendAdvancedFolders(string.Empty, 0);
+        OnPropertyChanged(nameof(HasAdvancedFolders));
+        OnPropertyChanged(nameof(HasNoAdvancedFolders));
 
         Tags.Clear();
         foreach (var group in _allLinks
@@ -796,6 +913,8 @@ public sealed partial class MainViewModel : ObservableObject
         _domainFilter = null;
         _statusFilter = null;
         _onlyGitHubEnriched = false;
+        _advancedFolderMode = null;
+        _advancedFolderIds.Clear();
         _suppressViewRefresh = true;
         try
         {
@@ -805,12 +924,49 @@ public sealed partial class MainViewModel : ObservableObject
                 SelectedDomainFilter = DomainFilters[0];
             if (StatusFilters.Count > 0)
                 SelectedStatusFilter = StatusFilters[0];
+            if (FolderScopeModes.Count > 0)
+                SelectedFolderScopeMode = FolderScopeModes[0];
             OnlyGitHubEnriched = false;
         }
         finally
         {
             _suppressViewRefresh = false;
         }
+        foreach (var item in AdvancedFolders)
+            item.IsSelected = false;
+    }
+
+    private void ToggleAdvancedFolder(string key)
+    {
+        if (!_advancedFolderIds.Add(key))
+            _advancedFolderIds.Remove(key);
+        var selected = _advancedFolderIds.Contains(key);
+        foreach (var item in AdvancedFolders)
+        {
+            if (string.Equals(item.Key, key, StringComparison.Ordinal))
+                item.IsSelected = selected;
+        }
+        RebuildView(resetScroll: true);
+    }
+
+    [RelayCommand]
+    private void ResetAdvancedFilter()
+    {
+        _advancedFolderMode = null;
+        _advancedFolderIds.Clear();
+        _suppressViewRefresh = true;
+        try
+        {
+            if (FolderScopeModes.Count > 0)
+                SelectedFolderScopeMode = FolderScopeModes[0];
+        }
+        finally
+        {
+            _suppressViewRefresh = false;
+        }
+        foreach (var item in AdvancedFolders)
+            item.IsSelected = false;
+        RebuildView(resetScroll: true);
     }
 
     private void ToggleFolder(string key)
@@ -1096,6 +1252,8 @@ public sealed partial class MainViewModel : ObservableObject
             "archived" => query.Where(l => l.IsArchived),
             _ => query.Where(l => !l.IsArchived),
         };
+
+        query = ApplyAdvancedFolderFilter(query);
 
         if (_folderFilter is not null)
         {
@@ -2477,6 +2635,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void OnSettingsChanged(object? sender, EventArgs e)
     {
         RefreshSortOptions();
+        RefreshFolderScopeModes();
         RefreshFilterOptions();
         RefreshDetailFilterOptions();
         RebuildView();

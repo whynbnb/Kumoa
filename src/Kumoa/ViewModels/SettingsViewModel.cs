@@ -986,6 +986,21 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             var account = await _services.GitHub.TestTokenAsync(token, timeout.Token);
+            // A successfully verified token should be the one used by analysis; persist it so a
+            // test without clicking Save never leaves an old/empty token in effect.
+            if (!string.Equals(token, _services.Settings.GitHubToken, StringComparison.Ordinal))
+            {
+                try
+                {
+                    _services.UpdateSettings(s => s.GitHubToken = token);
+                    GitHubTokenInput = token;
+                    HasSavedGitHubToken = true;
+                }
+                catch (Exception)
+                {
+                    // Keep showing the verification result; the user can still retry Save explicitly.
+                }
+            }
             var login = string.IsNullOrWhiteSpace(account.Name) ? account.Login : $"{account.Name} (@{account.Login})";
             var rate = account.RateLimitRemaining is int remaining && account.RateLimitLimit is int limit
                 ? _loc.Format("GitHubRateSuffix", remaining, limit)

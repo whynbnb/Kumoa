@@ -9,17 +9,33 @@ namespace Kumoa.Core.Services;
 
 public sealed class GitHubApiException : Exception
 {
-    public GitHubApiException(HttpStatusCode statusCode, string message, bool isDmca = false) : base(message)
+    public GitHubApiException(
+        HttpStatusCode statusCode,
+        string message,
+        bool isDmca = false,
+        bool isRateLimited = false,
+        bool isSecondaryRateLimit = false,
+        DateTimeOffset? rateLimitReset = null,
+        TimeSpan? retryAfter = null) : base(message)
     {
         StatusCode = statusCode;
         IsDmca = isDmca;
+        IsRateLimited = isRateLimited;
+        IsSecondaryRateLimit = isSecondaryRateLimit;
+        RateLimitReset = rateLimitReset;
+        RetryAfter = retryAfter;
     }
 
     public HttpStatusCode StatusCode { get; }
     public bool IsDmca { get; }
-    public bool IsRateLimited => StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests &&
-                                 (Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
-                                  StatusCode == HttpStatusCode.TooManyRequests);
+    public bool IsRateLimited { get; }
+    /// <summary>
+    /// True when GitHub's abuse/secondary limit (short bursts or concurrent requests) was hit.
+    /// The primary hourly quota can still show thousands of remaining requests in this case.
+    /// </summary>
+    public bool IsSecondaryRateLimit { get; }
+    public DateTimeOffset? RateLimitReset { get; }
+    public TimeSpan? RetryAfter { get; }
     public bool IsNotFound => StatusCode == HttpStatusCode.NotFound;
     public bool IsUnauthorized => StatusCode == HttpStatusCode.Unauthorized;
 }
@@ -28,25 +44,141 @@ public sealed class GitHubApiException : Exception
 public sealed partial class GitHubService
 {
     private const string ApiBase = "https://api.github.com";
+    private const int MaxRateLimitRetries = 2;
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
 
     private readonly HttpClient _http;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    // GitHub asks clients to send authenticated requests serially per token. Serializing here
+    // prevents batch analysis workers from bursting requests and tripping secondary rate limits.
+    private readonly SemaphoreSlim _requestGate = new(1, 1);
 
-    public GitHubService(HttpClient http)
+    public GitHubService(HttpClient http, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _http = http;
+        _delay = delay ?? Task.Delay;
+    }
+
+    private sealed record GitHubResponse(
+        HttpStatusCode StatusCode,
+        string Body,
+        int? RateLimitRemaining,
+        int? RateLimitLimit,
+        DateTimeOffset? RateLimitReset,
+        TimeSpan? RetryAfter)
+    {
+        public bool IsSuccess => (int)StatusCode is >= 200 and < 300;
+    }
+
+    /// <summary>
+    /// Sends one GitHub API request at a time, capturing headers and body, and retries transient
+    /// secondary rate limits (403/429) with backoff or the <c>retry-after</c> hint.
+    /// Primary hourly quota exhaustion (remaining = 0) is never retried.
+    /// </summary>
+    private async Task<GitHubResponse> SendAsync(Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    {
+        await _requestGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                using var request = createRequest();
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var result = ToResponse(response, body);
+                var delay = GetRetryDelay(result, attempt);
+                if (delay is null || attempt >= MaxRateLimitRetries)
+                    return result;
+                await _delay(delay.Value, ct).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _requestGate.Release();
+        }
+    }
+
+    private static GitHubResponse ToResponse(HttpResponseMessage response, string body)
+    {
+        var remaining = TryGetHeaderInt(response, "x-ratelimit-remaining");
+        var limit = TryGetHeaderInt(response, "x-ratelimit-limit");
+        DateTimeOffset? reset = TryGetHeaderInt(response, "x-ratelimit-reset") is { } unix && unix > 0
+            ? DateTimeOffset.FromUnixTimeSeconds(unix)
+            : null;
+
+        TimeSpan? retryAfter = null;
+        if (response.Headers.RetryAfter?.Delta is { } delta && delta > TimeSpan.Zero)
+        {
+            retryAfter = delta;
+        }
+        else if (response.Headers.RetryAfter?.Date is { } date)
+        {
+            var diff = date - DateTimeOffset.UtcNow;
+            if (diff > TimeSpan.Zero)
+                retryAfter = diff;
+        }
+        else if (response.Headers.TryGetValues("retry-after", out var retryValues) &&
+                 int.TryParse(retryValues.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) &&
+                 seconds > 0)
+        {
+            retryAfter = TimeSpan.FromSeconds(seconds);
+        }
+
+        return new GitHubResponse(response.StatusCode, body, remaining, limit, reset, retryAfter);
+    }
+
+    private static int? TryGetHeaderInt(HttpResponseMessage response, string name)
+        => response.Headers.TryGetValues(name, out var values) &&
+           int.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+
+    private static bool IsSecondaryRateLimitResponse(
+        HttpStatusCode status,
+        string body,
+        int? rateLimitRemaining,
+        TimeSpan? retryAfter,
+        bool mentionsRateLimit)
+    {
+        if ((int)status is not (403 or 429))
+            return false;
+        if (body.Contains("secondary rate limit", StringComparison.OrdinalIgnoreCase))
+            return true;
+        // Primary hourly quota exhaustion reports remaining = 0; retrying before the reset cannot help.
+        if (rateLimitRemaining == 0)
+            return false;
+        if (retryAfter is not null)
+            return true;
+        if (status == HttpStatusCode.TooManyRequests)
+            return true;
+        return mentionsRateLimit && rateLimitRemaining is > 0;
+    }
+
+    private static TimeSpan? GetRetryDelay(GitHubResponse response, int attempt)
+    {
+        if ((int)response.StatusCode is not (403 or 429))
+            return null;
+        var mentionsRateLimit = response.Body.Contains("rate limit", StringComparison.OrdinalIgnoreCase);
+        if (!IsSecondaryRateLimitResponse(response.StatusCode, response.Body, response.RateLimitRemaining, response.RetryAfter, mentionsRateLimit))
+            return null;
+
+        var delay = response.RetryAfter ?? TimeSpan.FromSeconds(attempt == 0 ? 2 : 5);
+        if (delay < TimeSpan.FromSeconds(1))
+            delay = TimeSpan.FromSeconds(1);
+        return delay > MaxRetryDelay ? MaxRetryDelay : delay;
     }
 
     public async Task<GitHubRepoInfo> GetRepositoryAsync(string owner, string repo, string? token, CancellationToken ct = default)
     {
-        using var request = CreateRequest($"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}", token, "application/vnd.github+json");
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw CreateException(response.StatusCode, body);
+        var repoUrl = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}";
+        var response = await SendAsync(
+            () => CreateRequest(repoUrl, token, "application/vnd.github+json"), ct).ConfigureAwait(false);
+        if (!response.IsSuccess)
+            throw CreateException(response);
 
         try
         {
-            using var document = JsonDocument.Parse(body);
+            using var document = JsonDocument.Parse(response.Body);
             var root = document.RootElement;
             var topics = new List<string>();
             if (root.TryGetProperty("topics", out var topicsElement) && topicsElement.ValueKind == JsonValueKind.Array)
@@ -190,12 +322,10 @@ public sealed partial class GitHubService
     {
         try
         {
-            using var request = CreateRequest(url, token, accept);
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            var response = await SendAsync(() => CreateRequest(url, token, accept), ct).ConfigureAwait(false);
+            if (!response.IsSuccess)
                 return null;
-            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return JsonDocument.Parse(body);
+            return JsonDocument.Parse(response.Body);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -239,13 +369,13 @@ public sealed partial class GitHubService
     /// <summary>Returns a cleaned README excerpt, or null when the repository has no README.</summary>
     public async Task<string?> GetReadmeExcerptAsync(string owner, string repo, string? token, int maxCharacters = 3600, CancellationToken ct = default)
     {
-        using var request = CreateRequest($"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/readme", token, "application/vnd.github.raw+json");
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        var readmeUrl = $"{ApiBase}/repos/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/readme";
+        var response = await SendAsync(
+            () => CreateRequest(readmeUrl, token, "application/vnd.github.raw+json"), ct).ConfigureAwait(false);
+        if (!response.IsSuccess)
             return null;
 
-        var raw = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        var cleaned = CleanReadme(raw);
+        var cleaned = CleanReadme(response.Body);
         if (cleaned.Length == 0)
             return null;
         return cleaned.Length <= maxCharacters ? cleaned : cleaned[..maxCharacters];
@@ -256,25 +386,16 @@ public sealed partial class GitHubService
         if (string.IsNullOrWhiteSpace(token))
             throw new GitHubApiException(HttpStatusCode.Unauthorized, "GitHub token is empty.");
 
-        using var request = CreateRequest($"{ApiBase}/user", token, "application/vnd.github+json");
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw CreateException(response.StatusCode, body);
+        var response = await SendAsync(
+            () => CreateRequest($"{ApiBase}/user", token, "application/vnd.github+json"), ct).ConfigureAwait(false);
+        if (!response.IsSuccess)
+            throw CreateException(response);
 
         try
         {
-            using var document = JsonDocument.Parse(body);
+            using var document = JsonDocument.Parse(response.Body);
             var root = document.RootElement;
-            var remaining = response.Headers.TryGetValues("x-ratelimit-remaining", out var remainingValues) &&
-                            int.TryParse(remainingValues.FirstOrDefault(), out var parsedRemaining)
-                ? parsedRemaining
-                : (int?)null;
-            var limit = response.Headers.TryGetValues("x-ratelimit-limit", out var limitValues) &&
-                        int.TryParse(limitValues.FirstOrDefault(), out var parsedLimit)
-                ? parsedLimit
-                : (int?)null;
-            return new GitHubAccountInfo(GetString(root, "login"), GetString(root, "name"), remaining, limit);
+            return new GitHubAccountInfo(GetString(root, "login"), GetString(root, "name"), response.RateLimitRemaining, response.RateLimitLimit);
         }
         catch (JsonException ex)
         {
@@ -293,14 +414,24 @@ public sealed partial class GitHubService
         return request;
     }
 
-    private static GitHubApiException CreateException(HttpStatusCode status, string body)
+    private static GitHubApiException CreateException(GitHubResponse response)
     {
+        var status = response.StatusCode;
+        var body = response.Body;
+        var mentionsRateLimit = body.Contains("rate limit", StringComparison.OrdinalIgnoreCase);
+        var isSecondary = IsSecondaryRateLimitResponse(status, body, response.RateLimitRemaining, response.RetryAfter, mentionsRateLimit);
+        var isRateLimited = (int)status is 403 or 429 &&
+                            (isSecondary || mentionsRateLimit || response.RateLimitRemaining == 0 ||
+                             response.RetryAfter is not null || status == HttpStatusCode.TooManyRequests);
+
         var message = status switch
         {
             HttpStatusCode.Unauthorized => "GitHub token is invalid or expired.",
-            HttpStatusCode.Forbidden when body.Contains("rate limit", StringComparison.OrdinalIgnoreCase) => "GitHub API rate limit exceeded. Add a token in Settings to raise the limit.",
+            HttpStatusCode.Forbidden when isSecondary => "GitHub secondary rate limit exceeded. Too many requests were sent in a short time.",
+            HttpStatusCode.Forbidden when isRateLimited => "GitHub API rate limit exceeded. Add a token in Settings to raise the limit.",
             HttpStatusCode.Forbidden => "GitHub denied access to this resource.",
             HttpStatusCode.NotFound => "Repository not found on GitHub.",
+            HttpStatusCode.TooManyRequests when isSecondary => "GitHub secondary rate limit exceeded. Too many requests were sent in a short time.",
             HttpStatusCode.TooManyRequests => "GitHub API rate limit exceeded.",
             _ => $"GitHub API request failed ({(int)status}).",
         };
@@ -343,7 +474,7 @@ public sealed partial class GitHubService
             isDmca = true;
         }
 
-        return new GitHubApiException(status, message, isDmca);
+        return new GitHubApiException(status, message, isDmca, isRateLimited, isSecondary, response.RateLimitReset, response.RetryAfter);
     }
 
     private static string GetString(JsonElement element, string property, string? nestedProperty = null, string fallback = "")

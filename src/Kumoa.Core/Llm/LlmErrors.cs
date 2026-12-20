@@ -170,14 +170,29 @@ public static class GitHubErrors
                     : "This repository is unavailable due to a GitHub DMCA takedown; AI analysis was skipped.";
             }
 
+            if (githubException.IsSecondaryRateLimit)
+            {
+                return chinese
+                    ? "GitHub 暂时限制了请求频率（短时间内请求过多，触发次级速率限制），已自动重试仍失败，请稍后再试。"
+                    : "GitHub temporarily limited requests (secondary rate limit triggered by too many requests in a short time). Retries failed; try again shortly.";
+            }
+
+            if ((githubException.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) &&
+                githubException.IsRateLimited)
+            {
+                var resetSuffix = githubException.RateLimitReset is { } reset
+                    ? (chinese ? $"（约 {reset.ToLocalTime():HH:mm} 重置）" : $" (resets around {reset.ToLocalTime():HH:mm})")
+                    : string.Empty;
+                return chinese
+                    ? $"GitHub API 每小时配额已用尽{resetSuffix}，请等待配额重置后再试。"
+                    : $"GitHub API hourly rate limit exceeded{resetSuffix}. Wait for the quota to reset and try again.";
+            }
+
             return githubException.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => chinese
                     ? "GitHub Token 无效或已过期，请在设置中更新。"
                     : "The GitHub token is invalid or expired. Update it in Settings.",
-                HttpStatusCode.Forbidden when githubException.IsRateLimited => chinese
-                    ? "GitHub API 速率已用尽，请在设置中配置 Token 以提高限额。"
-                    : "GitHub API rate limit exceeded. Configure a token in Settings to raise the limit.",
                 HttpStatusCode.Forbidden => chinese
                     ? "GitHub 拒绝访问该仓库。"
                     : "GitHub denied access to this repository.",

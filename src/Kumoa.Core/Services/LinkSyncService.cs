@@ -98,9 +98,17 @@ public sealed class LinkSyncService
         string? token,
         CancellationToken ct)
     {
-        var repositories = source.Kind == LinkSyncKinds.GitHubRepos
-            ? await _github.GetRepositoriesAsync(source.Owner, token, source.IncludeForks, ct).ConfigureAwait(false)
-            : await _github.GetStarredRepositoriesAsync(source.Owner, token, ct).ConfigureAwait(false);
+        var kind = LinkSyncKinds.Normalize(source.Kind);
+        if (LinkSyncKinds.IsWeekly(kind))
+            return await FetchWeeklyItemsAsync(source, kind, token, ct).ConfigureAwait(false);
+
+        IReadOnlyList<GitHubListRepository> repositories;
+        if (kind == LinkSyncKinds.GitHubRepos)
+            repositories = await _github.GetRepositoriesAsync(source.Owner, token, source.IncludeForks, ct).ConfigureAwait(false);
+        else if (kind == LinkSyncKinds.GitHubStars)
+            repositories = await _github.GetStarredRepositoriesAsync(source.Owner, token, ct).ConfigureAwait(false);
+        else
+            throw new InvalidOperationException($"Unsupported sync source kind: {kind}");
 
         var now = DateTimeOffset.UtcNow;
         var result = new List<SyncItemRecord>();
@@ -145,6 +153,81 @@ public sealed class LinkSyncService
                 SortOrder = result.Count,
                 StarredAtUtc = entry.StarredAtUtc,
                 RemoteUpdatedAtUtc = entry.UpdatedAtUtc,
+                FirstSeenAtUtc = now,
+                LastSeenAtUtc = now,
+            });
+        }
+        return result;
+    }
+
+    private async Task<IReadOnlyList<SyncItemRecord>> FetchWeeklyItemsAsync(
+        SyncSourceRecord source,
+        string kind,
+        string? token,
+        CancellationToken ct)
+    {
+        var repository = WeeklyRepositoryParser.RepositoryFor(kind);
+        // Weekly repositories are fixed public repositories. Do not forward the configured token
+        // to codeload: an invalid/expired token makes codeload return 404 instead of the archive.
+        var files = await _github.GetRepositoryArchiveTextFilesAsync(
+            repository.Owner,
+            repository.Repo,
+            path => WeeklyRepositoryParser.TryGetIssueNumber(kind, path, out _),
+            token: null,
+            ct).ConfigureAwait(false);
+
+        var issueFiles = files
+            .Select(file => (
+                File: file,
+                IsIssue: WeeklyRepositoryParser.TryGetIssueNumber(kind, file.Path, out var issueNumber),
+                IssueNumber: issueNumber))
+            .Where(x => x.IsIssue)
+            .GroupBy(x => x.IssueNumber)
+            .Select(group => group.OrderBy(x => x.File.Path.Length).First())
+            .OrderByDescending(x => x.IssueNumber)
+            .ToList();
+
+        if (issueFiles.Count == 0)
+            throw new InvalidOperationException("No weekly issue files were found in the repository archive.");
+
+        var parsed = new List<WeeklyParsedLink>();
+        foreach (var issue in issueFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var links = WeeklyRepositoryParser.ParseIssue(kind, issue.File.Content, issue.IssueNumber);
+            parsed.AddRange(links);
+        }
+
+        if (parsed.Count == 0)
+            throw new InvalidOperationException("No content links were parsed from the weekly repository.");
+
+        var now = DateTimeOffset.UtcNow;
+        var result = new List<SyncItemRecord>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var link in parsed)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (source.OnlyGitHubRepos && !link.IsGitHubRepository)
+                continue;
+            if (!seen.Add(link.NormalizedUrl))
+                continue;
+
+            result.Add(new SyncItemRecord
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                SourceId = source.Id,
+                Url = link.Url,
+                NormalizedUrl = link.NormalizedUrl,
+                Title = link.Title,
+                Description = link.Description,
+                FullName = string.Empty,
+                Owner = link.GitHubOwner,
+                RepoName = link.GitHubRepo,
+                IsInSource = true,
+                SortOrder = result.Count,
+                IssueTitle = link.IssueTitle,
+                IssueNumber = link.IssueNumber,
+                Section = link.Section,
                 FirstSeenAtUtc = now,
                 LastSeenAtUtc = now,
             });

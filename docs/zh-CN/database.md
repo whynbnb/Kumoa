@@ -16,8 +16,8 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 | `kumoa_page_snapshot` | `PageSnapshotEntity` | 网页快照历史（标题、描述、站点名、正文摘录、可读正文 `Content`、抓取时间） | 追加日志，不删除 |
 | `kumoa_import_source` | `ImportSourceEntity` | 被追踪的收藏夹来源（浏览器、文件名、导入次数、上次导入清单 JSON） | 保留 |
 | `kumoa_import_run` | `ImportRunEntity` | 每次导入的结果与差异（新增/移除/移动/重命名，JSON）、新建文件夹、上次清单、撤销时间 | 保留（撤销只软删除其链接与空文件夹） |
-| `kumoa_sync_source` | `SyncSourceEntity` | GitHub 链接同步源配置（类型、用户/组织、目标收藏夹、手动/自动与间隔、上次同步状态与新增/移除计数） | 软删除（压缩时物理清理） |
-| `kumoa_sync_item` | `SyncItemEntity` | 从同步源拉取的暂存链接与 GitHub 元数据（是否仍在源中、排序、合并到的链接 `MergedLinkId`、首次/最近出现时间） | 软删除（压缩时物理清理） |
+| `kumoa_sync_source` | `SyncSourceEntity` | 链接同步源配置（GitHub 列表或周刊仓库类型、用户/组织、目标收藏夹、手动/自动与间隔、只看 GitHub 仓库、上次同步状态与新增/移除计数） | 软删除（压缩时物理清理） |
+| `kumoa_sync_item` | `SyncItemEntity` | 从同步源拉取的暂存链接与元数据（是否仍在源中、排序、周刊期数/栏目、合并到的链接 `MergedLinkId`、首次/最近出现时间） | 软删除（压缩时物理清理） |
 
 ### 关键字段
 
@@ -33,8 +33,9 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。
 - `kumoa_import_source.LastManifestJson`：上一次导入该收藏夹时的完整书签/文件夹清单，用于识别同一来源并计算下一次导入的差异。
 - `kumoa_import_run.CreatedFolderIdsJson` / `PreviousManifestJson` / `ImportIndex` / `UndoneAtUtc`：该次导入新建的文件夹 id 列表、导入前的来源清单、来源内的单调导入序号与撤销时间。
-- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks`：同步源类型（`github-stars` / `github-repos`）、GitHub 用户名（空表示当前 Token 账号）、合并目标收藏夹、同步方式（`manual` / `auto`）与自动间隔。`LastAttemptAtUtc` 用于自动调度计时与失败退避，`LastSyncAtUtc` 只记录最近一次成功同步，`LastSyncError` 记录上次失败原因，`LastSyncNewCount` / `LastSyncRemovedCount` 记录上次同步的新增与移除数量。
-- `kumoa_sync_item.SourceId` / `NormalizedUrl` / `IsInSource` / `SortOrder` / `MergedLinkId` / `MergedAtUtc`：暂存项所属同步源、规范化 URL、是否仍在远端列表中、远端顺序、合并到的书签链接以及合并时间。同步刷新按 `(SourceId, NormalizedUrl)` 更新已有项并保留 `MergedLinkId`；远端已删除的项标记 `IsInSource = false` 而不物理删除。读取暂存项时会与活跃链接比对得到 `ExistingLinkId`，因此手动添加或导入的同 URL 链接会被识别为“书签库已有”且不会重复创建。
+- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks` / `OnlyGitHubRepos`：同步源类型（`github-stars` / `github-repos` / `hellogithub-weekly` / `ruanyf-weekly`）、GitHub 用户名（空表示当前 Token 账号；周刊源固定为空）、合并目标收藏夹、同步方式（`manual` / `auto`）与自动间隔。`OnlyGitHubRepos` 为可空布尔列（旧库自动补列，`NULL` 视为关闭），仅周刊源使用，勾选后只暂存 GitHub 仓库链接；`IncludeForks` 仅用于仓库列表。`LastAttemptAtUtc` 用于自动调度计时与失败退避，`LastSyncAtUtc` 只记录最近一次成功同步，`LastSyncError` 记录上次失败原因，`LastSyncNewCount` / `LastSyncRemovedCount` 记录上次同步的新增与移除数量。
+- `kumoa_sync_item.SourceId` / `NormalizedUrl` / `IsInSource` / `SortOrder` / `IssueTitle` / `IssueNumber` / `Section` / `MergedLinkId` / `MergedAtUtc`：暂存项所属同步源、规范化 URL、是否仍在远端列表中、远端顺序、周刊期标题 / 期号 / 栏目（均可空列，旧库自动补列）、合并到的书签链接以及合并时间。同步刷新按 `(SourceId, NormalizedUrl)` 更新已有项并保留 `MergedLinkId`；远端已删除的项标记 `IsInSource = false` 而不物理删除。读取暂存项时会与活跃链接比对得到 `ExistingLinkId`，因此手动添加或导入的同 URL 链接会被识别为“书签库已有”且不会重复创建。
+- 周刊同步从 `codeload.github.com` 下载默认分支压缩包并仅在内存中解析匹配的 Markdown 期文件，不写入额外表；解析规则兼容旧期直链、跨行 Markdown 链接、括号内含括号的 URL 与 HelloGitHub 的 `target` 跳转，过滤周刊维护相关链接。
 
 ## 软删除（FreeSql AOP）
 

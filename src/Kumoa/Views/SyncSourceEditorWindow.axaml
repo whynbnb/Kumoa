@@ -46,7 +46,7 @@
               </ComboBox>
             </StackPanel>
 
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="6" IsVisible="{Binding IsGitHubKind}">
               <TextBlock Text="{DynamicResource SyncSourceOwnerLabel}" Classes="caption" FontWeight="Medium" />
               <TextBox Text="{Binding Owner, Mode=TwoWay}"
                        PlaceholderText="{DynamicResource SyncSourceOwnerPlaceholder}" />
@@ -75,6 +75,17 @@
                           ToolTip.Tip="{DynamicResource SyncSourceIncludeForksDesc}" />
               </StackPanel>
               <TextBlock Classes="caption" Text="{DynamicResource SyncSourceIncludeForksDesc}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="4" IsVisible="{Binding IsWeeklyKind}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox IsChecked="{Binding OnlyGitHubRepos, Mode=TwoWay}" VerticalAlignment="Center" />
+                <TextBlock Text="{DynamicResource SyncSourceOnlyGitHub}" FontSize="12.5"
+                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}"
+                          ToolTip.Tip="{DynamicResource SyncSourceOnlyGitHubDesc}" />
+              </StackPanel>
+              <TextBlock Classes="caption" Text="{DynamicResource SyncSourceOnlyGitHubDesc}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>

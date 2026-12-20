@@ -34,11 +34,11 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
         Name = source.Name;
         Kind = source.Kind;
         IsRepoKind = source.Kind == LinkSyncKinds.GitHubRepos;
-        KindText = loc.Get(IsRepoKind ? "SyncKindRepos" : "SyncKindStars");
-        var ownerDisplay = string.IsNullOrWhiteSpace(source.Owner)
-            ? loc.Get("SyncOwnerCurrentAccount")
-            : source.Owner;
-        Subtitle = loc.Format(IsRepoKind ? "SyncSourceSubtitleReposFormat" : "SyncSourceSubtitleStarsFormat", ownerDisplay);
+        IsWeeklyKind = LinkSyncKinds.IsWeekly(source.Kind);
+        KindText = loc.Get(IsWeeklyKind
+            ? (source.Kind == LinkSyncKinds.RuanYifengWeekly ? "SyncKindRuanyf" : "SyncKindHelloGitHub")
+            : (IsRepoKind ? "SyncKindRepos" : "SyncKindStars"));
+        Subtitle = FormatSubtitle(source, loc);
         FolderText = loc.Format(
             "SyncSourceFolderFormat",
             string.IsNullOrWhiteSpace(source.TargetFolder) ? loc.Get("SyncSourceFolderNone") : source.TargetFolder);
@@ -68,6 +68,7 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
     public string Name { get; }
     public string Kind { get; }
     public bool IsRepoKind { get; }
+    public bool IsWeeklyKind { get; }
     public string KindText { get; }
     public string Subtitle { get; }
     public string FolderText { get; }
@@ -100,6 +101,25 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
         168 => loc.Get("SyncInterval168Hours"),
         var value => loc.Format("SyncIntervalHoursFormat", value),
     };
+
+    internal static string FormatSubtitle(SyncSourceRecord source, LocalizationService loc)
+    {
+        if (LinkSyncKinds.IsWeekly(source.Kind))
+        {
+            var text = loc.Get(source.Kind == LinkSyncKinds.RuanYifengWeekly
+                ? "SyncSourceSubtitleRuanyf"
+                : "SyncSourceSubtitleHelloGitHub");
+            if (source.OnlyGitHubRepos)
+                text += " · " + loc.Get("SyncOnlyGitHubSuffix");
+            return text;
+        }
+
+        var isRepos = source.Kind == LinkSyncKinds.GitHubRepos;
+        var ownerDisplay = string.IsNullOrWhiteSpace(source.Owner)
+            ? loc.Get("SyncOwnerCurrentAccount")
+            : source.Owner;
+        return loc.Format(isRepos ? "SyncSourceSubtitleReposFormat" : "SyncSourceSubtitleStarsFormat", ownerDisplay);
+    }
 }
 
 /// <summary>Fields and validation for the add / edit sync source dialog.</summary>
@@ -119,6 +139,8 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
         [
             new SyncKindOption(LinkSyncKinds.GitHubStars, _loc.Get("SyncKindStars"), _loc.Get("SyncKindStarsDesc")),
             new SyncKindOption(LinkSyncKinds.GitHubRepos, _loc.Get("SyncKindRepos"), _loc.Get("SyncKindReposDesc")),
+            new SyncKindOption(LinkSyncKinds.HelloGitHubWeekly, _loc.Get("SyncKindHelloGitHub"), _loc.Get("SyncKindHelloGitHubDesc")),
+            new SyncKindOption(LinkSyncKinds.RuanYifengWeekly, _loc.Get("SyncKindRuanyf"), _loc.Get("SyncKindRuanyfDesc")),
         ];
         Modes =
         [
@@ -140,6 +162,7 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             Owner = existing.Owner;
             TargetFolder = existing.TargetFolder;
             IncludeForks = existing.IncludeForks;
+            OnlyGitHubRepos = existing.OnlyGitHubRepos;
         }
         else
         {
@@ -162,7 +185,9 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
     public string HeaderSubtitle { get; }
     public bool IsEdit => _existing is not null;
     public bool KindLocked => IsEdit;
-    public string NamePlaceholder => DefaultNameFor(SelectedKind.Kind, GitHubOwnerNames.Normalize(Owner));
+    public string NamePlaceholder => IsWeeklyKind
+        ? DefaultNameFor(SelectedKind.Kind, string.Empty, includeOwner: false)
+        : DefaultNameFor(SelectedKind.Kind, GitHubOwnerNames.Normalize(Owner), includeOwner: true);
 
     [ObservableProperty]
     public partial SyncKindOption SelectedKind { get; set; }
@@ -186,13 +211,18 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
     public partial bool IncludeForks { get; set; }
 
     [ObservableProperty]
+    public partial bool OnlyGitHubRepos { get; set; }
+
+    [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool IsAutoMode => SelectedMode.Mode == SyncModes.Auto;
     public bool IsManualMode => !IsAutoMode;
+    public bool IsWeeklyKind => LinkSyncKinds.IsWeekly(SelectedKind.Kind);
+    public bool IsGitHubKind => !IsWeeklyKind;
     public bool IsRepoKind => SelectedKind.Kind == LinkSyncKinds.GitHubRepos;
-    public bool IsStarsKind => !IsRepoKind;
+    public bool IsStarsKind => SelectedKind.Kind == LinkSyncKinds.GitHubStars;
     public string? SavedSourceId { get; private set; }
 
     partial void OnErrorMessageChanged(string value) => OnPropertyChanged(nameof(HasError));
@@ -203,15 +233,16 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
     {
         if (!IsEdit)
         {
-            var previousDefault = value.Kind == LinkSyncKinds.GitHubRepos
-                ? DefaultFolderFor(LinkSyncKinds.GitHubStars)
-                : DefaultFolderFor(LinkSyncKinds.GitHubRepos);
-            if (string.IsNullOrWhiteSpace(TargetFolder) ||
-                string.Equals(TargetFolder.Trim(), previousDefault, StringComparison.OrdinalIgnoreCase))
-            {
+            var isAnyDefaultFolder = string.IsNullOrWhiteSpace(TargetFolder) ||
+                                     Kinds.Any(k => string.Equals(
+                                         TargetFolder.Trim(),
+                                         DefaultFolderFor(k.Kind),
+                                         StringComparison.OrdinalIgnoreCase));
+            if (isAnyDefaultFolder)
                 TargetFolder = DefaultFolderFor(value.Kind);
-            }
         }
+        OnPropertyChanged(nameof(IsWeeklyKind));
+        OnPropertyChanged(nameof(IsGitHubKind));
         OnPropertyChanged(nameof(IsRepoKind));
         OnPropertyChanged(nameof(IsStarsKind));
         OnPropertyChanged(nameof(NamePlaceholder));
@@ -225,6 +256,8 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
 
     private void UpdateDefaultState()
     {
+        OnPropertyChanged(nameof(IsWeeklyKind));
+        OnPropertyChanged(nameof(IsGitHubKind));
         OnPropertyChanged(nameof(IsRepoKind));
         OnPropertyChanged(nameof(IsStarsKind));
         OnPropertyChanged(nameof(IsAutoMode));
@@ -235,22 +268,26 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
     public async Task<bool> SaveAsync()
     {
         ErrorMessage = string.Empty;
-        var owner = GitHubOwnerNames.Normalize(Owner);
-        if (!GitHubOwnerNames.IsValid(owner))
+        var kind = _existing is null ? SelectedKind.Kind : LinkSyncKinds.Normalize(_existing.Kind);
+        var isWeekly = LinkSyncKinds.IsWeekly(kind);
+        var owner = isWeekly ? string.Empty : GitHubOwnerNames.Normalize(Owner);
+        if (!isWeekly)
         {
-            ErrorMessage = _loc.Get("SyncSourceOwnerInvalid");
-            return false;
-        }
-        if (owner.Length == 0 && string.IsNullOrWhiteSpace(_services.Settings.GitHubToken))
-        {
-            ErrorMessage = _loc.Get("SyncSourceOwnerRequired");
-            return false;
+            if (!GitHubOwnerNames.IsValid(owner))
+            {
+                ErrorMessage = _loc.Get("SyncSourceOwnerInvalid");
+                return false;
+            }
+            if (owner.Length == 0 && string.IsNullOrWhiteSpace(_services.Settings.GitHubToken))
+            {
+                ErrorMessage = _loc.Get("SyncSourceOwnerRequired");
+                return false;
+            }
         }
 
-        var kind = _existing is null ? SelectedKind.Kind : LinkSyncKinds.Normalize(_existing.Kind);
         var name = Name.Trim();
         if (name.Length == 0)
-            name = DefaultNameFor(kind, owner);
+            name = DefaultNameFor(kind, owner, includeOwner: true);
         var record = new SyncSourceRecord
         {
             Id = _existing?.Id ?? Guid.NewGuid().ToString("N"),
@@ -260,7 +297,8 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
             TargetFolder = TargetFolder.Trim(),
             SyncMode = SelectedMode.Mode,
             IntervalHours = SyncModes.NormalizeIntervalHours(SelectedInterval.Hours),
-            IncludeForks = IncludeForks,
+            IncludeForks = !isWeekly && IncludeForks,
+            OnlyGitHubRepos = isWeekly && OnlyGitHubRepos,
         };
 
         try
@@ -284,16 +322,26 @@ public sealed partial class SyncSourceEditorViewModel : ObservableObject
         }
     }
 
-    private string DefaultNameFor(string kind, string owner)
+    private string DefaultNameFor(string kind, string owner, bool includeOwner)
     {
+        if (kind == LinkSyncKinds.HelloGitHubWeekly)
+            return _loc.Get("SyncDefaultNameHelloGitHub");
+        if (kind == LinkSyncKinds.RuanYifengWeekly)
+            return _loc.Get("SyncDefaultNameRuanyf");
         var isRepos = kind == LinkSyncKinds.GitHubRepos;
-        if (owner.Length > 0)
+        if (includeOwner && owner.Length > 0)
             return _loc.Format(isRepos ? "SyncDefaultNameReposFormat" : "SyncDefaultNameStarsFormat", owner);
         return _loc.Get(isRepos ? "SyncDefaultNameReposAccount" : "SyncDefaultNameStarsAccount");
     }
 
-    private static string DefaultFolderFor(string kind)
-        => kind == LinkSyncKinds.GitHubRepos ? "GitHub Repos" : "GitHub Stars";
+    private string DefaultFolderFor(string kind)
+        => kind switch
+        {
+            LinkSyncKinds.GitHubRepos => "GitHub Repos",
+            LinkSyncKinds.HelloGitHubWeekly => _loc.Get("SyncDefaultFolderHelloGitHub"),
+            LinkSyncKinds.RuanYifengWeekly => _loc.Get("SyncDefaultFolderRuanyf"),
+            _ => "GitHub Stars",
+        };
 }
 
 /// <summary>One staged link row in the sync browser window.</summary>
@@ -331,6 +379,12 @@ public sealed partial class SyncBrowserItemViewModel : ObservableObject
                     : "SyncBrowserStatusPending");
 
         var metaParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(item.IssueTitle))
+            metaParts.Add(item.IssueTitle.Trim());
+        else if (item.IssueNumber is { } issueNumber)
+            metaParts.Add("#" + issueNumber.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(item.Section))
+            metaParts.Add(item.Section.Trim());
         if (item.Stars > 0)
             metaParts.Add(loc.Format("SyncBrowserStarsFormat", FormatCompact(item.Stars)));
         if (item.Forks > 0)
@@ -494,11 +548,7 @@ public sealed partial class SyncBrowserViewModel : ObservableObject
             SourceName = source.Name;
             OnPropertyChanged(nameof(SourceName));
             OnPropertyChanged(nameof(WindowTitle));
-            var isRepos = source.Kind == LinkSyncKinds.GitHubRepos;
-            var owner = string.IsNullOrWhiteSpace(source.Owner) ? _loc.Get("SyncOwnerCurrentAccount") : source.Owner;
-            SourceSubtitle = _loc.Format(
-                isRepos ? "SyncSourceSubtitleReposFormat" : "SyncSourceSubtitleStarsFormat",
-                owner);
+            SourceSubtitle = SyncSourceItemViewModel.FormatSubtitle(source, _loc);
             TargetFolderText = _loc.Format(
                 "SyncBrowserTargetFolderFormat",
                 string.IsNullOrWhiteSpace(source.TargetFolder) ? _loc.Get("SyncSourceFolderNone") : source.TargetFolder);
@@ -629,6 +679,8 @@ public sealed partial class SyncBrowserViewModel : ObservableObject
                 i.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 i.Url.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 i.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                i.Model.IssueTitle.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                i.Model.Section.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 i.Model.Language.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 i.Model.Topics.Any(t => t.Contains(search, StringComparison.OrdinalIgnoreCase)));
         }

@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kumoa.Core.Models;
@@ -637,6 +639,113 @@ public sealed partial class GitHubService
         }
 
         return new GitHubRepoActivity(releaseTag, releaseAt, latestTag, latestTagAt, commitAt, commitSha);
+    }
+
+    /// <summary>
+    /// Downloads the repository archive (codeload zip of HEAD) and extracts text files whose archive
+    /// path satisfies <paramref name="includePath"/>. Archive downloads are not rate limited by the
+    /// GitHub REST API quota, which makes reading hundreds of markdown issue files practical.
+    /// </summary>
+    public async Task<IReadOnlyList<GitHubArchiveTextFile>> GetRepositoryArchiveTextFilesAsync(
+        string owner,
+        string repo,
+        Func<string, bool> includePath,
+        string? token,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(includePath);
+        const long maxArchiveBytes = 64L * 1024 * 1024;
+        const long maxEntryBytes = 4L * 1024 * 1024;
+        const long maxTotalExtractedBytes = 64L * 1024 * 1024;
+
+        var url = $"https://codeload.github.com/{Uri.EscapeDataString(owner)}/{Uri.EscapeDataString(repo)}/zip/HEAD";
+        var effectiveToken = token;
+        HttpResponseMessage? response = null;
+        for (var redirect = 0; redirect <= MaxRedirects; redirect++)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("Kumoa/1.0 (bookmark manager)");
+            request.Headers.Accept.ParseAdd("application/zip");
+            if (!string.IsNullOrWhiteSpace(effectiveToken))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", effectiveToken.Trim());
+            response = await SendRequestAsync(request, ct).ConfigureAwait(false);
+            if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 &&
+                redirect < MaxRedirects &&
+                response.Headers.Location is { } location)
+            {
+                var currentUri = new Uri(url);
+                var nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                var sameOrigin = string.Equals(currentUri.Scheme, nextUri.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                                 string.Equals(currentUri.Host, nextUri.Host, StringComparison.OrdinalIgnoreCase);
+                url = nextUri.ToString();
+                if (!sameOrigin)
+                    effectiveToken = null;
+                response.Dispose();
+                response = null;
+                continue;
+            }
+            break;
+        }
+
+        if (response is null)
+            throw new GitHubApiException(HttpStatusCode.BadGateway, "Too many redirects while downloading the repository archive.");
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new GitHubApiException(
+                    response.StatusCode,
+                    $"GitHub archive request failed ({(int)response.StatusCode}).");
+            }
+
+            using var buffer = new MemoryStream();
+            await using (var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            {
+                var chunk = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > maxArchiveBytes)
+                        throw new GitHubApiException(HttpStatusCode.BadGateway, "GitHub repository archive is too large.");
+                    buffer.Write(chunk, 0, read);
+                }
+            }
+
+            buffer.Position = 0;
+            var results = new List<GitHubArchiveTextFile>();
+            long extractedBytes = 0;
+            try
+            {
+                using var archive = new ZipArchive(buffer, ZipArchiveMode.Read, leaveOpen: true);
+                foreach (var entry in archive.Entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var path = entry.FullName.Replace('\\', '/');
+                    if (path.EndsWith('/') || entry.Name.Length == 0)
+                        continue;
+                    if (!includePath(path))
+                        continue;
+                    if (entry.Length <= 0 || entry.Length > maxEntryBytes)
+                        continue;
+                    if (extractedBytes + entry.Length > maxTotalExtractedBytes)
+                        break;
+
+                    await using var entryStream = entry.Open();
+                    using var reader = new StreamReader(entryStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var content = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+                    extractedBytes += entry.Length;
+                    results.Add(new GitHubArchiveTextFile(path, content));
+                }
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new GitHubApiException(HttpStatusCode.BadGateway, $"Unexpected GitHub archive: {ex.Message}");
+            }
+            return results;
+        }
     }
 
     private async Task<JsonDocument?> TryGetJsonAsync(string url, string? token, string accept, CancellationToken ct)

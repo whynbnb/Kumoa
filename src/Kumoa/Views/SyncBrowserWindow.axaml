@@ -77,50 +77,44 @@
       </Grid>
     </StackPanel>
 
-    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="0,0,6,0">
-        <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:SyncBrowserItemViewModel">
-              <Border Classes="softCard" Padding="12,10" Margin="0,0,0,8">
-                <Grid ColumnDefinitions="Auto,*">
-                  <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"
-                            VerticalAlignment="Top" Margin="0,2,8,0"
-                            ToolTip.Tip="{DynamicResource SyncBrowserSelectTooltip}" />
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                      <Border Grid.Column="1" Classes="statusPill"
-                              Classes.done="{Binding IsMergedItem}"
-                              Classes.analyzing="{Binding IsExistingItem}"
-                              Classes.failed="{Binding IsRemovedItem}"
-                              VerticalAlignment="Top" Margin="8,0,0,0">
-                        <TextBlock Text="{Binding StatusText}" />
-                      </Border>
-                    </Grid>
-                    <TextBlock Classes="caption" Text="{Binding DisplayUrl}" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding Url}" />
-                    <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap"
-                               IsVisible="{Binding HasDescription}" />
-                    <TextBlock Classes="caption" Text="{Binding MetaText}" TextWrapping="Wrap"
-                               IsVisible="{Binding HasMeta}" />
-                    <TextBlock Classes="caption" Text="{Binding TopicsText}" TextWrapping="Wrap"
-                               Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding HasTopics}" />
-                  </StackPanel>
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Classes="muted" Text="{DynamicResource SyncBrowserEmpty}" TextWrapping="Wrap"
-                   HorizontalAlignment="Center" Margin="20,40,20,20" IsVisible="{Binding HasNoItems}" />
-      </StackPanel>
-    </ScrollViewer>
+    <Grid Grid.Row="3">
+      <ListBox Classes="links" ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}"
+               SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="0,0,10,16">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SyncBrowserItemViewModel">
+            <Border Classes="softCard" Padding="12,10" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="Auto,*">
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"
+                          VerticalAlignment="Top" Margin="0,2,8,0"
+                          ToolTip.Tip="{DynamicResource SyncBrowserSelectTooltip}" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                    <Border Grid.Column="1" Classes="statusPill"
+                            Classes.done="{Binding IsMergedItem}"
+                            Classes.analyzing="{Binding IsExistingItem}"
+                            Classes.failed="{Binding IsRemovedItem}"
+                            VerticalAlignment="Top" Margin="8,0,0,0">
+                      <TextBlock Text="{Binding StatusText}" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Classes="caption" Text="{Binding DisplayUrl}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Url}" />
+                  <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasDescription}" />
+                  <TextBlock Classes="caption" Text="{Binding MetaText}" TextWrapping="Wrap"
+                             IsVisible="{Binding HasMeta}" />
+                  <TextBlock Classes="caption" Text="{Binding TopicsText}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding HasTopics}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Classes="muted" Text="{DynamicResource SyncBrowserEmpty}" TextWrapping="Wrap"
+                 HorizontalAlignment="Center" Margin="20,40,20,20" IsVisible="{Binding HasNoItems}" />
+    </Grid>
   </Grid>
 </Window>

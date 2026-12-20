@@ -51,10 +51,11 @@ public sealed partial class LinkRepository
     {
         ArgumentNullException.ThrowIfNull(source);
         var kind = LinkSyncKinds.Normalize(source.Kind);
-        var owner = GitHubOwnerNames.Normalize(source.Owner);
+        var isWeekly = LinkSyncKinds.IsWeekly(kind);
+        var owner = isWeekly ? string.Empty : GitHubOwnerNames.Normalize(source.Owner);
         var name = Truncate(source.Name?.Trim() ?? string.Empty, 256);
         if (name.Length == 0)
-            name = kind == LinkSyncKinds.GitHubRepos ? "GitHub Repositories" : "GitHub Stars";
+            name = DefaultSyncSourceName(kind);
 
         return await RunWriteAsync(() =>
         {
@@ -74,7 +75,8 @@ public sealed partial class LinkRepository
                 TargetFolder = NormalizeFolder(source.TargetFolder),
                 SyncMode = SyncModes.Normalize(source.SyncMode),
                 IntervalHours = SyncModes.NormalizeIntervalHours(source.IntervalHours),
-                IncludeForks = source.IncludeForks,
+                IncludeForks = !isWeekly && source.IncludeForks,
+                OnlyGitHubRepos = isWeekly && source.OnlyGitHubRepos,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,
             };
@@ -89,7 +91,8 @@ public sealed partial class LinkRepository
         if (string.IsNullOrWhiteSpace(source.Id))
             return false;
         var kind = LinkSyncKinds.Normalize(source.Kind);
-        var owner = GitHubOwnerNames.Normalize(source.Owner);
+        var isWeekly = LinkSyncKinds.IsWeekly(kind);
+        var owner = isWeekly ? string.Empty : GitHubOwnerNames.Normalize(source.Owner);
         var name = Truncate(source.Name?.Trim() ?? string.Empty, 256);
 
         return await RunWriteAsync(() =>
@@ -105,15 +108,14 @@ public sealed partial class LinkRepository
             if (duplicate)
                 throw new InvalidOperationException("DUPLICATE_SYNC_SOURCE");
 
-            entity.Name = name.Length == 0
-                ? (kind == LinkSyncKinds.GitHubRepos ? "GitHub Repositories" : "GitHub Stars")
-                : name;
+            entity.Name = name.Length == 0 ? DefaultSyncSourceName(kind) : name;
             entity.Kind = kind;
             entity.Owner = owner;
             entity.TargetFolder = NormalizeFolder(source.TargetFolder);
             entity.SyncMode = SyncModes.Normalize(source.SyncMode);
             entity.IntervalHours = SyncModes.NormalizeIntervalHours(source.IntervalHours);
-            entity.IncludeForks = source.IncludeForks;
+            entity.IncludeForks = !isWeekly && source.IncludeForks;
+            entity.OnlyGitHubRepos = isWeekly && source.OnlyGitHubRepos;
             entity.UpdatedAtUtc = DateTime.UtcNow;
             _fsql.Update<SyncSourceEntity>().SetSource(entity).ExecuteAffrows();
             return true;
@@ -365,6 +367,22 @@ public sealed partial class LinkRepository
                         : !string.IsNullOrWhiteSpace(item.Owner) && !string.IsNullOrWhiteSpace(item.RepoName)
                             ? $"{item.Owner}/{item.RepoName}"
                             : UrlNormalizer.GetDomain(uri.ToString());
+                    // Weekly sources contain arbitrary web links; only links that actually point at
+                    // a GitHub repository get GitHub metadata and tags.
+                    var repoOwner = string.Empty;
+                    var repoName = string.Empty;
+                    var isGitHub = GitHubUrl.TryParseRepo(uri.ToString(), out repoOwner, out repoName);
+                    if (!isGitHub && LinkSyncKinds.IsGitHubList(source.Kind))
+                    {
+                        var itemOwner = (item.Owner ?? string.Empty).Trim();
+                        var itemRepo = (item.RepoName ?? string.Empty).Trim();
+                        if (itemOwner.Length > 0 && itemRepo.Length > 0)
+                        {
+                            isGitHub = true;
+                            repoOwner = itemOwner;
+                            repoName = itemRepo;
+                        }
+                    }
                     var link = new LinkRecord
                     {
                         Id = Guid.NewGuid().ToString("N"),
@@ -381,31 +399,34 @@ public sealed partial class LinkRepository
                         CreatedAtUtc = nowOffset,
                         ImportedAtUtc = nowOffset,
                         AnalysisStatus = AnalysisStatus.New,
-                        IsGitHub = true,
-                        GitHubOwner = item.Owner ?? string.Empty,
-                        GitHubRepo = item.RepoName ?? string.Empty,
-                        GitHubDescription = item.Description ?? string.Empty,
-                        GitHubStars = item.Stars ?? 0,
-                        GitHubForks = item.Forks ?? 0,
-                        GitHubLanguage = item.Language ?? string.Empty,
-                        GitHubTopics = topics,
-                        GitHubLicense = item.License ?? string.Empty,
-                        GitHubHomepage = item.Homepage ?? string.Empty,
-                        GitHubDefaultBranch = item.DefaultBranch ?? string.Empty,
-                        GitHubHtmlUrl = string.IsNullOrWhiteSpace(item.HtmlUrl) ? uri.ToString() : item.HtmlUrl,
-                        GitHubArchived = item.Archived ?? false,
-                        GitHubSyncedAtUtc = nowOffset,
+                        IsGitHub = isGitHub,
+                        GitHubOwner = isGitHub ? repoOwner : string.Empty,
+                        GitHubRepo = isGitHub ? repoName : string.Empty,
+                        GitHubDescription = isGitHub ? item.Description ?? string.Empty : string.Empty,
+                        GitHubStars = isGitHub ? item.Stars ?? 0 : 0,
+                        GitHubForks = isGitHub ? item.Forks ?? 0 : 0,
+                        GitHubLanguage = isGitHub ? item.Language ?? string.Empty : string.Empty,
+                        GitHubTopics = isGitHub ? topics : [],
+                        GitHubLicense = isGitHub ? item.License ?? string.Empty : string.Empty,
+                        GitHubHomepage = isGitHub ? item.Homepage ?? string.Empty : string.Empty,
+                        GitHubDefaultBranch = isGitHub ? item.DefaultBranch ?? string.Empty : string.Empty,
+                        GitHubHtmlUrl = isGitHub ? (string.IsNullOrWhiteSpace(item.HtmlUrl) ? uri.ToString() : item.HtmlUrl) : string.Empty,
+                        GitHubArchived = isGitHub && (item.Archived ?? false),
+                        GitHubSyncedAtUtc = isGitHub ? nowOffset : null,
                         GitHubDmca = false,
                     };
                     _fsql.Insert(ToEntity(link)).ExecuteAffrows();
 
-                    var ghTags = new List<string> { "github" };
-                    if (!string.IsNullOrWhiteSpace(link.GitHubLanguage))
-                        ghTags.Add(link.GitHubLanguage);
-                    ghTags.AddRange(topics.Take(4));
-                    var tags = TagNormalizer.Normalize(ghTags);
-                    if (tags.Count > 0)
-                        ReplaceTagsCore(link.Id, TagSources.GitHub, tags);
+                    if (isGitHub)
+                    {
+                        var ghTags = new List<string> { "github" };
+                        if (!string.IsNullOrWhiteSpace(link.GitHubLanguage))
+                            ghTags.Add(link.GitHubLanguage);
+                        ghTags.AddRange(topics.Take(4));
+                        var tags = TagNormalizer.Normalize(ghTags);
+                        if (tags.Count > 0)
+                            ReplaceTagsCore(link.Id, TagSources.GitHub, tags);
+                    }
 
                     activeIds.Add(link.Id);
                     activeByUrl[normalized] = link.Id;
@@ -436,6 +457,7 @@ public sealed partial class LinkRepository
         SyncMode = SyncModes.Normalize(entity.SyncMode),
         IntervalHours = SyncModes.NormalizeIntervalHours(entity.IntervalHours ?? 24),
         IncludeForks = entity.IncludeForks ?? false,
+        OnlyGitHubRepos = entity.OnlyGitHubRepos ?? false,
         LastAttemptAtUtc = entity.LastAttemptAtUtc is null ? null : FromDbDate(entity.LastAttemptAtUtc.Value),
         LastSyncAtUtc = entity.LastSyncAtUtc is null ? null : FromDbDate(entity.LastSyncAtUtc.Value),
         LastSyncError = entity.LastSyncError ?? string.Empty,
@@ -484,6 +506,9 @@ public sealed partial class LinkRepository
             IsFork = entity.IsFork ?? false,
             IsInSource = entity.IsInSource ?? true,
             SortOrder = entity.SortOrder ?? 0,
+            IssueTitle = entity.IssueTitle ?? string.Empty,
+            IssueNumber = entity.IssueNumber,
+            Section = entity.Section ?? string.Empty,
             StarredAtUtc = entity.StarredAtUtc is null ? null : FromDbDate(entity.StarredAtUtc.Value),
             RemoteUpdatedAtUtc = entity.RemoteUpdatedAtUtc is null ? null : FromDbDate(entity.RemoteUpdatedAtUtc.Value),
             FirstSeenAtUtc = FromDbDate(entity.FirstSeenAtUtc),
@@ -513,9 +538,21 @@ public sealed partial class LinkRepository
         entity.HtmlUrl = Truncate(item.HtmlUrl ?? string.Empty, 512);
         entity.Archived = item.Archived;
         entity.IsFork = item.IsFork;
+        entity.IssueTitle = string.IsNullOrWhiteSpace(item.IssueTitle) ? null : Truncate(item.IssueTitle, 256);
+        entity.IssueNumber = item.IssueNumber;
+        entity.Section = string.IsNullOrWhiteSpace(item.Section) ? null : Truncate(item.Section, 128);
         entity.StarredAtUtc = item.StarredAtUtc?.UtcDateTime;
         entity.RemoteUpdatedAtUtc = item.RemoteUpdatedAtUtc?.UtcDateTime;
     }
+
+    private static string DefaultSyncSourceName(string kind)
+        => LinkSyncKinds.Normalize(kind) switch
+        {
+            LinkSyncKinds.GitHubRepos => "GitHub Repositories",
+            LinkSyncKinds.HelloGitHubWeekly => "HelloGitHub Weekly",
+            LinkSyncKinds.RuanYifengWeekly => "Ruan Yifeng Weekly",
+            _ => "GitHub Stars",
+        };
 
     private static string NormalizeFolder(string? folder)
         => Truncate((folder ?? string.Empty).Trim(), 512);

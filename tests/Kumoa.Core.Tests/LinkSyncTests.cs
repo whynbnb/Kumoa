@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Kumoa.Core.Models;
 using Kumoa.Core.Services;
@@ -442,5 +444,279 @@ public class LinkSyncTests
         // Manual sources are never picked up by the automatic scheduler.
         var manualAfter = (await repo.GetSyncSourceAsync(manual.Id))!;
         Assert.Single(await repo.GetSyncItemsAsync(manualAfter.Id));
+    }
+
+    [Fact]
+    public void WeeklyParser_HelloGitHub_ParsesHistoricalAndTrackedLinks_WithoutMaintenanceNoise()
+    {
+        var markdown = """
+            # 《HelloGitHub》第 128 期
+
+            ## 内容
+
+            ### Python 项目
+            1、[alpha](https://hellogithub.com/periodical/statistics/click?target=https://github.com/octo/alpha)：第一个项目。来自 [@someone](https://hellogithub.com/user/abc) 的分享，[文档](https://docs.example.com/alpha)
+
+            2、[beta](https://github.com/octo/beta)：历史直链项目。
+
+            ![cover](https://raw.githubusercontent.com/521xueweihan/img_logo/master/logo/cover.jpg)
+
+            ## 赞助
+            - [sponsor](https://sponsor.example.com/)
+
+            ## 声明
+            [反馈](https://github.com/521xueweihan/HelloGitHub/issues/1)
+            """;
+
+        var links = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.HelloGitHubWeekly, markdown, 128);
+
+        Assert.Equal(3, links.Count);
+        var alpha = links.Single(l => l.Url == "https://github.com/octo/alpha");
+        Assert.Equal("alpha", alpha.Title);
+        Assert.Contains("第一个项目", alpha.Description);
+        Assert.DoesNotContain("@someone", alpha.Description);
+        Assert.Equal("《HelloGitHub》第 128 期", alpha.IssueTitle);
+        Assert.Equal(128, alpha.IssueNumber);
+        Assert.Equal("Python 项目", alpha.Section);
+        Assert.True(alpha.IsGitHubRepository);
+        Assert.Equal("octo", alpha.GitHubOwner);
+        Assert.Equal("alpha", alpha.GitHubRepo);
+
+        var docs = links.Single(l => l.Url == "https://docs.example.com/alpha");
+        Assert.Equal("文档", docs.Title);
+        Assert.False(docs.IsGitHubRepository);
+
+        var beta = links.Single(l => l.Url == "https://github.com/octo/beta");
+        Assert.Equal("beta", beta.Title);
+        Assert.Contains("历史直链项目", beta.Description);
+        Assert.True(beta.IsGitHubRepository);
+
+        Assert.DoesNotContain(links, l => l.Url.Contains("sponsor.example.com"));
+        Assert.DoesNotContain(links, l => l.Url.Contains("hellogithub.com"));
+        Assert.DoesNotContain(links, l => l.Url.Contains("/issues/"));
+        Assert.DoesNotContain(links, l => l.Url.Contains("raw.githubusercontent.com"));
+    }
+
+    [Fact]
+    public void WeeklyParser_RuanYifeng_ParsesContentLinks_AndSkipsBoilerplateSections()
+    {
+        var markdown = """
+            # 科技爱好者周刊（第 424 期）：Awesome 仓库不再 awesome
+
+            本杂志[开源](https://github.com/ruanyf/weekly)，欢迎[投稿](https://github.com/ruanyf/weekly/issues)。合作请[邮件联系](mailto:yifeng.ruan@gmail.com)。
+
+            ## 封面图
+            ![](https://cdn.example.com/cover.webp)
+            （[via](https://via.example.com/cover)）
+
+            ## 科技动态
+            1、一家机构称[每15天产生的 Token](https://www.sid.ai/research/llm-output)等于互联网信息量。
+
+            2、[柯达公司](https://example.com/kodak)恢复生产缩微胶片（[视频](https://video.example.com/kodak)）。
+
+            ## 文章
+            1、[文章] [一个法国人在深圳的项目](https://living.example.com/post)（英文）
+
+            一个描述，可以看[官网](https://living.example.com)。（[@someone](https://github.com/ruanyf/weekly/issues/15181) 投稿）
+
+            2、一种工具（[中文](https://cn.example.com/tool)，[英文](https://en.example.com/tool)）。
+
+            ## 本周金句
+            1、
+            这是一段引语。
+            -- [作者](https://author.example.com/quote)
+
+            ## 未来新栏目
+            - [未来链接](https://future.example.com/new)
+
+            ## 欢迎订阅
+            [个人网站](https://www.ruanyifeng.com/blog)
+
+            ## 历史上的本周
+            - [旧刊](https://www.ruanyifeng.com/blog/2020/03/weekly-issue-97.html)
+            """;
+
+        var links = WeeklyRepositoryParser.ParseIssue(LinkSyncKinds.RuanYifengWeekly, markdown, 424);
+
+        var urls = links.Select(l => l.Url).ToList();
+        Assert.Contains("https://www.sid.ai/research/llm-output", urls);
+        Assert.Contains("https://example.com/kodak", urls);
+        Assert.Contains("https://video.example.com/kodak", urls);
+        Assert.Contains("https://living.example.com/post", urls);
+        Assert.Contains("https://living.example.com/", urls);
+        Assert.Contains("https://cn.example.com/tool", urls);
+        Assert.Contains("https://en.example.com/tool", urls);
+        Assert.Contains("https://author.example.com/quote", urls);
+        Assert.Contains("https://future.example.com/new", urls);
+
+        Assert.DoesNotContain(urls, u => u.Contains("github.com/ruanyf/weekly"));
+        Assert.DoesNotContain(urls, u => u.Contains("mailto:"));
+        Assert.DoesNotContain(urls, u => u.Contains("via.example.com"));
+        Assert.DoesNotContain(urls, u => u.Contains("ruanyifeng.com"));
+        Assert.DoesNotContain(urls, u => u.Contains("cdn.example.com"));
+
+        var inline = links.Single(l => l.Url == "https://www.sid.ai/research/llm-output");
+        Assert.Equal("每15天产生的 Token", inline.Title);
+        Assert.Contains("一家机构称", inline.Description);
+        Assert.Equal("科技动态", inline.Section);
+        Assert.Equal("科技爱好者周刊（第 424 期）：Awesome 仓库不再 awesome", inline.IssueTitle);
+        Assert.Equal(424, inline.IssueNumber);
+
+        var article = links.Single(l => l.Url == "https://living.example.com/post");
+        Assert.Equal("一个法国人在深圳的项目", article.Title);
+        Assert.Contains("一个描述", article.Description);
+        Assert.DoesNotContain("@someone", article.Description);
+        Assert.Equal("文章", article.Section);
+
+        var future = links.Single(l => l.Url == "https://future.example.com/new");
+        Assert.Equal("未来新栏目", future.Section);
+        Assert.False(future.IsGitHubRepository);
+    }
+
+    [Fact]
+    public void WeeklyParser_IssueFileRecognition_MatchesOnlyChineseIssueFiles()
+    {
+        Assert.True(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.HelloGitHubWeekly, "HelloGitHub-master/content/HelloGitHub128.md", out var hg));
+        Assert.Equal(128, hg);
+        Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.HelloGitHubWeekly, "HelloGitHub-master/content/en/HelloGitHub128.md", out _));
+        Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.HelloGitHubWeekly, "HelloGitHub-master/content/contributors.md", out _));
+
+        Assert.True(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.RuanYifengWeekly, "weekly-master/docs/issue-424.md", out var weekly));
+        Assert.Equal(424, weekly);
+        Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.RuanYifengWeekly, "weekly-master/docs/subjects/go.md", out _));
+        Assert.False(WeeklyRepositoryParser.TryGetIssueNumber(
+            LinkSyncKinds.GitHubStars, "weekly-master/docs/issue-424.md", out _));
+    }
+
+    private static byte[] CreateZipArchive(params (string Path, string Content)[] files)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (path, content) in files)
+            {
+                var entry = archive.CreateEntry(path, CompressionLevel.Fastest);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                writer.Write(content);
+            }
+        }
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task LinkSyncService_WeeklySource_ParsesArchive_FiltersGitHubOnly_AndMergesBothLinkKinds()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var zip = CreateZipArchive(
+            ("HelloGitHub-master/content/HelloGitHub01.md", """
+                # 《HelloGitHub》第 1 期
+                ## 内容
+                ### Python 项目
+                1、[alpha](https://github.com/octo/alpha)：旧描述
+                2、[docs](https://docs.example.com/alpha)：文档链接
+                """),
+            ("HelloGitHub-master/content/HelloGitHub02.md", """
+                # 《HelloGitHub》第 2 期
+                ## 内容
+                ### Python 项目
+                1、[alpha](https://hellogithub.com/periodical/statistics/click?target=https://github.com/octo/alpha)：新描述
+                2、[Newer](https://example.com/newer)：新项目
+                """),
+            ("HelloGitHub-master/content/en/HelloGitHub02.md", """
+                # HelloGitHub 2
+                ## Content
+                ### Python
+                1、[english](https://example.com/english-only)：ignored
+                """),
+            ("HelloGitHub-master/content/contributors.md", "1、[maintainer](https://example.com/contributor)：ignored"));
+
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.Host == "codeload.github.com")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(zip),
+                };
+            return StubHttpMessageHandler.Json("""{"message":"Not Found"}""", HttpStatusCode.NotFound);
+        });
+        var service = new LinkSyncService(repo, new GitHubService(new HttpClient(handler)));
+
+        var source = await repo.CreateSyncSourceAsync(new SyncSourceRecord
+        {
+            Name = "HelloGitHub",
+            Kind = LinkSyncKinds.HelloGitHubWeekly,
+            Owner = "ignored",
+            TargetFolder = "Weekly / HelloGitHub",
+            OnlyGitHubRepos = false,
+        });
+        Assert.Equal(string.Empty, source.Owner);
+        Assert.Equal(LinkSyncKinds.HelloGitHubWeekly, source.Kind);
+
+        var run = await service.SyncSourceAsync(source.Id, "tok");
+        Assert.Equal(3, run.Total);
+        Assert.Equal(3, run.NewCount);
+        Assert.Contains(handler.RequestLog, r => r.Uri!.Host == "codeload.github.com");
+        Assert.Contains(handler.RequestLog, r => r.Uri!.AbsolutePath.EndsWith("/521xueweihan/HelloGitHub/zip/HEAD", StringComparison.Ordinal));
+        Assert.All(handler.RequestLog.Where(r => r.Uri!.Host == "codeload.github.com"), r => Assert.Null(r.AuthorizationParameter));
+
+        var items = await repo.GetSyncItemsAsync(source.Id);
+        Assert.Equal(3, items.Count);
+        var alpha = items.Single(i => i.Url == "https://github.com/octo/alpha");
+        Assert.Equal("alpha", alpha.Title);
+        Assert.Contains("新描述", alpha.Description);
+        Assert.Equal(2, alpha.IssueNumber);
+        Assert.Equal("《HelloGitHub》第 2 期", alpha.IssueTitle);
+        Assert.Equal("Python 项目", alpha.Section);
+        Assert.Equal("octo", alpha.Owner);
+        Assert.Equal("alpha", alpha.RepoName);
+        Assert.Equal(string.Empty, alpha.FullName);
+
+        // Newest issue appears first; duplicates across issues keep the newest description.
+        Assert.Equal(alpha.Id, items[0].Id);
+        Assert.DoesNotContain(items, i => i.Url.Contains("english-only"));
+        Assert.DoesNotContain(items, i => i.Url.Contains("contributor"));
+
+        var docs = items.Single(i => i.Url == "https://docs.example.com/alpha");
+        var merge = await repo.MergeSyncItemsAsync(source.Id, [alpha.Id, docs.Id]);
+        Assert.Equal(2, merge.Added);
+
+        var links = await repo.GetLinksAsync();
+        var alphaLink = links.Single(l => l.Url == "https://github.com/octo/alpha");
+        Assert.True(alphaLink.IsGitHub);
+        Assert.Equal("octo", alphaLink.GitHubOwner);
+        Assert.Equal("alpha", alphaLink.GitHubRepo);
+        Assert.Equal("Weekly / HelloGitHub", alphaLink.FolderPath);
+        Assert.Equal(LinkSyncKinds.HelloGitHubWeekly, alphaLink.SourceBrowser);
+        Assert.Contains("github", alphaLink.Tags);
+
+        var docsLink = links.Single(l => l.Url == "https://docs.example.com/alpha");
+        Assert.False(docsLink.IsGitHub);
+        Assert.Equal(string.Empty, docsLink.GitHubOwner);
+        Assert.Equal(string.Empty, docsLink.GitHubRepo);
+        Assert.Null(docsLink.GitHubSyncedAtUtc);
+        Assert.DoesNotContain("github", docsLink.Tags);
+
+        // Turning on the "GitHub repositories only" option drops non-GitHub staged items.
+        source.OnlyGitHubRepos = true;
+        Assert.True(await repo.UpdateSyncSourceAsync(source));
+        var filtered = await service.SyncSourceAsync(source.Id, null);
+        Assert.Equal(1, filtered.Total);
+        Assert.Equal(2, filtered.RemovedCount);
+        var remaining = await repo.GetSyncItemsAsync(source.Id);
+        Assert.Equal("https://github.com/octo/alpha", Assert.Single(remaining).Url);
+        var persisted = await repo.GetSyncSourceAsync(source.Id);
+        Assert.NotNull(persisted);
+        Assert.True(persisted!.OnlyGitHubRepos);
+        var removed = (await repo.GetSyncItemsAsync(source.Id, includeRemoved: true))
+            .Single(i => i.Url == "https://docs.example.com/alpha");
+        Assert.False(removed.IsInSource);
     }
 }

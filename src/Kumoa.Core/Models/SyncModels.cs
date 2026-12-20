@@ -9,13 +9,42 @@ public static class LinkSyncKinds
     /// <summary>Repositories owned by a GitHub user / organization (or by the token account when owner is empty).</summary>
     public const string GitHubRepos = "github-repos";
 
+    /// <summary>Issues published in 521xueweihan/HelloGitHub.</summary>
+    public const string HelloGitHubWeekly = "hellogithub-weekly";
+
+    /// <summary>Issues published in ruanyf/weekly (科技爱好者周刊).</summary>
+    public const string RuanYifengWeekly = "ruanyf-weekly";
+
     public static bool IsValid(string? kind)
-        => kind is GitHubStars or GitHubRepos;
+        => kind is GitHubStars or GitHubRepos or HelloGitHubWeekly or RuanYifengWeekly;
+
+    public static bool IsWeekly(string? kind)
+    {
+        var normalized = Normalize(kind);
+        return normalized is HelloGitHubWeekly or RuanYifengWeekly;
+    }
+
+    public static bool IsGitHubList(string? kind)
+    {
+        var normalized = Normalize(kind);
+        return normalized is GitHubStars or GitHubRepos;
+    }
 
     public static string Normalize(string? kind)
-        => string.Equals(kind?.Trim(), GitHubRepos, StringComparison.OrdinalIgnoreCase)
-            ? GitHubRepos
-            : GitHubStars;
+    {
+        var value = (kind ?? string.Empty).Trim();
+        if (value.Length == 0)
+            return GitHubStars;
+        if (string.Equals(value, GitHubRepos, StringComparison.OrdinalIgnoreCase))
+            return GitHubRepos;
+        if (string.Equals(value, HelloGitHubWeekly, StringComparison.OrdinalIgnoreCase))
+            return HelloGitHubWeekly;
+        if (string.Equals(value, RuanYifengWeekly, StringComparison.OrdinalIgnoreCase))
+            return RuanYifengWeekly;
+        return string.Equals(value, GitHubStars, StringComparison.OrdinalIgnoreCase)
+            ? GitHubStars
+            : value.ToLowerInvariant();
+    }
 }
 
 /// <summary>How a sync source is refreshed: only when requested, or automatically when due.</summary>
@@ -90,6 +119,10 @@ public sealed class SyncSourceRecord
     public string SyncMode { get; set; } = SyncModes.Manual;
     public int IntervalHours { get; set; } = 24;
     public bool IncludeForks { get; set; }
+
+    /// <summary>Weekly sources only: keep just GitHub repository links from the parsed content.</summary>
+    public bool OnlyGitHubRepos { get; set; }
+
     public DateTimeOffset? LastAttemptAtUtc { get; set; }
     public DateTimeOffset? LastSyncAtUtc { get; set; }
     public string LastSyncError { get; set; } = string.Empty;
@@ -137,6 +170,16 @@ public sealed class SyncItemRecord
     public bool IsFork { get; set; }
     public bool IsInSource { get; set; } = true;
     public int SortOrder { get; set; }
+
+    /// <summary>Weekly source issue heading (for example "《HelloGitHub》第 128 期").</summary>
+    public string IssueTitle { get; set; } = string.Empty;
+
+    /// <summary>Weekly source issue number parsed from the content file name.</summary>
+    public int? IssueNumber { get; set; }
+
+    /// <summary>Weekly source section heading (for example "工具" or "Python 项目").</summary>
+    public string Section { get; set; } = string.Empty;
+
     public DateTimeOffset? StarredAtUtc { get; set; }
     public DateTimeOffset? RemoteUpdatedAtUtc { get; set; }
     public DateTimeOffset FirstSeenAtUtc { get; set; }
@@ -166,3 +209,29 @@ public sealed record SyncMergeResult(
 {
     public int TotalProcessed => Added + Existing + Skipped;
 }
+
+
+/// <summary>Markdown layout used by one supported weekly repository.</summary>
+public enum WeeklyRepositoryFormat
+{
+    HelloGitHub,
+    RuanYifeng,
+}
+
+/// <summary>One content link extracted from a weekly issue.</summary>
+public sealed record WeeklyParsedLink(
+    string Url,
+    string NormalizedUrl,
+    string Title,
+    string Description,
+    string IssueTitle,
+    int IssueNumber,
+    string Section,
+    string GitHubOwner,
+    string GitHubRepo)
+{
+    public bool IsGitHubRepository => GitHubOwner.Length > 0 && GitHubRepo.Length > 0;
+}
+
+/// <summary>One text file extracted from a repository zip archive used by weekly parsing.</summary>
+public sealed record GitHubArchiveTextFile(string Path, string Content);

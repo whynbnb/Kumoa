@@ -412,7 +412,7 @@ public sealed class SyncSourceEntity : ISoftDelete
     [Column(StringLength = 256, IsNullable = false)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>github-stars or github-repos.</summary>
+    /// <summary>github-stars, github-repos, hellogithub-weekly or ruanyf-weekly.</summary>
     [Column(StringLength = 32, IsNullable = false)]
     public string Kind { get; set; } = string.Empty;
 
@@ -430,6 +430,9 @@ public sealed class SyncSourceEntity : ISoftDelete
 
     public int? IntervalHours { get; set; }
     public bool? IncludeForks { get; set; }
+
+    /// <summary>Weekly sources only: keep only GitHub repository links. Nullable for old databases.</summary>
+    public bool? OnlyGitHubRepos { get; set; }
 
     public DateTime? LastAttemptAtUtc { get; set; }
     public DateTime? LastSyncAtUtc { get; set; }
@@ -512,6 +515,15 @@ public sealed class SyncItemEntity : ISoftDelete
     public bool? IsFork { get; set; }
     public bool? IsInSource { get; set; }
     public int? SortOrder { get; set; }
+
+    [Column(StringLength = 256, IsNullable = true)]
+    public string? IssueTitle { get; set; }
+
+    public int? IssueNumber { get; set; }
+
+    [Column(StringLength = 128, IsNullable = true)]
+    public string? Section { get; set; }
+
     public DateTime? StarredAtUtc { get; set; }
     public DateTime? RemoteUpdatedAtUtc { get; set; }
     public DateTime FirstSeenAtUtc { get; set; }

@@ -568,8 +568,14 @@
                         <Grid ColumnDefinitions="Auto,*">
                           <Border Grid.Column="0" Width="34" Height="34" CornerRadius="10"
                                   Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Top">
-                            <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17"
-                                      Foreground="{DynamicResource AccentBrush}" />
+                            <Grid>
+                              <PathIcon Data="{StaticResource IconGitHub}" Width="17" Height="17"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        IsVisible="{Binding !IsWeeklyKind}" />
+                              <PathIcon Data="{StaticResource IconBookmarks}" Width="17" Height="17"
+                                        Foreground="{DynamicResource AccentBrush}"
+                                        IsVisible="{Binding IsWeeklyKind}" />
+                            </Grid>
                           </Border>
                           <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="4">
                             <Grid ColumnDefinitions="*,Auto">

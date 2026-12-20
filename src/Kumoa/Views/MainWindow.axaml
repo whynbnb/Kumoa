@@ -132,6 +132,7 @@
                         <MenuItem Header="{DynamicResource FolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
                         <MenuItem Header="{DynamicResource FolderMenuRename}" Command="{Binding RenameCommand}" />
                         <MenuItem Header="{DynamicResource FolderMenuMove}" Command="{Binding MoveCommand}" />
+                        <MenuItem Header="{DynamicResource FolderMenuConvertToVirtual}" Command="{Binding ConvertToVirtualCommand}" />
                         <Separator />
                         <MenuItem Header="{DynamicResource FolderMenuDelete}" Command="{Binding DeleteCommand}" />
                       </ContextMenu>
@@ -176,6 +177,82 @@
             <Border Classes="divider" Margin="8,16,8,16" />
 
             <Grid ColumnDefinitions="*,Auto" Margin="11,0,0,8">
+              <TextBlock Grid.Column="0" Text="{DynamicResource NavVirtualFolders}" Classes="sectionLabel" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="treeToggle" Command="{Binding CreateRootVirtualFolderCommand}"
+                      ToolTip.Tip="{DynamicResource VirtualFolderNewRootTooltip}" Margin="0,-3,0,-3">
+                <PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12" />
+              </Button>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding VirtualFolders}" IsVisible="{Binding HasVirtualFolders}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VirtualFolderOptionViewModel">
+                  <Grid ColumnDefinitions="18,*" Margin="{Binding IndentMargin}"
+                        DragDrop.AllowDrop="True" DragDrop.DragOver="OnVirtualFolderDragOver" DragDrop.Drop="OnVirtualFolderDrop"
+                        PointerEntered="OnVirtualFolderRowPointerEntered" PointerExited="OnVirtualFolderRowPointerExited">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuAddSelectionHere}" Click="OnVirtualFolderAddSelectionClick" />
+                        <Separator />
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuRename}" Command="{Binding RenameCommand}" />
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuMove}" Command="{Binding MoveCommand}" />
+                        <Separator />
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuDelete}" Command="{Binding DeleteCommand}" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
+                    <Button Grid.Column="0" Classes="treeToggle" IsVisible="{Binding HasChildren}"
+                            Command="{Binding ToggleExpandCommand}" ToolTip.Tip="{DynamicResource VirtualFolderToggleTooltip}">
+                      <Panel>
+                        <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12" IsVisible="{Binding IsExpanded}" />
+                        <PathIcon Data="{StaticResource IconChevronRight}" Width="12" Height="12" IsVisible="{Binding IsCollapsed}" />
+                      </Panel>
+                    </Button>
+                    <Border Grid.Column="0" Width="18" IsVisible="{Binding HasNoChildren}" />
+                    <Panel Grid.Column="1">
+                      <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
+                              Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}" Padding="6,6,9,6">
+                        <Grid ColumnDefinitions="20,*,Auto">
+                          <PathIcon Data="{StaticResource IconVirtualFolder}" Width="14" Height="14"
+                                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                                     VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                      IsVisible="{Binding IsNotHovered}">
+                            <Border Classes="virtualBadge">
+                              <TextBlock Text="{Binding BadgeText}" FontSize="9.5" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource AccentBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding CountText}" FontSize="11" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                      <Button Classes="treeToggle" Width="24" Height="24" MinHeight="24" Padding="0"
+                              HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,5,0"
+                              IsVisible="{Binding IsHovered}"
+                              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).QuickAddToVirtualFolderCommand}"
+                              CommandParameter="{Binding Key}"
+                              IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanQuickMoveSelection}"
+                              ToolTip.ShowOnDisabled="True"
+                              ToolTip.Tip="{DynamicResource VirtualFolderQuickAddTooltip}">
+                        <PathIcon Data="{StaticResource IconMoveHere}" Width="13" Height="13" />
+                      </Button>
+                    </Panel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{DynamicResource NavNoVirtualFolders}" Classes="caption" Margin="11,4,0,0"
+                       TextWrapping="Wrap" IsVisible="{Binding HasNoVirtualFolders}" />
+
+            <Border Classes="divider" Margin="8,16,8,16" />
+
+            <Grid ColumnDefinitions="*,Auto" Margin="11,0,0,8">
               <TextBlock Grid.Column="0" Text="{DynamicResource NavTags}" Classes="sectionLabel" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="treeToggle" Click="OnManageTagsClick"
                       ToolTip.Tip="{DynamicResource TagManageTooltip}" Margin="0,-3,0,-3">
@@ -193,6 +270,11 @@
                 <DataTemplate x:DataType="vm:FilterOptionViewModel">
                   <Button Classes="sideRow" Classes.active="{Binding IsSelected}"
                           Command="{Binding SelectCommand}" ToolTip.Tip="{Binding Tooltip}">
+                    <Button.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{DynamicResource TagMenuConvertToVirtual}" Click="OnConvertTagClick" />
+                      </ContextMenu>
+                    </Button.ContextMenu>
                     <Grid ColumnDefinitions="22,*,Auto">
                       <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
@@ -422,6 +504,12 @@
               <TextBlock Text="{Binding FolderFilterText}" />
             </StackPanel>
           </Border>
+          <Border Classes="tag" IsVisible="{Binding HasVirtualFolderFilter}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{StaticResource IconVirtualFolder}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
+              <TextBlock Text="{Binding VirtualFolderFilterText}" />
+            </StackPanel>
+          </Border>
           <Border Classes="tag" IsVisible="{Binding HasTagFilter}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <PathIcon Data="{StaticResource IconTag}" Width="11" Height="11" Foreground="{DynamicResource TagTextBrush}" />
@@ -492,6 +580,7 @@
                     <MenuItem Header="{Binding FavoriteMenuText}" Click="OnLinkMenuItemClick" Tag="favorite" />
                     <MenuItem Header="{Binding ArchiveActionText}" Click="OnLinkMenuItemClick" Tag="archive" />
                     <MenuItem Header="{DynamicResource BatchMoveAction}" Click="OnLinkMenuItemClick" Tag="move" />
+                    <MenuItem Header="{DynamicResource LinkMenuAddToVirtualFolder}" Click="OnLinkMenuItemClick" Tag="add-virtual" />
                     <Separator />
                     <MenuItem Header="{DynamicResource BatchAddTagsAction}" Click="OnLinkMenuItemClick" Tag="add-tags" />
                     <MenuItem Header="{DynamicResource BatchRemoveTagsAction}" Click="OnLinkMenuItemClick" Tag="remove-tags" />
@@ -548,7 +637,17 @@
                                  ToolTip.Tip="{Binding ListSummaryText}" />
                     </Grid>
                     <Grid MinHeight="24" Margin="0,2,0,0" ColumnDefinitions="Auto,*">
-                      <Panel Grid.Column="0" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Border Classes="virtualBadge" IsVisible="{Binding IsVirtual}" ToolTip.Tip="{Binding VirtualFoldersText}"
+                                VerticalAlignment="Center" Padding="6,2">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <PathIcon Data="{StaticResource IconVirtualFolder}" Width="11" Height="11"
+                                      Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding VirtualFolderBadgeText}" FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}" />
+                          </StackPanel>
+                        </Border>
+                      <Panel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTags}" VerticalAlignment="Center">
                           <ItemsControl ItemsSource="{Binding VisibleTags}">
                             <ItemsControl.ItemsPanel>
@@ -584,6 +683,7 @@
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
                       </Panel>
+                      </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding ListMetaText}" Classes="caption" IsVisible="{Binding HasListMeta}"
                                  Margin="10,0,0,0" VerticalAlignment="Center"
                                  HorizontalAlignment="Stretch" TextAlignment="Right"
@@ -651,6 +751,12 @@
                 <StackPanel Orientation="Horizontal" Spacing="5">
                   <PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                   <TextBlock Text="{DynamicResource BatchMoveAction}" FontSize="12" FontWeight="Medium" />
+                </StackPanel>
+              </Button>
+              <Button Classes="ghost small" Command="{Binding AddCheckedToVirtualFolderCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Data="{StaticResource IconVirtualFolder}" Width="12" Height="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Text="{DynamicResource BatchAddVirtualFolderAction}" FontSize="12" FontWeight="Medium" />
                 </StackPanel>
               </Button>
               <Button Classes="ghost small" Command="{Binding AddTagsCheckedCommand}">
@@ -751,6 +857,14 @@
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <PathIcon Data="{StaticResource IconStar}" Width="11" Height="11" Foreground="{DynamicResource GoldBrush}" />
                           <TextBlock Text="{Binding GitHubStarsCompact}" FontSize="11.5" />
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="virtualBadge" IsVisible="{Binding IsVirtual}" ToolTip.Tip="{Binding VirtualFoldersText}" Padding="8,3">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <PathIcon Data="{StaticResource IconVirtualFolder}" Width="11" Height="11"
+                                    Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding VirtualFolderBadgeText}" FontSize="11.5" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AccentBrush}" />
                         </StackPanel>
                       </Border>
                       <Border Classes="badge accent" IsVisible="{Binding IsArchived}" Padding="8,3">
@@ -1178,15 +1292,17 @@
                   <!-- Metadata -->
                   <StackPanel Spacing="9">
                     <TextBlock Text="{DynamicResource DetailMetaTitle}" Classes="sectionLabel" />
-                    <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7">
+                    <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
                       <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource DetailMetaSource}" Classes="caption" />
                       <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SourceText}" Classes="muted" TextWrapping="Wrap" />
                       <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource DetailMetaFolder}" Classes="caption" />
                       <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding FolderText}" Classes="muted" TextWrapping="Wrap" />
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource DetailMetaAdded}" Classes="caption" />
-                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AddedText}" Classes="muted" />
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource DetailMetaUpdated}" Classes="caption" />
-                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding UpdatedAtText}" Classes="muted" />
+                      <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource DetailMetaVirtualFolders}" Classes="caption" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding VirtualFoldersText}" Classes="muted" TextWrapping="Wrap" />
+                      <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource DetailMetaAdded}" Classes="caption" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AddedText}" Classes="muted" />
+                      <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource DetailMetaUpdated}" Classes="caption" />
+                      <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding UpdatedAtText}" Classes="muted" />
                     </Grid>
                   </StackPanel>
 

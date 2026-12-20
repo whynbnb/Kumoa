@@ -71,6 +71,7 @@ public sealed partial class SyncSourceItemViewModel : ObservableObject
     public string Kind { get; }
     public bool IsRepoKind { get; }
     public bool IsWeeklyKind { get; }
+    public bool IsVirtualFolder => true;
     public string KindText { get; }
     public string Subtitle { get; }
     public string FolderText { get; }
@@ -701,7 +702,7 @@ public sealed partial class SyncBrowserViewModel : ObservableObject
         {
             await _services.Backup.CreateSafetySnapshotAsync(_loc.Get("SnapshotLabelBeforeMerge"), "auto-sync");
             var result = await _services.Repository.MergeSyncItemsAsync(_sourceId, ids);
-            if (result.Added > 0)
+            if (result.Added > 0 || result.Shared > 0)
                 LibraryChanged = true;
             await ReloadAsync();
             SetStatus(_loc.Format("SyncBrowserMergeSuccessFormat", result.Added, result.Existing, result.Skipped));

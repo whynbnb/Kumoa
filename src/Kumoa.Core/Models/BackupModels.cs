@@ -18,6 +18,30 @@ public sealed class LibraryBackup
 
     public List<BackupFolder> Folders { get; set; } = [];
     public List<BackupLink> Links { get; set; } = [];
+
+    /// <summary>Hierarchical virtual folders (reference-counted collections shared by links).</summary>
+    public List<BackupVirtualFolder> VirtualFolders { get; set; } = [];
+
+    /// <summary>Reference-counted memberships of links in virtual folders.</summary>
+    public List<BackupVirtualFolderLink> VirtualFolderLinks { get; set; } = [];
+}
+
+public sealed class BackupVirtualFolder
+{
+    public string Id { get; set; } = string.Empty;
+    public string ParentId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public int Depth { get; set; }
+    public DateTimeOffset ImportedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class BackupVirtualFolderLink
+{
+    public string VirtualFolderId { get; set; } = string.Empty;
+    public string LinkId { get; set; } = string.Empty;
+    public int RefCount { get; set; } = 1;
+    public DateTimeOffset AddedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class BackupFolder

@@ -82,6 +82,43 @@ public sealed class FolderRecord
     public string DeletedBatchId { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// A hierarchical virtual folder. Unlike normal folders and tags it owns reference-counted link
+/// memberships that can be shared with normal folders and other virtual folders.
+/// </summary>
+public sealed class VirtualFolderRecord
+{
+    public string Id { get; set; } = string.Empty;
+    public string ParentId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public int Depth { get; set; }
+    public int SortOrder { get; set; }
+    public DateTimeOffset ImportedAtUtc { get; set; }
+
+    /// <summary>Always true; distinguishes virtual folders from normal folders in presentation models.</summary>
+    public bool IsVirtual => true;
+
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
+    public string DeletedBatchId { get; set; } = string.Empty;
+}
+
+public sealed record VirtualFolderDeleteResult(int FoldersDeleted, int MembershipsRemoved, int LinksDeleted)
+{
+    public int LinksUnlinked => MembershipsRemoved;
+}
+
+public sealed record LinkDetachResult(int Detached, int Trashed);
+
+public sealed record VirtualFolderConversionResult(
+    string VirtualFolderId,
+    int FoldersConverted,
+    int LinksLinked)
+{
+    public int FoldersCreated { get; init; }
+}
+
 public sealed record ImportResult(int Total, int Added, int Skipped, int FoldersAdded = 0)
 {
     public int Duplicates => Skipped;
@@ -124,6 +161,28 @@ public sealed class LinkRecord
 
     /// <summary>Full display path derived from the folder hierarchy.</summary>
     public string FolderPath { get; set; } = string.Empty;
+
+    /// <summary>Virtual folders that reference this link (shared, reference-counted).</summary>
+    [JsonIgnore]
+    public List<string> VirtualFolderIds { get; set; } = [];
+
+    /// <summary>Display paths of the virtual folders referencing this link.</summary>
+    [JsonIgnore]
+    public List<string> VirtualFolderPaths { get; set; } = [];
+
+    /// <summary>Total active references: normal library reference plus virtual folder memberships.</summary>
+    public int ReferenceCount { get; set; } = 1;
+
+    /// <summary>True when this link owns its normal folder / library root reference.</summary>
+    public bool HasBaseReference { get; set; } = true;
+
+    /// <summary>Special marker: true when the link belongs to at least one virtual folder.</summary>
+    [JsonIgnore]
+    public bool IsVirtual => VirtualFolderIds.Count > 0;
+
+    /// <summary>True when the link is kept alive exclusively by virtual folder references.</summary>
+    [JsonIgnore]
+    public bool IsVirtualOnly => IsVirtual && !HasBaseReference;
 
     /// <summary>Original import order, preserved inside folders when sorting.</summary>
     public int SortOrder { get; set; }
@@ -217,6 +276,10 @@ public sealed class LinkRecord
                Category == other.Category &&
                FolderId == other.FolderId &&
                FolderPath == other.FolderPath &&
+               ReferenceCount == other.ReferenceCount &&
+               HasBaseReference == other.HasBaseReference &&
+               VirtualFolderIds.SequenceEqual(other.VirtualFolderIds) &&
+               VirtualFolderPaths.SequenceEqual(other.VirtualFolderPaths) &&
                SortOrder == other.SortOrder &&
                ManualOrder == other.ManualOrder &&
                SourceBrowser == other.SourceBrowser &&
@@ -278,6 +341,10 @@ public sealed class LinkRecord
         Category = Category,
         FolderId = FolderId,
         FolderPath = FolderPath,
+        VirtualFolderIds = [.. VirtualFolderIds],
+        VirtualFolderPaths = [.. VirtualFolderPaths],
+        ReferenceCount = ReferenceCount,
+        HasBaseReference = HasBaseReference,
         SortOrder = SortOrder,
         ManualOrder = ManualOrder,
         SourceBrowser = SourceBrowser,

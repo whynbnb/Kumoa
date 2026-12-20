@@ -27,7 +27,9 @@ public partial class FolderPickerWindow : Window
         string subtitle,
         string confirmText,
         string rootLabel,
-        IReadOnlyList<FolderRecord> folders)
+        IReadOnlyList<FolderRecord> folders,
+        bool isVirtual = false,
+        bool includeRoot = true)
     {
         InitializeComponent();
         _services = services;
@@ -46,10 +48,9 @@ public partial class FolderPickerWindow : Window
                 g => g.OrderBy(f => f.SortOrder).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
                 StringComparer.Ordinal);
 
-        var options = new List<FolderChoiceOption>
-        {
-            new(string.Empty, rootLabel, rootLabel, new Thickness(0)),
-        };
+        var options = new List<FolderChoiceOption>();
+        if (includeRoot)
+            options.Add(new FolderChoiceOption(string.Empty, rootLabel, rootLabel, new Thickness(0), isVirtual));
 
         void Append(string parentId, int depth)
         {
@@ -61,14 +62,15 @@ public partial class FolderPickerWindow : Window
                     folder.Id,
                     folder.Name,
                     folder.Path,
-                    new Thickness(depth * 14, 0, 0, 0)));
+                    new Thickness(depth * 14, 0, 0, 0),
+                    isVirtual));
                 Append(folder.Id, depth + 1);
             }
         }
 
         Append(string.Empty, 1);
         FolderList.ItemsSource = options;
-        FolderList.SelectedIndex = 0;
+        FolderList.SelectedIndex = options.Count > 0 ? 0 : -1;
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);

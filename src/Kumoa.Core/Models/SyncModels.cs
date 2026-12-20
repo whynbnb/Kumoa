@@ -248,7 +248,8 @@ public sealed record SyncMergeResult(
     int Added,
     int Existing,
     int Skipped,
-    IReadOnlyList<string> AddedLinkIds)
+    IReadOnlyList<string> AddedLinkIds,
+    int Shared = 0)
 {
     public int TotalProcessed => Added + Existing + Skipped;
 }

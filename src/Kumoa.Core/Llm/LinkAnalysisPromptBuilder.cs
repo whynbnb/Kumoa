@@ -63,6 +63,8 @@ public static class LinkAnalysisPromptBuilder
         builder.AppendLine($"Title: {Clip(link.Title, 300)}");
         if (!string.IsNullOrWhiteSpace(link.FolderPath))
             builder.AppendLine($"Bookmark folder: {Clip(link.FolderPath, 240)}");
+        if (link.VirtualFolderPaths.Count > 0)
+            builder.AppendLine($"Virtual folders: {Clip(string.Join(" | ", link.VirtualFolderPaths), 240)}");
         if (!string.IsNullOrWhiteSpace(link.Description))
             builder.AppendLine($"Existing description / notes: {Clip(link.Description, 700)}");
         if (link.Tags.Count > 0)

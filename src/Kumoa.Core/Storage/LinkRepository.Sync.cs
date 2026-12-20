@@ -300,6 +300,7 @@ public sealed partial class LinkRepository
             var addedIds = new List<string>();
             var added = 0;
             var existing = 0;
+            var shared = 0;
             var skipped = 0;
             _fsql.Ado.Transaction(() =>
             {
@@ -311,25 +312,26 @@ public sealed partial class LinkRepository
                     .Where(i => i.SourceId == sourceId && ids.Contains(i.Id))
                     .OrderBy(i => i.SortOrder)
                     .ToList();
-                var activeLinks = _fsql.Select<LinkEntity>()
-                    .ToList(l => new { l.Id, l.NormalizedUrl });
+                var activeLinks = _fsql.Select<LinkEntity>().ToList();
                 var activeIds = activeLinks.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
                 var activeByUrl = activeLinks
                     .GroupBy(l => l.NormalizedUrl, StringComparer.Ordinal)
-                    .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
                 var nowOffset = DateTimeOffset.UtcNow;
                 var now = nowOffset.UtcDateTime;
                 var nextSortOrder = NextLinkSortOrder();
-                FolderWriteState? folderState = null;
+                VirtualFolderWriteState? virtualFolderState = null;
                 var isWeeklySource = LinkSyncKinds.IsWeekly(source.Kind);
                 var folderLayout = WeeklyFolderLayouts.NormalizeForSource(source.Kind, source.FolderLayout);
                 var baseSegments = FolderPaths.FromLegacyPath(source.TargetFolder ?? string.Empty);
-                var folderCache = new Dictionary<string, FolderEntity?>(StringComparer.Ordinal);
+                if (baseSegments.Count == 0)
+                    baseSegments.Add(string.IsNullOrWhiteSpace(source.Name) ? "Synced Links" : source.Name.Trim());
+                var folderCache = new Dictionary<string, VirtualFolderEntity?>(StringComparer.Ordinal);
 
-                FolderEntity? ResolveTargetFolder(SyncItemEntity item)
+                VirtualFolderEntity? ResolveTargetFolder(SyncItemEntity item)
                 {
-                    folderState ??= new FolderWriteState(_fsql);
+                    virtualFolderState ??= new VirtualFolderWriteState(_fsql);
                     var segments = new List<string>(baseSegments);
                     if (isWeeklySource)
                     {
@@ -361,7 +363,7 @@ public sealed partial class LinkRepository
                     var key = FolderPaths.ToKey(segments);
                     if (folderCache.TryGetValue(key, out var cached))
                         return cached;
-                    var folder = folderState.EnsureChain(segments, now);
+                    var folder = virtualFolderState.EnsureChain(segments, now);
                     folderCache[key] = folder;
                     return folder;
                 }
@@ -388,11 +390,19 @@ public sealed partial class LinkRepository
                         continue;
                     }
 
-                    if (activeByUrl.TryGetValue(normalized, out var existingId))
+                    if (activeByUrl.TryGetValue(normalized, out var existingLink))
                     {
+                        // Collision with an existing library link: don't duplicate or move it. Add a
+                        // reference-counted virtual folder membership so the sync folder shares it.
+                        var sharedFolder = ResolveTargetFolder(item);
+                        if (sharedFolder is not null &&
+                            AddVirtualMembershipCore(_fsql, sharedFolder, existingLink, now))
+                        {
+                            shared++;
+                        }
                         item.Url = uri.ToString();
                         item.NormalizedUrl = normalized;
-                        item.MergedLinkId = existingId;
+                        item.MergedLinkId = existingLink.Id;
                         item.MergedAtUtc = now;
                         _fsql.Update<SyncItemEntity>().SetSource(item).ExecuteAffrows();
                         existing++;
@@ -429,8 +439,10 @@ public sealed partial class LinkRepository
                         NormalizedUrl = normalized,
                         Title = Truncate(title, 1024),
                         Description = item.Description ?? string.Empty,
-                        FolderId = targetFolder?.Id ?? string.Empty,
-                        FolderPath = targetFolder?.Path ?? string.Empty,
+                        FolderId = string.Empty,
+                        FolderPath = string.Empty,
+                        ReferenceCount = 0,
+                        HasBaseReference = false,
                         SortOrder = nextSortOrder++,
                         SourceBrowser = source.Kind,
                         SourceFile = Truncate(source.Name, 512),
@@ -454,7 +466,14 @@ public sealed partial class LinkRepository
                         GitHubSyncedAtUtc = isGitHub ? nowOffset : null,
                         GitHubDmca = false,
                     };
-                    _fsql.Insert(ToEntity(link)).ExecuteAffrows();
+                    var linkEntity = ToEntity(link);
+                    _fsql.Insert(linkEntity).ExecuteAffrows();
+                    if (targetFolder is not null &&
+                        AddVirtualMembershipCore(_fsql, targetFolder, linkEntity, now))
+                    {
+                        // New synced links live only in virtual folders; their single membership
+                        // provides the first reference (reference count 1).
+                    }
 
                     if (isGitHub)
                     {
@@ -468,7 +487,7 @@ public sealed partial class LinkRepository
                     }
 
                     activeIds.Add(link.Id);
-                    activeByUrl[normalized] = link.Id;
+                    activeByUrl[normalized] = linkEntity;
                     item.Url = uri.ToString();
                     item.NormalizedUrl = normalized;
                     item.MergedLinkId = link.Id;
@@ -478,7 +497,7 @@ public sealed partial class LinkRepository
                     added++;
                 }
             });
-            return new SyncMergeResult(added, existing, skipped, addedIds);
+            return new SyncMergeResult(added, existing, skipped, addedIds, shared);
         }, ct).ConfigureAwait(false);
     }
 

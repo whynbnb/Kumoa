@@ -243,7 +243,14 @@ public class LinkSyncTests
         var link = Assert.Single(await repo.GetLinksAsync());
         Assert.Equal("octo/alpha", link.Title);
         Assert.Equal("https://github.com/octo/alpha", link.Url);
-        Assert.Equal("GitHub Stars / octo", link.FolderPath);
+        // Synchronized links are stored in reference-counted virtual folders, not normal folders.
+        Assert.Equal(string.Empty, link.FolderPath);
+        Assert.Equal(["GitHub Stars / octo"], link.VirtualFolderPaths);
+        Assert.True(link.IsVirtual);
+        Assert.Equal(1, link.ReferenceCount);
+        Assert.Empty(await repo.GetFoldersAsync());
+        Assert.Contains(await repo.GetVirtualFoldersAsync(), f => f.Path == "GitHub Stars / octo");
+        Assert.Contains(await repo.GetVirtualFoldersAsync(), f => f.Path == "GitHub Stars");
         Assert.Equal(LinkSyncKinds.GitHubStars, link.SourceBrowser);
         Assert.True(link.IsGitHub);
         Assert.Equal("octo", link.GitHubOwner);
@@ -316,12 +323,20 @@ public class LinkSyncTests
         var merge = await repo.MergeSyncItemsAsync(source.Id, [item.Id]);
         Assert.Equal(0, merge.Added);
         Assert.Equal(1, merge.Existing);
+        Assert.Equal(1, merge.Shared);
         Assert.Equal(0, merge.Skipped);
 
         var only = Assert.Single(await repo.GetLinksAsync());
         Assert.Equal(existing.Id, only.Id);
         Assert.Equal("My custom title", only.Title);
+        // The collision is resolved by sharing the existing link into a virtual folder instead of
+        // duplicating it or moving its normal folder.
+        Assert.Equal(string.Empty, only.FolderPath);
+        Assert.Equal(2, only.ReferenceCount);
+        Assert.True(only.IsVirtual);
+        Assert.Equal(["Synced Repos"], only.VirtualFolderPaths);
         Assert.Empty(await repo.GetFoldersAsync());
+        Assert.Equal("Synced Repos", Assert.Single(await repo.GetVirtualFoldersAsync()).Path);
         item = Assert.Single(await repo.GetSyncItemsAsync(source.Id));
         Assert.True(item.IsMerged);
         Assert.Equal(existing.Id, item.MergedLinkId);
@@ -705,12 +720,14 @@ public class LinkSyncTests
         Assert.True(alphaLink.IsGitHub);
         Assert.Equal("octo", alphaLink.GitHubOwner);
         Assert.Equal("alpha", alphaLink.GitHubRepo);
-        Assert.Equal("Weekly / HelloGitHub / 《HelloGitHub》第 2 期", alphaLink.FolderPath);
+        Assert.Equal(string.Empty, alphaLink.FolderPath);
+        Assert.Equal(["Weekly / HelloGitHub / 《HelloGitHub》第 2 期"], alphaLink.VirtualFolderPaths);
         Assert.Equal(LinkSyncKinds.HelloGitHubWeekly, alphaLink.SourceBrowser);
         Assert.Contains("github", alphaLink.Tags);
 
         var docsLink = links.Single(l => l.Url == "https://docs.example.com/alpha");
-        Assert.Equal("Weekly / HelloGitHub / 《HelloGitHub》第 1 期", docsLink.FolderPath);
+        Assert.Equal(string.Empty, docsLink.FolderPath);
+        Assert.Equal(["Weekly / HelloGitHub / 《HelloGitHub》第 1 期"], docsLink.VirtualFolderPaths);
         Assert.False(docsLink.IsGitHub);
         Assert.Equal(string.Empty, docsLink.GitHubOwner);
         Assert.Equal(string.Empty, docsLink.GitHubRepo);
@@ -934,9 +951,11 @@ public class LinkSyncTests
         var mergeIssue = await repo.MergeSyncItemsAsync(source.Id, items.Select(i => i.Id).ToList());
         Assert.Equal(3, mergeIssue.Added);
         var links = await repo.GetLinksAsync();
-        Assert.Equal("学习周刊 / 学习周刊-总第2期", links.Single(l => l.Url == "https://example.com/a").FolderPath);
-        Assert.Equal("学习周刊 / 学习周刊-总第1期", links.Single(l => l.Url == "https://example.com/b").FolderPath);
-        Assert.Equal("学习周刊 / 学习周刊-总第2期：A B", links.Single(l => l.Url == "https://example.com/c").FolderPath);
+        Assert.Equal(["学习周刊 / 学习周刊-总第2期"], links.Single(l => l.Url == "https://example.com/a").VirtualFolderPaths);
+        Assert.Equal(["学习周刊 / 学习周刊-总第1期"], links.Single(l => l.Url == "https://example.com/b").VirtualFolderPaths);
+        Assert.Equal(["学习周刊 / 学习周刊-总第2期：A B"], links.Single(l => l.Url == "https://example.com/c").VirtualFolderPaths);
+        Assert.All(links, l => Assert.Equal(string.Empty, l.FolderPath));
+        Assert.Empty(await repo.GetFoldersAsync());
 
         source.FolderLayout = WeeklyFolderLayouts.Year;
         await repo.UpdateSyncSourceAsync(source);
@@ -947,8 +966,8 @@ public class LinkSyncTests
         var yearItems = await repo.GetSyncItemsAsync(source.Id);
         await repo.MergeSyncItemsAsync(source.Id, yearItems.Select(i => i.Id).ToList());
         links = await repo.GetLinksAsync();
-        Assert.Equal("学习周刊 / 2026", links.Single(l => l.Url == "https://example.com/d").FolderPath);
-        Assert.Equal("学习周刊 / 2025", links.Single(l => l.Url == "https://example.com/e").FolderPath);
+        Assert.Equal(["学习周刊 / 2026"], links.Single(l => l.Url == "https://example.com/d").VirtualFolderPaths);
+        Assert.Equal(["学习周刊 / 2025"], links.Single(l => l.Url == "https://example.com/e").VirtualFolderPaths);
 
         source.FolderLayout = WeeklyFolderLayouts.Month;
         await repo.UpdateSyncSourceAsync(source);
@@ -959,8 +978,8 @@ public class LinkSyncTests
         var monthItems = await repo.GetSyncItemsAsync(source.Id);
         await repo.MergeSyncItemsAsync(source.Id, monthItems.Select(i => i.Id).ToList());
         links = await repo.GetLinksAsync();
-        Assert.Equal("学习周刊 / 2026-06", links.Single(l => l.Url == "https://example.com/f").FolderPath);
-        Assert.Equal("学习周刊 / 2025-01", links.Single(l => l.Url == "https://example.com/g").FolderPath);
+        Assert.Equal(["学习周刊 / 2026-06"], links.Single(l => l.Url == "https://example.com/f").VirtualFolderPaths);
+        Assert.Equal(["学习周刊 / 2025-01"], links.Single(l => l.Url == "https://example.com/g").VirtualFolderPaths);
 
         source.FolderLayout = WeeklyFolderLayouts.Flat;
         await repo.UpdateSyncSourceAsync(source);
@@ -970,7 +989,7 @@ public class LinkSyncTests
         var flatItems = await repo.GetSyncItemsAsync(source.Id);
         await repo.MergeSyncItemsAsync(source.Id, flatItems.Select(i => i.Id).ToList());
         links = await repo.GetLinksAsync();
-        Assert.Equal("学习周刊", links.Single(l => l.Url == "https://example.com/h").FolderPath);
+        Assert.Equal(["学习周刊"], links.Single(l => l.Url == "https://example.com/h").VirtualFolderPaths);
 
         var persisted = await repo.GetSyncSourceAsync(source.Id);
         Assert.NotNull(persisted);

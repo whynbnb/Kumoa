@@ -468,6 +468,13 @@ public sealed partial class LinkItemViewModel : ObservableObject
     };
 
     public string FolderText => string.IsNullOrWhiteSpace(Model.FolderPath) ? _loc.Get("DetailNoFolder") : Model.FolderPath;
+    public bool IsVirtual => Model.IsVirtual;
+    public bool IsVirtualOnly => Model.IsVirtualOnly;
+    public string VirtualFolderBadgeText => _loc.Get("VirtualFolderBadge");
+    public bool HasVirtualFolders => Model.VirtualFolderPaths.Count > 0;
+    public string VirtualFoldersText => HasVirtualFolders
+        ? string.Join(" · ", Model.VirtualFolderPaths)
+        : _loc.Get("DetailNoVirtualFolder");
     public string AddedText => Model.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Most recent meaningful update: GitHub's latest commit for repositories, otherwise the last analysis/import.</summary>
@@ -497,6 +504,8 @@ public sealed partial class LinkItemViewModel : ObservableObject
             pieces.Add(ListUpdatedText);
             if (!string.IsNullOrWhiteSpace(Model.FolderPath))
                 pieces.Add(Model.FolderPath);
+            else if (Model.VirtualFolderPaths.Count > 0)
+                pieces.Add(string.Join(" · ", Model.VirtualFolderPaths.Take(2)));
             return string.Join("  ·  ", pieces);
         }
     }
@@ -509,6 +518,8 @@ public sealed partial class LinkItemViewModel : ObservableObject
             var lines = new List<string> { Model.Url };
             if (HasGitHubRepo && !string.IsNullOrWhiteSpace(GitHubLanguagesTooltip))
                 lines.Add(GitHubLanguagesTooltip);
+            if (HasVirtualFolders)
+                lines.Add(string.Join(" · ", Model.VirtualFolderPaths));
             lines.Add(ListMetaText);
             return string.Join("\n", lines);
         }

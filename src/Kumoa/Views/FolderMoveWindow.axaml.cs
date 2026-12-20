@@ -24,15 +24,16 @@ public partial class FolderMoveWindow : Window
         AppServices services,
         string folderId,
         string folderPath,
-        IReadOnlyList<FolderRecord> folders)
+        IReadOnlyList<FolderRecord> folders,
+        bool isVirtual = false)
     {
         InitializeComponent();
         _services = services;
         var loc = services.Localization;
 
-        Title = loc.Get("FolderMoveTitle");
+        Title = loc.Get(isVirtual ? "VirtualFolderMoveTitle" : "FolderMoveTitle");
         HeaderTitle.Text = Title;
-        HeaderSubtitle.Text = loc.Format("FolderMoveSubtitleFormat", folderPath);
+        HeaderSubtitle.Text = loc.Format(isVirtual ? "VirtualFolderMoveSubtitleFormat" : "FolderMoveSubtitleFormat", folderPath);
         CancelButton.Content = loc.Get("Cancel");
         MoveButton.Content = loc.Get("FolderMoveAction");
 
@@ -59,10 +60,10 @@ public partial class FolderMoveWindow : Window
             }
         }
 
-        var rootLabel = loc.Get("FolderMoveRoot");
+        var rootLabel = loc.Get(isVirtual ? "VirtualFolderMoveRoot" : "FolderMoveRoot");
         var options = new List<FolderChoiceOption>
         {
-            new(string.Empty, rootLabel, rootLabel, new Thickness(0)),
+            new(string.Empty, rootLabel, rootLabel, new Thickness(0), isVirtual),
         };
 
         void Append(string parentId, int depth)
@@ -77,7 +78,8 @@ public partial class FolderMoveWindow : Window
                     folder.Id,
                     folder.Name,
                     folder.Path,
-                    new Thickness(depth * 14, 0, 0, 0)));
+                    new Thickness(depth * 14, 0, 0, 0),
+                    isVirtual));
                 Append(folder.Id, depth + 1);
             }
         }

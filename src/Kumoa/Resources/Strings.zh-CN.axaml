@@ -12,6 +12,8 @@
   <x:String x:Key="NavGitHub">GitHub 仓库</x:String>
   <x:String x:Key="NavCollections">收藏夹</x:String>
   <x:String x:Key="NavTags">标签</x:String>
+  <x:String x:Key="NavVirtualFolders">虚拟文件夹</x:String>
+  <x:String x:Key="NavNoVirtualFolders">暂无虚拟文件夹。虚拟文件夹可共享链接并由引用计数保护，适合同步来源与跨收藏夹聚合。</x:String>
   <x:String x:Key="NavNoFolders">导入后显示收藏夹</x:String>
   <x:String x:Key="NavNoTags">分析后生成标签</x:String>
   <x:String x:Key="NavManageData">数据管理</x:String>
@@ -115,6 +117,8 @@
   <x:String x:Key="SourceManual">手动添加</x:String>
   <x:String x:Key="SourceUnknown">未知来源</x:String>
   <x:String x:Key="DetailMetaFolder">收藏夹</x:String>
+  <x:String x:Key="DetailMetaVirtualFolders">虚拟文件夹</x:String>
+  <x:String x:Key="DetailNoVirtualFolder">无</x:String>
   <x:String x:Key="DetailMetaAdded">添加时间</x:String>
   <x:String x:Key="DetailNoFolder">未分类</x:String>
   <x:String x:Key="DetailOpenGitHub">在 GitHub 打开</x:String>
@@ -414,6 +418,7 @@
   <x:String x:Key="FolderMenuNewSubfolder">新建子文件夹</x:String>
   <x:String x:Key="FolderMenuRename">重命名</x:String>
   <x:String x:Key="FolderMenuMove">移动到…</x:String>
+  <x:String x:Key="FolderMenuConvertToVirtual">转换为虚拟文件夹</x:String>
   <x:String x:Key="FolderMenuDelete">删除文件夹</x:String>
   <x:String x:Key="FolderNewTitle">新建子文件夹</x:String>
   <x:String x:Key="FolderNewSubtitleFormat">将在「{0}」下创建子文件夹。</x:String>
@@ -437,6 +442,44 @@
   <x:String x:Key="ToastFolderRenamed">文件夹已重命名。</x:String>
   <x:String x:Key="ToastFolderMoved">文件夹已移动。</x:String>
   <x:String x:Key="ToastFolderDeletedFormat">已将文件夹「{0}」及其中 {1} 个链接移到回收站。</x:String>
+
+  <!-- Virtual folders -->
+  <x:String x:Key="VirtualFolderBadge">虚拟</x:String>
+  <x:String x:Key="VirtualFolderNewRootTooltip">新建虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderMenuAddSelectionHere">将所选链接加入此虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderMenuNewSubfolder">新建子虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderMenuRename">重命名</x:String>
+  <x:String x:Key="VirtualFolderMenuMove">移动到…</x:String>
+  <x:String x:Key="VirtualFolderMenuDelete">删除虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderToggleTooltip">展开或折叠虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderQuickAddTooltip">将所选链接加入此虚拟文件夹（不移动原收藏夹）</x:String>
+  <x:String x:Key="VirtualFolderMoveTitle">移动虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderMoveSubtitleFormat">选择「{0}」要移动到的位置。</x:String>
+  <x:String x:Key="VirtualFolderMoveRoot">虚拟文件夹根目录（顶层）</x:String>
+  <x:String x:Key="VirtualFolderCreateFirst">还没有虚拟文件夹，请先创建一个虚拟文件夹。</x:String>
+  <x:String x:Key="AddToVirtualFolderTitle">加入虚拟文件夹</x:String>
+  <x:String x:Key="AddToVirtualFolderSubtitleFormat">选择要加入的虚拟文件夹以共享 {0} 个链接（不会移动原收藏夹中的链接）。</x:String>
+  <x:String x:Key="AddToVirtualFolderAction">加入</x:String>
+  <x:String x:Key="BatchAddVirtualFolderAction">加入虚拟文件夹</x:String>
+  <x:String x:Key="LinkMenuAddToVirtualFolder">加入虚拟文件夹…</x:String>
+  <x:String x:Key="FolderConvertConfirmTitle">将收藏夹转换为虚拟文件夹？</x:String>
+  <x:String x:Key="FolderConvertConfirmMessageFormat">将把「{0}」及其子文件夹转换为虚拟文件夹，其中的链接改为引用计数共享（不会丢失）。是否继续？</x:String>
+  <x:String x:Key="ToastFolderConvertedFormat">已将「{0}」转换为虚拟文件夹（{1} 个文件夹，{2} 个链接）。</x:String>
+  <x:String x:Key="ToastVirtualFolderCreated">虚拟文件夹已创建。</x:String>
+  <x:String x:Key="ToastVirtualFolderRenamed">虚拟文件夹已重命名。</x:String>
+  <x:String x:Key="ToastVirtualFolderMoved">虚拟文件夹已移动。</x:String>
+  <x:String x:Key="VirtualFolderDeleteConfirmTitle">删除虚拟文件夹？</x:String>
+  <x:String x:Key="VirtualFolderDeleteConfirmMessageFormat">将删除虚拟文件夹「{0}」及其 {1} 个子虚拟文件夹，并释放 {2} 个链接的引用；仍被收藏夹或其他虚拟文件夹引用的链接会保留，只有引用计数归零的链接才会移入回收站。是否继续？</x:String>
+  <x:String x:Key="ToastVirtualFolderDeletedFormat">已删除虚拟文件夹「{0}」，{1} 个仅由它引用的链接移入回收站。</x:String>
+  <x:String x:Key="ToastLinksAddedToVirtualFolderFormat">已将 {0} 个链接加入虚拟文件夹「{1}」。</x:String>
+  <x:String x:Key="VirtualFolderNotFoundError">找不到这个虚拟文件夹，可能已被删除。</x:String>
+  <x:String x:Key="VirtualFolderDuplicateError">虚拟文件夹中已存在同名文件夹。</x:String>
+  <x:String x:Key="VirtualFolderRemoveLinksConfirmTitle">从当前虚拟文件夹移除链接？</x:String>
+  <x:String x:Key="VirtualFolderRemoveLinksConfirmMessageFormat">将从虚拟文件夹「{0}」移除选中的 {1} 个链接引用；仍被收藏夹或其他虚拟文件夹引用的链接会保留，只有引用计数归零的链接才会移入回收站。是否继续？</x:String>
+  <x:String x:Key="ToastLinksRemovedFromVirtualFolderFormat">已移除 {0} 个虚拟文件夹引用，{1} 个链接因引用计数归零移入回收站。</x:String>
+  <x:String x:Key="FolderRemoveLinksConfirmTitle">从当前收藏夹移除链接？</x:String>
+  <x:String x:Key="FolderRemoveLinksConfirmMessageFormat">将从收藏夹「{0}」移除选中的 {1} 个链接；仍被虚拟文件夹引用的链接会保留，只有没有任何引用的链接才会移入回收站。是否继续？</x:String>
+  <x:String x:Key="ToastLinksRemovedFromFolderFormat">已从收藏夹移除 {0} 个链接，{1} 个链接移入回收站。</x:String>
 
   <!-- Data policy: archive, history, trash, import tracking -->
   <x:String x:Key="NavArchived">归档</x:String>
@@ -547,6 +590,11 @@
   <x:String x:Key="TagManagerTargetHint">输入新名称将重命名该标签；输入已有标签的名称则把当前标签合并过去。</x:String>
   <x:String x:Key="TagManagerRenameAction">重命名 / 合并</x:String>
   <x:String x:Key="TagManagerDeleteAction">删除标签</x:String>
+  <x:String x:Key="TagMenuConvertToVirtual">转换为虚拟文件夹</x:String>
+  <x:String x:Key="TagManagerConvertToVirtualAction">转为虚拟文件夹</x:String>
+  <x:String x:Key="TagManagerConvertConfirmTitle">将标签转为虚拟文件夹？</x:String>
+  <x:String x:Key="TagManagerConvertConfirmMessageFormat">将创建以「{0}」命名的虚拟文件夹，把带有该标签的链接以引用计数方式加入其中，并从标签列表移除原标签。链接本身不会被删除。是否继续？</x:String>
+  <x:String x:Key="TagManagerConvertedFormat">已将标签「{0}」转换为虚拟文件夹，关联 {1} 个链接。</x:String>
   <x:String x:Key="TagManagerDeleteOrphans">清理孤立标签</x:String>
   <x:String x:Key="TagManagerNameRequired">请输入新的标签名称或目标标签。</x:String>
   <x:String x:Key="TagManagerSelectRequired">请先选择一个标签。</x:String>
@@ -907,7 +955,7 @@
   <x:String x:Key="ManagerSubtitleSync">配置 GitHub Star / 仓库列表与周刊仓库同步源，浏览暂存链接后再选择合并到书签库。</x:String>
   <x:String x:Key="ManagerTipSync">GitHub 的 Star 列表、仓库列表以及 HelloGitHub / 科技爱好者周刊 / 学习周刊仓库内容都可以作为同步源。GitHub 公开数据无需 Token（配置 Token 可提高限额并同步自己的私有仓库 / 当前账号）；周刊仓库会解析各期内容中的推荐链接，可选择只看 GitHub 仓库，并可设置合并时按期（默认）/ 按年 / 按月 / 平铺分类。同步到的链接先暂存在同步源中，不会自动合并到书签库；可以在每个源中浏览并勾选合并，并设置该源是手动同步还是按间隔自动同步。</x:String>
   <x:String x:Key="ManagerSyncSection">同步源</x:String>
-  <x:String x:Key="ManagerSyncHint">每个同步源会按需或按间隔把 GitHub 列表或周刊仓库内容拉取到独立暂存区，默认不会改动现有书签库；点击“浏览与合并”查看并选择要合并的链接。</x:String>
+  <x:String x:Key="ManagerSyncHint">每个同步源会按需或按间隔把 GitHub 列表或周刊仓库内容拉取到独立暂存区，默认不会改动现有书签库；点击“浏览与合并”查看并选择要合并的链接。合并后的链接放入引用计数的虚拟文件夹，不会移动或重复创建已收藏的链接。</x:String>
   <x:String x:Key="ManagerSyncAdd">添加同步源</x:String>
   <x:String x:Key="ManagerSyncAll">全部立即同步</x:String>
   <x:String x:Key="ManagerSyncEmpty">还没有同步源，点击“添加同步源”同步 GitHub 用户列表或 HelloGitHub / 科技爱好者周刊 / 学习周刊仓库。</x:String>
@@ -928,7 +976,7 @@
   <x:String x:Key="SyncSourceSubtitleRuanyf">科技爱好者周刊 · ruanyf/weekly</x:String>
   <x:String x:Key="SyncSourceSubtitleEryajf">学习周刊 · eryajf/learning-weekly</x:String>
   <x:String x:Key="SyncOnlyGitHubSuffix">只看 GitHub 仓库</x:String>
-  <x:String x:Key="SyncSourceFolderFormat">合并目标收藏夹：{0}</x:String>
+  <x:String x:Key="SyncSourceFolderFormat">目标虚拟文件夹：{0}</x:String>
   <x:String x:Key="SyncSourceFolderNone">不归入收藏夹</x:String>
   <x:String x:Key="SyncModeManual">手动同步</x:String>
   <x:String x:Key="SyncModeAuto">自动同步</x:String>
@@ -983,9 +1031,9 @@
   <x:String x:Key="SyncSourceOwnerHint">可填写任意公开 GitHub 用户名或组织名（也支持 @名称 或主页链接），留空表示使用当前 Token 账号。</x:String>
   <x:String x:Key="SyncSourceNameLabel">显示名称</x:String>
   <x:String x:Key="SyncSourceNameHint">留空会自动使用默认名称。</x:String>
-  <x:String x:Key="SyncSourceFolderLabel">合并目标收藏夹</x:String>
+  <x:String x:Key="SyncSourceFolderLabel">合并目标虚拟文件夹</x:String>
   <x:String x:Key="SyncSourceFolderPlaceholder">例如 GitHub Stars / 我的收藏</x:String>
-  <x:String x:Key="SyncSourceFolderHint">合并暂存链接到书签库时会放入这个收藏夹路径（用 / 分隔层级，留空则不归入收藏夹）；周刊类源还会按下方分类方式创建子文件夹；不会移动书签库中已有的同名链接。</x:String>
+  <x:String x:Key="SyncSourceFolderHint">合并暂存链接时会在虚拟文件夹区域创建这个路径（用 / 分隔层级，留空则默认使用同步源名称）；周刊类源还会按下方分类方式创建子虚拟文件夹。虚拟文件夹使用引用计数共享链接：已收藏的链接不会移动或重复创建，只会被加入虚拟文件夹；删除原收藏夹后虚拟文件夹中的链接仍会保留。</x:String>
   <x:String x:Key="SyncSourceIncludeForks">包含 Fork 的仓库</x:String>
   <x:String x:Key="SyncSourceIncludeForksDesc">同步仓库列表时默认只包含非 Fork 仓库；勾选后也会包含 Fork 仓库。</x:String>
   <x:String x:Key="SyncSourceOnlyGitHub">只看 GitHub 仓库</x:String>
@@ -1009,7 +1057,7 @@
   <x:String x:Key="SyncEditorTokenHint">公开的 GitHub 用户列表和周刊仓库无需 Token（API 每小时 60 次请求，周刊通过仓库压缩包读取）；配置 Token 后限额更高，并可同步自己的私有仓库与当前账号列表。</x:String>
   <x:String x:Key="SyncBrowserWindowTitleFormat">链接同步 · {0}</x:String>
   <x:String x:Key="SyncBrowserSyncButton">立即同步</x:String>
-  <x:String x:Key="SyncBrowserHint">这里显示从 GitHub 列表或周刊仓库同步的暂存链接，不会自动进入书签库。勾选需要的链接后点击“合并所选”，或使用“合并全部未合并”一次性导入；周刊链接会按同步源设置的分类方式放入文件夹；已在书签库中的链接不会重复添加。</x:String>
+  <x:String x:Key="SyncBrowserHint">这里显示从 GitHub 列表或周刊仓库同步的暂存链接，不会自动进入书签库。勾选需要的链接后点击“合并所选”，或使用“合并全部未合并”一次性导入；周刊链接会按同步源设置的分类方式放入虚拟文件夹；已在书签库中的链接不会重复添加，而是共享加入虚拟文件夹（引用计数加一）。</x:String>
   <x:String x:Key="SyncBrowserSearchPlaceholder">搜索标题、描述、期数、栏目、语言或 Topics…</x:String>
   <x:String x:Key="SyncBrowserSelectAll">全选当前</x:String>
   <x:String x:Key="SyncBrowserDeselectAll">取消选择</x:String>
@@ -1024,9 +1072,9 @@
   <x:String x:Key="SyncBrowserFilterInLibrary">书签库已有</x:String>
   <x:String x:Key="SyncBrowserFilterMerged">已合并</x:String>
   <x:String x:Key="SyncBrowserFilterRemoved">源中已移除</x:String>
-  <x:String x:Key="SyncBrowserTargetFolderFormat">合并目标收藏夹：{0}</x:String>
+  <x:String x:Key="SyncBrowserTargetFolderFormat">目标虚拟文件夹：{0}</x:String>
   <x:String x:Key="SyncBrowserStatusPending">待合并</x:String>
-  <x:String x:Key="SyncBrowserStatusInLibrary">书签库已有</x:String>
+  <x:String x:Key="SyncBrowserStatusInLibrary">书签库已有 · 合并后共享</x:String>
   <x:String x:Key="SyncBrowserStatusMerged">已合并</x:String>
   <x:String x:Key="SyncBrowserStatusRemoved">源中已移除</x:String>
   <x:String x:Key="SyncBrowserStarsFormat">★ {0}</x:String>
@@ -1040,8 +1088,8 @@
   <x:String x:Key="SyncBrowserMerging">正在合并到书签库…</x:String>
   <x:String x:Key="SyncBrowserMergeNothing">没有可合并的链接，请先勾选未合并的链接。</x:String>
   <x:String x:Key="SyncBrowserMergeConfirmTitle">合并所选链接？</x:String>
-  <x:String x:Key="SyncBrowserMergeConfirmMessageFormat">将把 {0} 个链接合并到书签库，归入收藏夹「{1}」；已在书签库中的链接不会重复添加，已有链接中相同的会标记为已合并。是否继续？</x:String>
-  <x:String x:Key="SyncBrowserMergeSuccessFormat">已合并 {0} 个新链接，{1} 个已在书签库中标记为已合并，跳过 {2} 个。</x:String>
+  <x:String x:Key="SyncBrowserMergeConfirmMessageFormat">将把 {0} 个链接合并到书签库的虚拟文件夹「{1}」；已在书签库中的链接不会重复添加，而是共享加入虚拟文件夹并增加引用计数。是否继续？</x:String>
+  <x:String x:Key="SyncBrowserMergeSuccessFormat">已合并 {0} 个新链接，{1} 个已有链接共享加入虚拟文件夹，跳过 {2} 个。</x:String>
   <x:String x:Key="SnapshotKindAutoSync">同步合并前自动</x:String>
   <x:String x:Key="SnapshotLabelBeforeMerge">同步合并前自动快照</x:String>
   <x:String x:Key="ToastAutoSyncDoneFormat">已自动同步 {0} 个源，新增 {1} 条暂存链接（数据管理 → 链接同步）。</x:String>

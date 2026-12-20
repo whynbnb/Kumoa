@@ -45,6 +45,7 @@ public sealed partial class LinkRepository
         // Soft-deleted rows are invisible to every normal query/update/delete.
         _fsql.GlobalFilter.Apply<LinkEntity>(SoftDeleteFilter, l => !l.IsDeleted);
         _fsql.GlobalFilter.Apply<FolderEntity>(SoftDeleteFilter, f => !f.IsDeleted);
+        _fsql.GlobalFilter.Apply<VirtualFolderEntity>(SoftDeleteFilter, f => !f.IsDeleted);
         _fsql.GlobalFilter.Apply<SyncSourceEntity>(SoftDeleteFilter, s => !s.IsDeleted);
         _fsql.GlobalFilter.Apply<SyncItemEntity>(SoftDeleteFilter, i => !i.IsDeleted);
     }
@@ -71,6 +72,8 @@ public sealed partial class LinkRepository
                 typeof(TagEntity),
                 typeof(LinkTagEntity),
                 typeof(FolderEntity),
+                typeof(VirtualFolderEntity),
+                typeof(VirtualFolderLinkEntity),
                 typeof(AnalysisHistoryEntity),
                 typeof(PageSnapshotEntity),
                 typeof(ImportSourceEntity),
@@ -107,9 +110,13 @@ public sealed partial class LinkRepository
             .ConfigureAwait(false);
 
         var tagsByLink = await LoadTagsByLinkAsync(ct).ConfigureAwait(false);
+        var virtualSnapshot = await LoadVirtualFolderSnapshotAsync(ct).ConfigureAwait(false);
 
         return entities
-            .Select(entity => ToRecord(entity, tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : []))
+            .Select(entity => ToRecord(
+                entity,
+                tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : [],
+                virtualSnapshot))
             .ToList();
     }
 
@@ -288,6 +295,40 @@ public sealed partial class LinkRepository
                             Source = tag.Source,
                         }).ExecuteAffrows();
                     }
+
+                    // Transfer reference-counted virtual folder memberships to the target link so
+                    // cleanup collisions keep shared collections alive.
+                    var sourceMemberships = _fsql.Select<VirtualFolderLinkEntity>()
+                        .Where(m => m.LinkId == linkId)
+                        .ToList();
+                    var targetFolderIds = _fsql.Select<VirtualFolderLinkEntity>()
+                        .Where(m => m.LinkId == existing.Id)
+                        .ToList()
+                        .Select(m => m.VirtualFolderId)
+                        .ToHashSet(StringComparer.Ordinal);
+                    var addedShares = 0;
+                    foreach (var membership in sourceMemberships)
+                    {
+                        if (targetFolderIds.Contains(membership.VirtualFolderId))
+                            continue;
+                        _fsql.Update<VirtualFolderLinkEntity>()
+                            .Set(m => m.LinkId, existing.Id)
+                            .Where(m => m.VirtualFolderId == membership.VirtualFolderId && m.LinkId == linkId)
+                            .ExecuteAffrows();
+                        targetFolderIds.Add(membership.VirtualFolderId);
+                        addedShares++;
+                    }
+                    if (addedShares > 0)
+                    {
+                        existing.HasBaseReference ??= true;
+                        existing.ReferenceCount = Math.Max(0, existing.ReferenceCount ?? ((existing.HasBaseReference ?? true) ? 1 : 0)) + addedShares;
+                        _fsql.Update<LinkEntity>()
+                            .Set(l => l.ReferenceCount, existing.ReferenceCount)
+                            .Set(l => l.HasBaseReference, existing.HasBaseReference)
+                            .Where(l => l.Id == existing.Id)
+                            .ExecuteAffrows();
+                    }
+                    _fsql.Delete<VirtualFolderLinkEntity>().Where(m => m.LinkId == linkId).ExecuteAffrows();
 
                     // Soft delete via AOP: the source link stays in the trash with its tag rows.
                     _fsql.Delete<LinkEntity>().Where(l => l.Id == linkId).ExecuteAffrows();
@@ -482,9 +523,13 @@ public sealed partial class LinkRepository
             .ConfigureAwait(false);
 
         var tagsByLink = await LoadTagsByLinkAsync(ct).ConfigureAwait(false);
+        var virtualSnapshot = await LoadVirtualFolderSnapshotAsync(ct).ConfigureAwait(false);
 
         return entities
-            .Select(entity => ToRecord(entity, tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : []))
+            .Select(entity => ToRecord(
+                entity,
+                tagsByLink.TryGetValue(entity.Id, out var linkTagNames) ? linkTagNames : [],
+                virtualSnapshot))
             .ToList();
     }
 
@@ -539,7 +584,8 @@ public sealed partial class LinkRepository
                 .ToList();
         }
 
-        return ToRecord(entity, tags);
+        var virtualSnapshot = await LoadVirtualFolderSnapshotAsync(ct).ConfigureAwait(false);
+        return ToRecord(entity, tags, virtualSnapshot);
     }
 
     public async Task<IReadOnlyList<FolderRecord>> GetFoldersAsync(CancellationToken ct = default)
@@ -559,7 +605,7 @@ public sealed partial class LinkRepository
     {
         var entities = await _fsql.Select<FolderEntity>()
             .DisableGlobalFilter(SoftDeleteFilter)
-            .Where(f => f.IsDeleted)
+            .Where(f => f.IsDeleted && (f.DeletedBatchId == null || f.DeletedBatchId != VirtualConversionBatchId))
             .OrderByDescending(f => f.DeletedAtUtc)
             .OrderBy(f => f.Path)
             .ToListAsync(ct)
@@ -584,6 +630,9 @@ public sealed partial class LinkRepository
             .ConfigureAwait(false);
         var tagEntities = await _fsql.Select<TagEntity>().ToListAsync(ct).ConfigureAwait(false);
         var linkTagEntities = await _fsql.Select<LinkTagEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var virtualFolderEntities = await _fsql.Select<VirtualFolderEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var virtualFolderLinkEntities = await _fsql.Select<VirtualFolderLinkEntity>().ToListAsync(ct).ConfigureAwait(false);
+        var virtualSnapshot = BuildVirtualFolderSnapshot(virtualFolderEntities, virtualFolderLinkEntities);
 
         var tagNames = tagEntities.ToDictionary(t => t.Id, t => t.Name);
         var assignmentsByLink = linkTagEntities
@@ -624,6 +673,36 @@ public sealed partial class LinkRepository
             });
         }
 
+        foreach (var entity in virtualFolderEntities
+                     .OrderBy(f => f.ParentId)
+                     .ThenBy(f => f.SortOrder)
+                     .ThenBy(f => f.Name, StringComparer.Ordinal))
+        {
+            backup.VirtualFolders.Add(new BackupVirtualFolder
+            {
+                Id = entity.Id,
+                ParentId = entity.ParentId,
+                Name = entity.Name,
+                SortOrder = entity.SortOrder,
+                Depth = entity.Depth,
+                ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+            });
+        }
+
+        var activeVirtualFolders = virtualFolderEntities.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var activeLinkIds = linkEntities.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var membership in virtualFolderLinkEntities
+                     .Where(m => activeVirtualFolders.Contains(m.VirtualFolderId) && activeLinkIds.Contains(m.LinkId)))
+        {
+            backup.VirtualFolderLinks.Add(new BackupVirtualFolderLink
+            {
+                VirtualFolderId = membership.VirtualFolderId,
+                LinkId = membership.LinkId,
+                RefCount = Math.Max(1, membership.RefCount ?? 1),
+                AddedAtUtc = FromDbDate(membership.AddedAtUtc),
+            });
+        }
+
         foreach (var entity in linkEntities)
         {
             var assignments = assignmentsByLink.TryGetValue(entity.Id, out var linkAssignments)
@@ -636,7 +715,7 @@ public sealed partial class LinkRepository
                 .ToList();
             backup.Links.Add(new BackupLink
             {
-                Link = ToRecord(entity, unionTags),
+                Link = ToRecord(entity, unionTags, virtualSnapshot),
                 TagSources = assignments,
             });
         }
@@ -664,9 +743,11 @@ public sealed partial class LinkRepository
                 ct.ThrowIfCancellationRequested();
 
                 _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId != string.Empty).ExecuteAffrows();
+                _fsql.Delete<VirtualFolderLinkEntity>().Where(v => v.VirtualFolderId != string.Empty).ExecuteAffrows();
                 _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => l.Id != string.Empty).ExecuteAffrows();
                 _fsql.Delete<TagEntity>().Where(t => t.Id > 0).ExecuteAffrows();
                 _fsql.Delete<FolderEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(f => f.Id != string.Empty).ExecuteAffrows();
+                _fsql.Delete<VirtualFolderEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(f => f.Id != string.Empty).ExecuteAffrows();
 
                 var now = DateTime.UtcNow;
                 var incoming = new Dictionary<string, BackupFolder>(StringComparer.Ordinal);
@@ -745,6 +826,84 @@ public sealed partial class LinkRepository
                     _fsql.Insert(entity).ExecuteAffrows();
                 }
 
+                // Restore virtual folder hierarchy (same parent-chain resolution as normal folders).
+                var incomingVirtual = new Dictionary<string, BackupVirtualFolder>(StringComparer.Ordinal);
+                foreach (var folder in backup.VirtualFolders ?? [])
+                {
+                    if (string.IsNullOrWhiteSpace(folder.Id) || string.IsNullOrWhiteSpace(folder.Name))
+                        continue;
+                    incomingVirtual[folder.Id] = folder;
+                }
+
+                var resolvedVirtual = new Dictionary<string, VirtualFolderEntity>(StringComparer.Ordinal);
+                var resolvingVirtual = new HashSet<string>(StringComparer.Ordinal);
+                var usedVirtualPathKeys = new HashSet<string>(StringComparer.Ordinal);
+
+                VirtualFolderEntity ResolveVirtual(string id)
+                {
+                    if (resolvedVirtual.TryGetValue(id, out var existing))
+                        return existing;
+                    if (!resolvingVirtual.Add(id))
+                        throw new InvalidDataException("The backup contains a virtual folder cycle.");
+                    var source = incomingVirtual[id];
+                    var parent = incomingVirtual.TryGetValue(source.ParentId, out var parentSource) && parentSource.Id != source.Id
+                        ? ResolveVirtual(parentSource.Id)
+                        : null;
+                    var segments = new List<string>();
+                    if (parent is not null)
+                    {
+                        var parentSegments = new List<string> { parent.Name };
+                        var p = parent.ParentId;
+                        var visited = new HashSet<string>(StringComparer.Ordinal) { parent.Id };
+                        while (!string.IsNullOrEmpty(p) && visited.Add(p) && resolvedVirtual.TryGetValue(p, out var pp))
+                        {
+                            parentSegments.Insert(0, pp.Name);
+                            p = pp.ParentId;
+                        }
+                        segments.AddRange(parentSegments);
+                    }
+                    segments.Add(source.Name.Trim());
+                    var path = FolderPaths.ToDisplay(segments);
+                    var key = FolderPaths.ToKey(segments);
+                    if (!usedVirtualPathKeys.Add(key))
+                        throw new InvalidDataException($"The backup contains duplicate virtual folder path: {path}");
+                    var importedAt = source.ImportedAtUtc == default ? now : ToDbDate(source.ImportedAtUtc);
+                    var entity = new VirtualFolderEntity
+                    {
+                        Id = source.Id,
+                        ParentId = parent?.Id ?? string.Empty,
+                        Name = source.Name.Trim(),
+                        Path = path,
+                        PathKey = key,
+                        ActivePathKey = key,
+                        Depth = segments.Count - 1,
+                        SortOrder = source.SortOrder,
+                        CreatedAtUtc = importedAt,
+                        ImportedAtUtc = importedAt,
+                    };
+                    resolvedVirtual[id] = entity;
+                    resolvingVirtual.Remove(id);
+                    return entity;
+                }
+
+                foreach (var folder in incomingVirtual.Values
+                             .OrderBy(f => f.Depth)
+                             .ThenBy(f => f.SortOrder)
+                             .ThenBy(f => f.Name, StringComparer.Ordinal))
+                    ResolveVirtual(folder.Id);
+
+                foreach (var entity in resolvedVirtual.Values
+                             .OrderBy(f => f.Depth)
+                             .ThenBy(f => f.SortOrder)
+                             .ThenBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    _fsql.Insert(entity).ExecuteAffrows();
+                }
+
+                var incomingVirtualLinks = (backup.VirtualFolderLinks ?? [])
+                    .GroupBy(l => l.LinkId, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
                 var foldersByPathKey = resolved.Values.ToDictionary(f => f.PathKey, f => f, StringComparer.Ordinal);
                 var seenLinkIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -757,11 +916,14 @@ public sealed partial class LinkRepository
                     if (!UrlNormalizer.TryNormalize(source.Url, out var normalized, out var uri) || uri is null)
                         continue;
 
+                    var backupLinkId = source.Id ?? string.Empty;
                     source.Id = string.IsNullOrWhiteSpace(source.Id) || !seenLinkIds.Add(source.Id)
                         ? Guid.NewGuid().ToString("N")
                         : source.Id;
                     if (!seenLinkIds.Contains(source.Id))
                         seenLinkIds.Add(source.Id);
+                    source.VirtualFolderIds = [];
+                    source.VirtualFolderPaths = [];
                     source.Url = uri.ToString();
                     source.NormalizedUrl = normalized;
                     source.Domain = string.IsNullOrWhiteSpace(source.Domain) ? UrlNormalizer.GetDomain(source.Url) : source.Domain;
@@ -779,7 +941,31 @@ public sealed partial class LinkRepository
                     source.FolderId = folder?.Id ?? string.Empty;
                     source.FolderPath = folder?.Path ?? string.Empty;
 
+                    var membershipEntries = backupLinkId.Length > 0 &&
+                                            incomingVirtualLinks.TryGetValue(backupLinkId, out var foundEntries)
+                        ? foundEntries
+                        : [];
+                    var validMemberships = membershipEntries
+                        .Where(m => resolvedVirtual.ContainsKey(m.VirtualFolderId))
+                        .GroupBy(m => m.VirtualFolderId, StringComparer.Ordinal)
+                        .Select(g => g.First())
+                        .ToList();
+                    if (validMemberships.Count == 0 && source.HasBaseReference == false)
+                        source.HasBaseReference = true;
+                    if (validMemberships.Count > 0 && source.ReferenceCount < 1)
+                        source.ReferenceCount = 1;
                     _fsql.Insert(ToEntity(source)).ExecuteAffrows();
+
+                    foreach (var membership in validMemberships)
+                    {
+                        _fsql.Insert(new VirtualFolderLinkEntity
+                        {
+                            VirtualFolderId = membership.VirtualFolderId,
+                            LinkId = source.Id,
+                            RefCount = Math.Max(1, membership.RefCount),
+                            AddedAtUtc = membership.AddedAtUtc == default ? now : ToDbDate(membership.AddedAtUtc),
+                        }).ExecuteAffrows();
+                    }
 
                     var assignments = (backupLink.TagSources ?? [])
                         .Where(a => !string.IsNullOrWhiteSpace(a.Tag))
@@ -963,20 +1149,45 @@ public sealed partial class LinkRepository
 
                 var folderIds = GetDescendantIds(entities, folderId);
                 folderIds.Add(folderId);
-                var linkIds = _fsql.Select<LinkEntity>()
-                    .ToList(l => new { l.Id, l.FolderId })
+                var links = _fsql.Select<LinkEntity>()
+                    .ToList()
                     .Where(l => l.FolderId is not null && folderIds.Contains(l.FolderId))
-                    .Select(l => l.Id)
-                    .Distinct(StringComparer.Ordinal)
                     .ToList();
+                var trashIds = new List<string>();
+                foreach (var link in links)
+                {
+                    var next = link.HasBaseReference == false
+                        ? Math.Max(0, link.ReferenceCount ?? 0)
+                        : ReleaseReferencesCore(link, 1);
+                    if (next <= 0)
+                    {
+                        _fsql.Update<LinkEntity>()
+                            .Set(l => l.ReferenceCount, 0)
+                            .Set(l => l.HasBaseReference, false)
+                            .Where(l => l.Id == link.Id)
+                            .ExecuteAffrows();
+                        trashIds.Add(link.Id);
+                        continue;
+                    }
+
+                    // The link is still referenced by a virtual folder (or another reference): detach
+                    // only from the deleted normal folder and keep it active.
+                    _fsql.Update<LinkEntity>()
+                        .Set(l => l.FolderId, (string?)null)
+                        .Set(l => l.FolderPath, string.Empty)
+                        .Set(l => l.ReferenceCount, next)
+                        .Set(l => l.HasBaseReference, false)
+                        .Where(l => l.Id == link.Id)
+                        .ExecuteAffrows();
+                }
 
                 // FreeSql AOP rewrites both DELETE statements into soft-delete UPDATEs sharing the
                 // current write batch. Link/tag associations are kept so restored links keep tags.
-                if (linkIds.Count > 0)
-                    _fsql.Delete<LinkEntity>().Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
+                if (trashIds.Count > 0)
+                    _fsql.Delete<LinkEntity>().Where(l => trashIds.Contains(l.Id)).ExecuteAffrows();
                 _fsql.Delete<FolderEntity>().Where(f => folderIds.Contains(f.Id)).ExecuteAffrows();
                 foldersDeleted = folderIds.Count;
-                linksDeleted = linkIds.Count;
+                linksDeleted = trashIds.Count;
             });
             return new FolderDeleteResult(foldersDeleted, linksDeleted);
         }, ct).ConfigureAwait(false);
@@ -1367,6 +1578,11 @@ public sealed partial class LinkRepository
                 var folderState = new FolderWriteState(_fsql);
                 var segments = FolderPaths.FromLegacyPath(folderPath);
                 var folder = folderState.EnsureChain(segments, DateTime.UtcNow);
+                if (folder is not null && entity.HasBaseReference == false)
+                {
+                    entity.HasBaseReference = true;
+                    entity.ReferenceCount = Math.Max(0, entity.ReferenceCount ?? 0) + 1;
+                }
 
                 entity.Url = uri.ToString();
                 entity.NormalizedUrl = normalized;
@@ -1511,9 +1727,14 @@ public sealed partial class LinkRepository
         {
             _fsql.Ado.Transaction(() =>
             {
-                // Soft delete via FreeSql AOP: rows and their tag assignments stay in the database
-                // (moved to trash) and can be restored later. Orphan tags are cleaned only by an
-                // explicit CompactAsync call.
+                // Explicit global delete releases every virtual folder membership first, then moves
+                // the link to the trash via the soft-delete AOP. Tags stay for restoration.
+                _fsql.Delete<VirtualFolderLinkEntity>().Where(m => idList.Contains(m.LinkId)).ExecuteAffrows();
+                _fsql.Update<LinkEntity>()
+                    .Set(l => l.ReferenceCount, 0)
+                    .Set(l => l.HasBaseReference, false)
+                    .Where(l => idList.Contains(l.Id))
+                    .ExecuteAffrows();
                 _fsql.Delete<LinkEntity>().Where(l => idList.Contains(l.Id)).ExecuteAffrows();
             });
         }, ct).ConfigureAwait(false);
@@ -1542,21 +1763,27 @@ public sealed partial class LinkRepository
                         ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
                 }
 
-                if (folder is null)
+                var links = _fsql.Select<LinkEntity>().Where(l => idList.Contains(l.Id)).ToList();
+                foreach (var link in links)
                 {
-                    moved = _fsql.Update<LinkEntity>()
-                        .Set(l => l.FolderId, (string?)null)
-                        .Set(l => l.FolderPath, string.Empty)
-                        .Where(l => idList.Contains(l.Id))
+                    var baseRef = link.HasBaseReference ?? true;
+                    var refCount = link.ReferenceCount ?? (baseRef ? 1 : 0);
+                    // Moving a virtual-only link into a normal folder (or explicitly to unfiled)
+                    // gives it its own library reference in addition to virtual folder shares.
+                    if (!baseRef)
+                    {
+                        baseRef = true;
+                        refCount = Math.Max(0, refCount) + 1;
+                    }
+
+                    _fsql.Update<LinkEntity>()
+                        .Set(l => l.FolderId, folder is null ? null : folder.Id)
+                        .Set(l => l.FolderPath, folder?.Path ?? string.Empty)
+                        .Set(l => l.ReferenceCount, refCount)
+                        .Set(l => l.HasBaseReference, baseRef)
+                        .Where(l => l.Id == link.Id)
                         .ExecuteAffrows();
-                }
-                else
-                {
-                    moved = _fsql.Update<LinkEntity>()
-                        .Set(l => l.FolderId, folder.Id)
-                        .Set(l => l.FolderPath, folder.Path)
-                        .Where(l => idList.Contains(l.Id))
-                        .ExecuteAffrows();
+                    moved++;
                 }
             });
             return moved;
@@ -1878,6 +2105,10 @@ public sealed partial class LinkRepository
                     entity.DeletedAtUtc = null;
                     entity.DeletedBatchId = null;
                     entity.ActiveUrlKey = entity.NormalizedUrl;
+                    entity.HasBaseReference = true;
+                    entity.ReferenceCount = 1 + (int)_fsql.Select<VirtualFolderLinkEntity>()
+                        .Where(m => m.LinkId == entity.Id)
+                        .Count();
                     _fsql.Update<LinkEntity>()
                         .DisableGlobalFilter(SoftDeleteFilter)
                         .SetSource(entity)
@@ -1907,7 +2138,9 @@ public sealed partial class LinkRepository
                     .DisableGlobalFilter(SoftDeleteFilter)
                     .ToList();
                 var target = allFolders.FirstOrDefault(f =>
-                                string.Equals(f.Id, folderId, StringComparison.Ordinal) && f.IsDeleted)
+                                string.Equals(f.Id, folderId, StringComparison.Ordinal) &&
+                                f.IsDeleted &&
+                                !string.Equals(f.DeletedBatchId ?? string.Empty, VirtualConversionBatchId, StringComparison.Ordinal))
                             ?? throw new InvalidOperationException("FOLDER_NOT_FOUND");
 
                 var subtree = new HashSet<string>(StringComparer.Ordinal);
@@ -1976,6 +2209,10 @@ public sealed partial class LinkRepository
                     link.DeletedAtUtc = null;
                     link.DeletedBatchId = null;
                     link.ActiveUrlKey = link.NormalizedUrl;
+                    link.HasBaseReference = true;
+                    link.ReferenceCount = 1 + (int)_fsql.Select<VirtualFolderLinkEntity>()
+                        .Where(m => m.LinkId == link.Id)
+                        .Count();
                     _fsql.Update<LinkEntity>()
                         .DisableGlobalFilter(SoftDeleteFilter)
                         .SetSource(link)
@@ -2004,6 +2241,7 @@ public sealed partial class LinkRepository
                 if (entity is null)
                     return;
                 _fsql.Delete<LinkTagEntity>().Where(lt => lt.LinkId == id).ExecuteAffrows();
+                _fsql.Delete<VirtualFolderLinkEntity>().Where(m => m.LinkId == id).ExecuteAffrows();
                 _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => l.Id == id).ExecuteAffrows();
                 purged = true;
             });
@@ -2039,6 +2277,7 @@ public sealed partial class LinkRepository
                 if (linkIds.Count > 0)
                 {
                     _fsql.Delete<LinkTagEntity>().Where(lt => linkIds.Contains(lt.LinkId)).ExecuteAffrows();
+                    _fsql.Delete<VirtualFolderLinkEntity>().Where(m => linkIds.Contains(m.LinkId)).ExecuteAffrows();
                     _fsql.Delete<LinkEntity>().DisableGlobalFilter(SoftDeleteFilter).Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
                 }
 
@@ -2092,6 +2331,24 @@ public sealed partial class LinkRepository
                     .DisableGlobalFilter(SoftDeleteFilter)
                     .Where(f => f.IsDeleted)
                     .ExecuteAffrows();
+                foldersPurged += _fsql.Delete<VirtualFolderEntity>()
+                    .DisableGlobalFilter(SoftDeleteFilter)
+                    .Where(f => f.IsDeleted)
+                    .ExecuteAffrows();
+
+                // Remove virtual folder memberships pointing at no remaining link/folder.
+                var remainingLinkIds = _fsql.Select<LinkEntity>().ToList(l => l.Id).ToHashSet(StringComparer.Ordinal);
+                var remainingVirtualFolderIds = _fsql.Select<VirtualFolderEntity>().ToList(f => f.Id).ToHashSet(StringComparer.Ordinal);
+                var orphanMemberships = _fsql.Select<VirtualFolderLinkEntity>()
+                    .ToList()
+                    .Where(m => !remainingLinkIds.Contains(m.LinkId) || !remainingVirtualFolderIds.Contains(m.VirtualFolderId))
+                    .ToList();
+                foreach (var orphan in orphanMemberships)
+                {
+                    _fsql.Delete<VirtualFolderLinkEntity>()
+                        .Where(m => m.VirtualFolderId == orphan.VirtualFolderId && m.LinkId == orphan.LinkId)
+                        .ExecuteAffrows();
+                }
 
                 // Remove tag associations that point at no remaining link.
                 var activeLinkIds = _fsql.Select<LinkEntity>().ToList(l => l.Id).ToHashSet(StringComparer.Ordinal);
@@ -2283,6 +2540,7 @@ public sealed partial class LinkRepository
                     .ToList(l => l.Id);
                 if (linkIds.Count > 0)
                 {
+                    _fsql.Delete<VirtualFolderLinkEntity>().Where(m => linkIds.Contains(m.LinkId)).ExecuteAffrows();
                     // Soft delete through the FreeSql AOP; the whole undo shares one DeletedBatchId.
                     linksRemoved = _fsql.Delete<LinkEntity>().Where(l => linkIds.Contains(l.Id)).ExecuteAffrows();
                 }
@@ -2848,6 +3106,8 @@ public sealed partial class LinkRepository
             Category = link.Category,
             FolderId = string.IsNullOrEmpty(link.FolderId) ? null : link.FolderId,
             FolderPath = link.FolderPath,
+            ReferenceCount = link.ReferenceCount,
+            HasBaseReference = link.HasBaseReference,
             SortOrder = link.SortOrder,
             ManualOrder = link.ManualOrder,
             SourceBrowser = link.SourceBrowser,
@@ -2896,8 +3156,13 @@ public sealed partial class LinkRepository
         };
     }
 
-    private static LinkRecord ToRecord(LinkEntity entity, List<string> tags) => new()
+    private static LinkRecord ToRecord(
+        LinkEntity entity,
+        List<string> tags,
+        VirtualFolderSnapshot? virtualSnapshot = null)
     {
+        var record = new LinkRecord
+        {
         Id = entity.Id,
         Url = entity.Url,
         NormalizedUrl = entity.NormalizedUrl,
@@ -2908,6 +3173,8 @@ public sealed partial class LinkRepository
         Category = entity.Category,
         FolderId = entity.FolderId ?? string.Empty,
         FolderPath = entity.FolderPath,
+        ReferenceCount = entity.ReferenceCount ?? ((entity.HasBaseReference ?? true) ? 1 : 0),
+        HasBaseReference = entity.HasBaseReference ?? true,
         SortOrder = entity.SortOrder ?? 0,
         ManualOrder = entity.ManualOrder,
         SourceBrowser = entity.SourceBrowser,
@@ -2954,7 +3221,11 @@ public sealed partial class LinkRepository
         GitHubLatestCommitSha = entity.GitHubLatestCommitSha ?? string.Empty,
         GitHubDmca = entity.GitHubDmca ?? false,
         Tags = [.. tags],
-    };
+        };
+        if (virtualSnapshot is not null)
+            ApplyVirtualFolderInfo(record, entity, virtualSnapshot);
+        return record;
+    }
 
     private static List<GitHubLanguageShare> DeserializeLanguages(string? json)
     {

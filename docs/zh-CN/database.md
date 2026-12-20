@@ -10,13 +10,15 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 | --- | --- | --- | --- |
 | `kumoa_link` | `LinkEntity` | 书签链接、摘要/分类/标签、分析状态、GitHub 元数据、归档、失效链接检测结果、手动排序、导入批次 | 软删除 |
 | `kumoa_folder` | `FolderEntity` | 无限层级收藏夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`） | 软删除 |
+| `kumoa_virtual_folder` | `VirtualFolderEntity` | 独立于普通收藏夹的无限层级虚拟文件夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`） | 软删除（压缩时物理清理） |
+| `kumoa_virtual_folder_link` | `VirtualFolderLinkEntity` | 虚拟文件夹与链接的引用计数成员关系（复合主键 `VirtualFolderId` + `LinkId`、`RefCount` ≥ 1、加入时间） | 成员关系随移除/删除释放，压缩时清理孤立行 |
 | `kumoa_tag` | `TagEntity` | 标签字典（`NormalizedName` 唯一） | 标签管理中删除或显式压缩时清理孤立标签 |
 | `kumoa_link_tag` | `LinkTagEntity` | 链接-标签多对多与来源（`manual` / `imported` / `github` / `llm`） | 关联数据，随标签编辑/删除/彻底删除而移除 |
 | `kumoa_analysis_history` | `AnalysisHistoryEntity` | LLM 分析历史（成功/失败、摘要、分类、标签 JSON、提供商、模型、错误） | 追加日志，不删除 |
 | `kumoa_page_snapshot` | `PageSnapshotEntity` | 网页快照历史（标题、描述、站点名、正文摘录、可读正文 `Content`、抓取时间） | 追加日志，不删除 |
 | `kumoa_import_source` | `ImportSourceEntity` | 被追踪的收藏夹来源（浏览器、文件名、导入次数、上次导入清单 JSON） | 保留 |
 | `kumoa_import_run` | `ImportRunEntity` | 每次导入的结果与差异（新增/移除/移动/重命名，JSON）、新建文件夹、上次清单、撤销时间 | 保留（撤销只软删除其链接与空文件夹） |
-| `kumoa_sync_source` | `SyncSourceEntity` | 链接同步源配置（GitHub 列表或周刊仓库类型、用户/组织、目标收藏夹、手动/自动与间隔、只看 GitHub 仓库、周刊文件夹分类方式、上次同步状态与新增/移除计数） | 软删除（压缩时物理清理） |
+| `kumoa_sync_source` | `SyncSourceEntity` | 链接同步源配置（GitHub 列表或周刊仓库类型、用户/组织、目标虚拟文件夹路径、手动/自动与间隔、只看 GitHub 仓库、周刊分类方式、上次同步状态与新增/移除计数） | 软删除（压缩时物理清理） |
 | `kumoa_sync_item` | `SyncItemEntity` | 从同步源拉取的暂存链接与元数据（是否仍在源中、排序、周刊期数/栏目/年月、合并到的链接 `MergedLinkId`、首次/最近出现时间） | 软删除（压缩时物理清理） |
 
 ### 关键字段
@@ -29,31 +31,33 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - `kumoa_link.GitHubDmca`（可空布尔列）：GitHub 返回 DMCA 投诉（HTTP 451，`block.reason = dmca`）时置为真，`AnalysisStatus` 设为 `Skipped(4)`，保留所有标签并通过 `kumoa_link_tag` 补充 `DMCA` 标签（来源 `github`）；成功同步仓库信息后清除该标记与 DMCA 标签并恢复为待分析。归档不影响该字段和标签。
 - `kumoa_link.GitHubLatestReleaseTag` / `GitHubLatestReleaseAtUtc`、`GitHubLatestTag` / `GitHubLatestTagAtUtc`、`GitHubLatestCommitAtUtc` / `GitHubLatestCommitSha`：GitHub 仓库活动信息（最新 Release，或在无 Release 时的最新 Tag 及其提交时间；默认分支最新提交时间与 SHA）。活动接口为尽力而为，失败时保留为空且不影响仓库元数据同步；新增列均为可空列，旧库可通过 `SyncStructure` 自动补齐。
 - `kumoa_link.GitHubLanguagesJson`（可空列）：GitHub `/languages` 接口返回的语言字节序列（`[{"Name":"C++","Bytes":...}, ...]`，按字节数降序保存）；接口失败时为空且不影响仓库信息同步。旧库由 `SyncStructure` 自动补列，`NULL` 视为没有语言分布（回退到 `GitHubLanguage` 主要语言显示）。
-- `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接、撤销一次导入）共享一个 `DeletedBatchId`，用于整批恢复。
+- `kumoa_link.ReferenceCount`（可空整数）：链接当前活跃引用总数（普通收藏夹 / 未归类基础引用 + 所有虚拟文件夹成员引用）。`kumoa_link.HasBaseReference`（可空布尔）：链接是否拥有普通收藏夹 / 书签库根引用；仅有同步虚拟文件夹成员的链接为 `false`，加入普通收藏夹或从未归类编辑保存后变为 `true`。`kumoa_virtual_folder_link.RefCount` 为每个虚拟文件夹成员自身维护的引用计数，最小为 1；加入虚拟文件夹时递增链接总引用，移除/删除虚拟文件夹时释放对应引用，只有总引用归零才把链接移入回收站。
+- `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` / `kumoa_virtual_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接、撤销一次导入）共享一个 `DeletedBatchId`，用于整批恢复。由普通收藏夹转换得到的虚拟文件夹会把原普通收藏夹以 `virtual-conversion` 批次软删除并从回收站列表隐藏，避免重复显示。
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。
 - `kumoa_import_source.LastManifestJson`：上一次导入该收藏夹时的完整书签/文件夹清单，用于识别同一来源并计算下一次导入的差异。
 - `kumoa_import_run.CreatedFolderIdsJson` / `PreviousManifestJson` / `ImportIndex` / `UndoneAtUtc`：该次导入新建的文件夹 id 列表、导入前的来源清单、来源内的单调导入序号与撤销时间。
-- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks` / `OnlyGitHubRepos` / `FolderLayout`：同步源类型（`github-stars` / `github-repos` / `hellogithub-weekly` / `ruanyf-weekly` / `eryajf-weekly`）、GitHub 用户名（空表示当前 Token 账号；周刊源固定为空）、合并目标收藏夹、同步方式（`manual` / `auto`）与自动间隔。`OnlyGitHubRepos` 为可空布尔列（旧库自动补列，`NULL` 视为关闭），仅周刊源使用，勾选后只暂存 GitHub 仓库链接；`FolderLayout` 为可空文本列（旧库自动补列，`NULL` / 未知值按周刊默认 `issue` 处理），周刊源可选 `issue`（默认，按期标题每期一个子文件夹）/ `year`（`2026`）/ `month`（`2026-12`）/ `flat`（直接放入目标收藏夹），GitHub 列表源始终按 `flat` 处理；`IncludeForks` 仅用于仓库列表。`LastAttemptAtUtc` 用于自动调度计时与失败退避，`LastSyncAtUtc` 只记录最近一次成功同步，`LastSyncError` 记录上次失败原因，`LastSyncNewCount` / `LastSyncRemovedCount` 记录上次同步的新增与移除数量。
+- `kumoa_sync_source.Kind` / `Owner` / `TargetFolder` / `SyncMode` / `IntervalHours` / `IncludeForks` / `OnlyGitHubRepos` / `FolderLayout`：同步源类型（`github-stars` / `github-repos` / `hellogithub-weekly` / `ruanyf-weekly` / `eryajf-weekly`）、GitHub 用户名（空表示当前 Token 账号；周刊源固定为空）、合并目标虚拟文件夹路径、同步方式（`manual` / `auto`）与自动间隔。`OnlyGitHubRepos` 为可空布尔列（旧库自动补列，`NULL` 视为关闭），仅周刊源使用，勾选后只暂存 GitHub 仓库链接；`FolderLayout` 为可空文本列（旧库自动补列，`NULL` / 未知值按周刊默认 `issue` 处理），周刊源可选 `issue`（默认，按期标题每期一个虚拟子文件夹）/ `year`（`2026`）/ `month`（`2026-12`）/ `flat`（直接放入目标虚拟文件夹），GitHub 列表源始终按 `flat` 处理；`IncludeForks` 仅用于仓库列表。`LastAttemptAtUtc` 用于自动调度计时与失败退避，`LastSyncAtUtc` 只记录最近一次成功同步，`LastSyncError` 记录上次失败原因，`LastSyncNewCount` / `LastSyncRemovedCount` 记录上次同步的新增与移除数量。
 - `kumoa_sync_item.SourceId` / `NormalizedUrl` / `IsInSource` / `SortOrder` / `IssueTitle` / `IssueNumber` / `Section` / `IssueYear` / `IssueMonth` / `MergedLinkId` / `MergedAtUtc`：暂存项所属同步源、规范化 URL、是否仍在远端列表中、远端顺序、周刊期标题 / 期号 / 栏目 / 发布年份与月份（均为可空列，旧库自动补列）、合并到的书签链接以及合并时间。同步刷新按 `(SourceId, NormalizedUrl)` 更新已有项并保留 `MergedLinkId`；远端已删除的项标记 `IsInSource = false` 而不物理删除。读取暂存项时会与活跃链接比对得到 `ExistingLinkId`，因此手动添加或导入的同 URL 链接会被识别为“书签库已有”且不会重复创建。
-- 周刊同步从 `codeload.github.com` 下载默认分支压缩包并仅在内存中解析匹配的 Markdown 期文件，不写入额外表。解析规则兼容旧期直链、跨行 Markdown 链接、括号内含括号的 URL、HelloGitHub 的 `target` 跳转与学习周刊的新旧两种排版，过滤周刊维护相关链接；期日期分别来自 HelloGitHub 的月度期号推算、科技爱好者周刊封面图片路径中的日期、学习周刊 front matter 的 `date`。合并周刊链接时按 `FolderLayout` 在目标收藏夹下解析对应的年份 / 年月 / 期标题子文件夹（期标题会清理文件名非法字符并按 96 字符截断）。
+- 周刊同步从 `codeload.github.com` 下载默认分支压缩包并仅在内存中解析匹配的 Markdown 期文件，不写入额外表。解析规则兼容旧期直链、跨行 Markdown 链接、括号内含括号的 URL、HelloGitHub 的 `target` 跳转与学习周刊的新旧两种排版，过滤周刊维护相关链接；期日期分别来自 HelloGitHub 的月度期号推算、科技爱好者周刊封面图片路径中的日期、学习周刊 front matter 的 `date`。合并周刊链接时按 `FolderLayout` 在目标虚拟文件夹下解析对应的年份 / 年月 / 期标题子虚拟文件夹（期标题会清理文件名非法字符并按 96 字符截断）。合并同步项时：新链接只加入目标虚拟文件夹（无普通收藏夹基础引用）；与书签库已有 URL 冲突时不复制、不移动，而是为已有链接添加目标虚拟文件夹成员并递增引用计数，`SyncMergeResult.Shared` 记录共享合并数量。
 
 ## 软删除（FreeSql AOP）
 
 `src/Kumoa.Core/Storage/SoftDeleteAop.cs` 订阅 `Orm.Aop.CommandBefore`：
 
-1. 捕获所有针对 `kumoa_link` / `kumoa_folder` / `kumoa_sync_source` / `kumoa_sync_item` 的 `DELETE FROM` 语句（无论来自仓库还是直接使用 FreeSql 的 `Delete<T>()`）。
+1. 捕获所有针对 `kumoa_link` / `kumoa_folder` / `kumoa_virtual_folder` / `kumoa_sync_source` / `kumoa_sync_item` 的 `DELETE FROM` 语句（无论来自仓库还是直接使用 FreeSql 的 `Delete<T>()`）。
 2. 将语句改写为 `UPDATE ... SET IsDeleted = 1, DeletedAtUtc = @ts, DeletedBatchId = @batch, Active*Key = NULL WHERE ...`，并保留原有 `WHERE` 条件与参数。
 3. 仓库的每次写操作通过 `RunWriteAsync` 进入一个软删除批次（`AsyncLocal` 上下文），批次 ID 与时间戳对所有被删除的行一致。
-4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)`，以及 `FolderEntity`、`SyncSourceEntity`、`SyncItemEntity` 的同名过滤器确保常规查询、更新、删除自动看不到回收站数据。
+4. `Orm.GlobalFilter.Apply<LinkEntity>("soft_delete", l => !l.IsDeleted)`，以及 `FolderEntity`、`VirtualFolderEntity`、`SyncSourceEntity`、`SyncItemEntity` 的同名过滤器确保常规查询、更新、删除自动看不到回收站数据。
 5. 回收站操作通过 `DisableGlobalFilter("soft_delete")` 读取/恢复已删除行；**彻底的物理删除**（`PurgeLinkAsync`、`PurgeFolderAsync`、`CompactAsync`、备份恢复替换）会在 `BeginBypass()` 作用域内执行，跳过 AOP 改写。
 
 ## 删除、归档与恢复
 
-- **删除链接/文件夹**：软删除，进入回收站；标签关联保留，恢复后标签、摘要、分析结果等不丢失。
+- **删除链接/文件夹**：普通链接与未共享链接软删除进入回收站；与虚拟文件夹共享的链接在删除普通收藏夹或从收藏夹移除时只失去该收藏夹引用并保持活跃（未归类），直到引用计数归零才进入回收站。标签关联保留，恢复后标签、摘要、分析结果等不丢失，并重新获得基础引用。
+- **虚拟文件夹与转换**：`DeleteVirtualFolderAsync` 删除虚拟文件夹子树、释放所有成员引用并只把引用归零的链接移入回收站；`DeleteLinksFromFolderAsync` / `RemoveLinksFromVirtualFolderAsync` 支持按当前范围移除链接引用。`ConvertFolderToVirtualFolderAsync` 保留目录层级地把普通收藏夹转为虚拟文件夹并把链接转为成员；`ConvertTagToVirtualFolderAsync` 以标签名创建根虚拟文件夹、加入所有带该标签的活跃链接并删除标签。`SyncMergeItemsAsync` 新链接仅写入虚拟文件夹，撞车已有链接时加入虚拟文件夹共享引用。
 - **恢复链接**：`RestoreLinksAsync`；若同一 URL 已存在活跃链接，或所在文件夹仍在回收站，则跳过并在结果中计数。
 - **恢复文件夹**：`RestoreFolderAsync`；按 `DeletedBatchId` 恢复该批次中该文件夹子树与其中的链接；若路径与活跃文件夹冲突则抛出 `DUPLICATE_FOLDER`。
 - **彻底删除**：单项 `PurgeLinkAsync` / `PurgeFolderAsync`。
-- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接与文件夹、清理无主标签关联与孤立标签、清理软删除的同步源与暂存项，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。
+- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接、文件夹与虚拟文件夹、清理孤立虚拟文件夹成员关系、无主标签关联与孤立标签、清理软删除的同步源与暂存项，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。完整备份 / 快照的 `VirtualFolders` 与 `VirtualFolderLinks` 字段保存虚拟文件夹树与成员引用计数，恢复时一并还原。
 
 ## 标签管理
 

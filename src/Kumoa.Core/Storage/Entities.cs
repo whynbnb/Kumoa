@@ -67,6 +67,19 @@ public sealed class LinkEntity : ISoftDelete
     [Column(StringLength = 512, IsNullable = false)]
     public string FolderPath { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Total reference count of active containers for this link: the normal folder / unfiled root
+    /// reference plus one for every virtual folder membership. A shared link is kept while any
+    /// reference remains and only moved to the trash when the last reference is released.
+    /// </summary>
+    public int? ReferenceCount { get; set; }
+
+    /// <summary>
+    /// Whether the link owns a normal-library reference (manual/imported link, or a synced link
+    /// placed in a normal folder). Synced links that live only in virtual folders are false.
+    /// </summary>
+    public bool? HasBaseReference { get; set; }
+
     /// <summary>Original import order; nullable only so old databases can be upgraded in place.</summary>
     public int? SortOrder { get; set; }
 
@@ -546,4 +559,71 @@ public sealed class SyncItemEntity : ISoftDelete
 
     [Column(StringLength = 32, IsNullable = true)]
     public string? DeletedBatchId { get; set; }
+}
+
+
+/// <summary>
+/// Hierarchical virtual folder. Virtual folders are kept separate from normal bookmark folders:
+/// their links are shared references (reference counted) rather than exclusive memberships.
+/// </summary>
+[Table(Name = "kumoa_virtual_folder")]
+[Index("idx_kumoa_virtual_folder_path_key", "PathKey")]
+[Index("idx_kumoa_virtual_folder_parent", "ParentId")]
+[Index("idx_kumoa_virtual_folder_sort_order", "SortOrder")]
+[Index("uk_kumoa_virtual_folder_active_path", "ActivePathKey", true)]
+[Index("idx_kumoa_virtual_folder_deleted", "IsDeleted")]
+public sealed class VirtualFolderEntity : ISoftDelete
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string Id { get; set; } = string.Empty;
+
+    [Column(StringLength = 32, IsNullable = false)]
+    public string ParentId { get; set; } = string.Empty;
+
+    [Column(StringLength = 512, IsNullable = false)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Full display path using " / " as separator.</summary>
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string Path { get; set; } = string.Empty;
+
+    [Column(StringLength = 4096, IsNullable = false)]
+    public string PathKey { get; set; } = string.Empty;
+
+    /// <summary>Equal to <see cref="PathKey"/> while active and <c>NULL</c> after a soft delete.</summary>
+    [Column(StringLength = 4096, IsNullable = true)]
+    public string? ActivePathKey { get; set; }
+
+    public int Depth { get; set; }
+    public int SortOrder { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime ImportedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+
+    [Column(StringLength = 32, IsNullable = true)]
+    public string? DeletedBatchId { get; set; }
+}
+
+/// <summary>
+/// Reference-counted membership of a link in a virtual folder. Each membership carries its own
+/// reference (at least 1, stored in <see cref="RefCount"/>) while the link row tracks the total
+/// across the normal library reference and all virtual folder memberships.
+/// </summary>
+[Table(Name = "kumoa_virtual_folder_link")]
+[Index("idx_kumoa_virtual_folder_link_link", "LinkId")]
+[Index("idx_kumoa_virtual_folder_link_folder", "VirtualFolderId")]
+public sealed class VirtualFolderLinkEntity
+{
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string VirtualFolderId { get; set; } = string.Empty;
+
+    [Column(IsPrimary = true, StringLength = 32)]
+    public string LinkId { get; set; } = string.Empty;
+
+    /// <summary>The virtual folder's own reference count for this link (minimum 1).</summary>
+    public int? RefCount { get; set; }
+
+    public DateTime AddedAtUtc { get; set; }
 }

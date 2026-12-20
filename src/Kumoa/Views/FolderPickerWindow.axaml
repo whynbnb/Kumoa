@@ -28,8 +28,12 @@
           <DataTemplate x:DataType="vm:FolderChoiceOption">
             <Grid Margin="{Binding IndentMargin}">
               <StackPanel Orientation="Horizontal" Spacing="7">
-                <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"
-                          Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                <Panel Width="14" Height="14" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"
+                            Foreground="{DynamicResource TextMutedBrush}" IsVisible="{Binding IsNormal}" />
+                  <PathIcon Data="{StaticResource IconVirtualFolder}" Width="14" Height="14"
+                            Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsVirtual}" />
+                </Panel>
                 <TextBlock Text="{Binding DisplayName}" FontSize="13"
                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Tooltip}" />

@@ -582,9 +582,14 @@
                               <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
                                          Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"
                                          VerticalAlignment="Center" />
-                              <Border Grid.Column="1" Classes="badge accent" VerticalAlignment="Center" Margin="8,0,0,0">
-                                <TextBlock Text="{Binding ModeText}" FontSize="11" />
-                              </Border>
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <Border Classes="virtualBadge">
+                                  <TextBlock Text="{DynamicResource VirtualFolderBadge}" />
+                                </Border>
+                                <Border Classes="badge accent" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding ModeText}" FontSize="11" />
+                                </Border>
+                              </StackPanel>
                             </Grid>
                             <TextBlock Classes="caption" Text="{Binding Subtitle}" TextWrapping="Wrap" />
                             <TextBlock Classes="caption" Text="{Binding FolderText}" TextWrapping="Wrap" />

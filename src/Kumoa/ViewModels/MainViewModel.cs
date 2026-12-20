@@ -22,12 +22,15 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly LocalizationService _loc;
     private readonly List<LinkRecord> _allLinks = [];
     private readonly List<FolderRecord> _allFolders = [];
+    private readonly List<VirtualFolderRecord> _allVirtualFolders = [];
     private readonly HashSet<string> _checkedIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedFolderIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsedVirtualFolderIds = new(StringComparer.Ordinal);
 
     private string? _currentLinkId;
     private string _filterKind = "all";
     private string? _folderFilter;
+    private string? _virtualFolderFilter;
     private string? _tagFilter;
     private string? _categoryFilter;
     private string? _domainFilter;
@@ -60,12 +63,14 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(
         AppServices services,
         IReadOnlyList<LinkRecord> initialLinks,
-        IReadOnlyList<FolderRecord>? initialFolders = null)
+        IReadOnlyList<FolderRecord>? initialFolders = null,
+        IReadOnlyList<VirtualFolderRecord>? initialVirtualFolders = null)
     {
         _services = services;
         _loc = services.Localization;
         _allLinks.AddRange(initialLinks);
         _allFolders.AddRange(initialFolders ?? []);
+        _allVirtualFolders.AddRange(initialVirtualFolders ?? []);
 
         _services.SettingsChanged += OnSettingsChanged;
         _services.ProvidersChanged += OnProvidersChanged;
@@ -88,8 +93,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Asks for a destination folder id (empty string = root) or null when cancelled.</summary>
     public Func<string, string, string, Task<string?>>? RequestFolderMoveTarget { get; set; }
 
-    /// <summary>Shows a confirmation dialog for deleting a folder subtree.</summary>
+    /// <summary>Asks for a destination virtual folder id (empty string = virtual root) or null when cancelled.</summary>
+    public Func<string, string, string, Task<string?>>? RequestVirtualFolderMoveTarget { get; set; }
+
+    /// <summary>Asks for a virtual folder to add the selected links to; receives the link count and returns the folder id.</summary>
+    public Func<int, Task<string?>>? RequestAddToVirtualFolder { get; set; }
+
+    /// <summary>Shows a confirmation dialog for deleting a folder subtree or virtual folder.</summary>
     public Func<string, string, Task<bool>>? ConfirmFolderDeleteAsync { get; set; }
+
+    /// <summary>Shows a confirmation dialog before converting a folder or tag to a virtual folder.</summary>
+    public Func<string, string, Task<bool>>? ConfirmConvertFolderAsync { get; set; }
 
     /// <summary>Asks for a destination folder id (empty string = unfiled) for the checked links; null when cancelled.</summary>
     public Func<int, Task<string?>>? RequestLinkMoveTarget { get; set; }
@@ -122,6 +136,7 @@ public sealed partial class MainViewModel : ObservableObject
     public BulkObservableCollection<LinkItemViewModel> Links { get; } = [];
     public ObservableCollection<AnalysisBatchItemViewModel> BatchItems { get; } = [];
     public BulkObservableCollection<FolderOptionViewModel> Folders { get; } = [];
+    public BulkObservableCollection<VirtualFolderOptionViewModel> VirtualFolders { get; } = [];
     public BulkObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> CategoryFilters { get; } = [];
@@ -205,7 +220,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     // Sidebar selections (library views, folders and tags) are mutually exclusive: a folder or tag
     // selection clears the library filter, so exactly one sidebar row is highlighted at a time.
-    private bool SidebarCustomSelected => _folderFilter is not null || _tagFilter is not null;
+    private bool SidebarCustomSelected =>
+        _folderFilter is not null || _virtualFolderFilter is not null || _tagFilter is not null;
 
     public bool IsAllSelected => !SidebarCustomSelected && _filterKind == "all";
     public bool IsPendingSelected => !SidebarCustomSelected && _filterKind == "pending";
@@ -224,6 +240,12 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var folderIds = GetFolderSubtreeIds(_folderFilter);
             query = query.Where(l => !l.IsArchived && folderIds.Contains(l.FolderId));
+        }
+        else if (_virtualFolderFilter is not null)
+        {
+            var virtualFolderIds = GetVirtualFolderSubtreeIds(_virtualFolderFilter);
+            query = query.Where(l => !l.IsArchived &&
+                l.VirtualFolderIds.Any(virtualFolderIds.Contains));
         }
         else if (_tagFilter is not null)
         {
@@ -357,10 +379,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasFolders => _allFolders.Count > 0;
     public bool HasNoFolders => _allFolders.Count == 0;
+    public bool HasVirtualFolders => VirtualFolders.Count > 0;
+    public bool HasNoVirtualFolders => VirtualFolders.Count == 0;
     public bool HasTags => Tags.Count > 0;
     public bool HasNoTags => Tags.Count == 0;
 
     public bool HasFolderFilter => _folderFilter is not null;
+    public bool HasVirtualFolderFilter => _virtualFolderFilter is not null;
     public bool HasTagFilter => _tagFilter is not null;
     public bool HasCategoryFilter => _categoryFilter is not null;
     public bool HasDomainFilter => _domainFilter is not null;
@@ -372,7 +397,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasAdvancedExcludeFilter => _advancedExcludeFolderIds.Count > 0;
     public bool HasAdvancedFolderFilter => HasAdvancedIncludeFilter || HasAdvancedExcludeFilter;
     public int AdvancedFilterCount => _advancedIncludeFolderIds.Count + _advancedExcludeFolderIds.Count;
-    public bool HasAnyExtraFilters => HasFolderFilter || HasTagFilter || HasCategoryFilter || HasDomainFilter || HasStatusFilter || HasGitHubEnrichedFilter || HasAdvancedFolderFilter;
+    public bool HasAnyExtraFilters => HasFolderFilter || HasVirtualFolderFilter || HasTagFilter || HasCategoryFilter || HasDomainFilter || HasStatusFilter || HasGitHubEnrichedFilter || HasAdvancedFolderFilter;
     public string CategoryFilterText => _loc.Format("FilterCategoryChipPrefix", _categoryFilter ?? string.Empty);
     public string DomainFilterText => _loc.Format("FilterDomainChipPrefix", _domainFilter ?? string.Empty);
     public string StatusFilterText => _loc.Format(
@@ -409,6 +434,11 @@ public sealed partial class MainViewModel : ObservableObject
         : _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Path
           ?? _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal))?.Name
           ?? string.Empty;
+    public string VirtualFolderFilterText => _virtualFolderFilter is null
+        ? string.Empty
+        : _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal))?.Path
+          ?? _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal))?.Name
+          ?? string.Empty;
     public string TagFilterText => _tagFilter ?? string.Empty;
 
     public string HeaderTitle
@@ -420,6 +450,12 @@ public sealed partial class MainViewModel : ObservableObject
                 var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal));
                 if (folder is not null)
                     return folder.Name;
+            }
+            if (_virtualFolderFilter is not null)
+            {
+                var virtualFolder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal));
+                if (virtualFolder is not null)
+                    return virtualFolder.Name;
             }
             if (_tagFilter is not null)
                 return "#" + _tagFilter;
@@ -718,9 +754,12 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedCountText));
         OnPropertyChanged(nameof(HasFolders));
         OnPropertyChanged(nameof(HasNoFolders));
+        OnPropertyChanged(nameof(HasVirtualFolders));
+        OnPropertyChanged(nameof(HasNoVirtualFolders));
         OnPropertyChanged(nameof(HasTags));
         OnPropertyChanged(nameof(HasNoTags));
         OnPropertyChanged(nameof(HasFolderFilter));
+        OnPropertyChanged(nameof(HasVirtualFolderFilter));
         OnPropertyChanged(nameof(HasTagFilter));
         OnPropertyChanged(nameof(HasCategoryFilter));
         OnPropertyChanged(nameof(HasDomainFilter));
@@ -738,6 +777,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(AdvancedExcludeFilterTooltip));
         OnPropertyChanged(nameof(HasAnyExtraFilters));
         OnPropertyChanged(nameof(FolderFilterText));
+        OnPropertyChanged(nameof(VirtualFolderFilterText));
         OnPropertyChanged(nameof(TagFilterText));
         OnPropertyChanged(nameof(CategoryFilterText));
         OnPropertyChanged(nameof(DomainFilterText));
@@ -774,6 +814,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshFilterOptions()
     {
         RefreshFolderOptions();
+        RefreshVirtualFolderOptions();
         RefreshTagOptions();
         NotifyFilterFlags();
     }
@@ -835,7 +876,8 @@ public sealed partial class MainViewModel : ObservableObject
                         CreateSubfolderAsync,
                         RenameFolderAsync,
                         MoveFolderAsync,
-                        DeleteFolderAsync)));
+                        DeleteFolderAsync,
+                        ConvertFolderToVirtualAsync)));
                 if (hasChildren && isExpanded)
                     AppendFolders(folder.Id, depth + 1);
             }
@@ -882,6 +924,118 @@ public sealed partial class MainViewModel : ObservableObject
             folder.Count = folderCounts.GetValueOrDefault(folder.Key);
         foreach (var folder in AdvancedFolders)
             folder.Count = folderCounts.GetValueOrDefault(folder.Key);
+    }
+
+    private Dictionary<string, List<VirtualFolderRecord>> GetVirtualFolderChildren()
+        => _allVirtualFolders
+            .GroupBy(f => f.ParentId ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .OrderBy(f => f.SortOrder)
+                    .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList(),
+                StringComparer.Ordinal);
+
+    private HashSet<string> GetVirtualFolderSubtreeIds(string folderId)
+    {
+        var childrenByParent = GetVirtualFolderChildren();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(folderId);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!ids.Add(current))
+                continue;
+            if (childrenByParent.TryGetValue(current, out var children))
+            {
+                foreach (var child in children)
+                    pending.Push(child.Id);
+            }
+        }
+        return ids;
+    }
+
+    private Dictionary<string, int> ComputeVirtualFolderCounts()
+    {
+        var childrenByParent = GetVirtualFolderChildren();
+        var directCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var link in _allLinks)
+        {
+            foreach (var folderId in link.VirtualFolderIds.Distinct(StringComparer.Ordinal))
+                directCounts[folderId] = directCounts.GetValueOrDefault(folderId) + 1;
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        int CountFor(string folderId)
+        {
+            if (counts.TryGetValue(folderId, out var cached))
+                return cached;
+            var total = directCounts.GetValueOrDefault(folderId);
+            if (childrenByParent.TryGetValue(folderId, out var children))
+            {
+                foreach (var child in children)
+                    total += CountFor(child.Id);
+            }
+            counts[folderId] = total;
+            return total;
+        }
+
+        foreach (var folder in _allVirtualFolders)
+            CountFor(folder.Id);
+        return counts;
+    }
+
+    private void RefreshVirtualFolderOptions()
+    {
+        var childrenByParent = GetVirtualFolderChildren();
+        var folderCounts = ComputeVirtualFolderCounts();
+        var badge = _loc.Get("VirtualFolderBadge");
+        var rows = new List<VirtualFolderOptionViewModel>();
+        void AppendVirtualFolders(string parentId, int depth)
+        {
+            if (!childrenByParent.TryGetValue(parentId, out var children))
+                return;
+            foreach (var folder in children)
+            {
+                var hasChildren = childrenByParent.TryGetValue(folder.Id, out var nested) && nested.Count > 0;
+                var isExpanded = !_collapsedVirtualFolderIds.Contains(folder.Id);
+                rows.Add(new VirtualFolderOptionViewModel(
+                    folder.Id,
+                    folder.Name,
+                    folder.Path,
+                    depth,
+                    folderCounts.GetValueOrDefault(folder.Id),
+                    string.Equals(_virtualFolderFilter, folder.Id, StringComparison.Ordinal),
+                    hasChildren,
+                    isExpanded,
+                    badge,
+                    new VirtualFolderOptionActions(
+                        ToggleVirtualFolder,
+                        ToggleVirtualFolderExpanded,
+                        CreateVirtualSubfolderAsync,
+                        RenameVirtualFolderAsync,
+                        MoveVirtualFolderAsync,
+                        DeleteVirtualFolderAsync,
+                        QuickAddToVirtualFolderAsync)));
+                if (hasChildren && isExpanded)
+                    AppendVirtualFolders(folder.Id, depth + 1);
+            }
+        }
+        AppendVirtualFolders(string.Empty, 0);
+        VirtualFolders.ReplaceAll(rows);
+        OnPropertyChanged(nameof(HasVirtualFolders));
+        OnPropertyChanged(nameof(HasNoVirtualFolders));
+    }
+
+    private void UpdateVirtualFolderCounts()
+    {
+        if (VirtualFolders.Count == 0)
+            return;
+        var counts = ComputeVirtualFolderCounts();
+        foreach (var folder in VirtualFolders)
+            folder.Count = counts.GetValueOrDefault(folder.Key);
     }
 
     private void RefreshTagOptions()
@@ -948,6 +1102,9 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var folder in Folders)
             folder.IsSelected = _folderFilter is not null &&
                                 string.Equals(folder.Key, _folderFilter, StringComparison.Ordinal);
+        foreach (var folder in VirtualFolders)
+            folder.IsSelected = _virtualFolderFilter is not null &&
+                                string.Equals(folder.Key, _virtualFolderFilter, StringComparison.Ordinal);
         foreach (var tag in Tags)
             tag.IsSelected = _tagFilter is not null &&
                              string.Equals(tag.Key, _tagFilter, StringComparison.OrdinalIgnoreCase);
@@ -1151,6 +1308,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _folderFilter = key;
         }
+        _virtualFolderFilter = null;
         _tagFilter = null;
         _filterKind = "all";
         UpdateSidebarSelectionFlags();
@@ -1269,14 +1427,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            var removedLinkIds = _allLinks
-                .Where(l => !string.IsNullOrEmpty(l.FolderId) && subtreeIds.Contains(l.FolderId))
-                .Select(l => l.Id)
-                .ToList();
             var result = await _services.Repository.DeleteFolderAsync(folderId);
-            RemoveLinksFromMemory(removedLinkIds);
             RemoveFoldersFromMemory(subtreeIds);
-            RefreshAfterCollectionMutation();
+            // Reload instead of removing every link in memory: links shared with a virtual folder
+            // stay active while only unshared links move to the trash.
+            await ReloadLinksAsync();
             ShowToast(
                 _loc.Format("ToastFolderDeletedFormat", folder.Name, result.LinksDeleted),
                 actionText: _loc.Get("ToastUndo"),
@@ -1301,11 +1456,276 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private async Task ConvertFolderToVirtualAsync(string folderId)
+    {
+        var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        if (ConfirmConvertFolderAsync is not null &&
+            !await ConfirmConvertFolderAsync(
+                _loc.Get("FolderConvertConfirmTitle"),
+                _loc.Format("FolderConvertConfirmMessageFormat", folder.Path)))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _services.Repository.ConvertFolderToVirtualFolderAsync(folderId);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastFolderConvertedFormat", folder.Path, result.FoldersConverted, result.LinksLinked));
+        }
+        catch (Exception ex)
+        {
+            await ReloadLinksAsync();
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    /// <summary>Converts a tag from the sidebar (or tag manager) into a root virtual folder.</summary>
+    public async Task ConvertTagToVirtualFolderAsync(string tagName)
+    {
+        if (string.IsNullOrWhiteSpace(tagName))
+            return;
+        if (ConfirmConvertFolderAsync is not null &&
+            !await ConfirmConvertFolderAsync(
+                _loc.Get("TagManagerConvertConfirmTitle"),
+                _loc.Format("TagManagerConvertConfirmMessageFormat", tagName)))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _services.Repository.ConvertTagToVirtualFolderAsync(tagName);
+            if (string.Equals(_tagFilter, tagName, StringComparison.OrdinalIgnoreCase))
+                _tagFilter = null;
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("TagManagerConvertedFormat", tagName, result.LinksLinked));
+        }
+        catch (Exception ex)
+        {
+            await ReloadLinksAsync();
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private void ToggleVirtualFolder(string key)
+    {
+        if (string.Equals(_virtualFolderFilter, key, StringComparison.Ordinal))
+        {
+            _virtualFolderFilter = null;
+        }
+        else
+        {
+            _virtualFolderFilter = key;
+        }
+        _folderFilter = null;
+        _tagFilter = null;
+        _filterKind = "all";
+        UpdateSidebarSelectionFlags();
+        RebuildView(resetScroll: true);
+    }
+
+    private void ToggleVirtualFolderExpanded(string key)
+    {
+        if (!_collapsedVirtualFolderIds.Add(key))
+            _collapsedVirtualFolderIds.Remove(key);
+        RefreshVirtualFolderOptions();
+    }
+
+    [RelayCommand]
+    private Task CreateRootVirtualFolderAsync() => CreateVirtualFolderCoreAsync(null, string.Empty);
+
+    private Task CreateVirtualSubfolderAsync(string folderId)
+    {
+        var parent = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        return CreateVirtualFolderCoreAsync(folderId, parent?.Path ?? string.Empty);
+    }
+
+    private async Task CreateVirtualFolderCoreAsync(string? parentId, string contextPath)
+    {
+        if (RequestFolderName is null)
+            return;
+        var name = await RequestFolderName(null, contextPath);
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        try
+        {
+            var created = await _services.Repository.AddVirtualFolderAsync(parentId, name.Trim());
+            if (_allVirtualFolders.All(f => !string.Equals(f.Id, created.Id, StringComparison.Ordinal)))
+                _allVirtualFolders.Add(created);
+            if (!string.IsNullOrEmpty(parentId))
+                _collapsedVirtualFolderIds.Remove(parentId);
+            RefreshVirtualFolderOptions();
+            NotifyFilterFlags();
+            ShowToast(_loc.Get("ToastVirtualFolderCreated"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task RenameVirtualFolderAsync(string folderId)
+    {
+        if (RequestFolderName is null)
+            return;
+        var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var name = await RequestFolderName(folder.Name, folder.Path);
+        if (name is null)
+            return;
+        name = name.Trim();
+        if (name.Length == 0 || string.Equals(name, folder.Name, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            await _services.Repository.RenameVirtualFolderAsync(folderId, name);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Get("ToastVirtualFolderRenamed"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task MoveVirtualFolderAsync(string folderId)
+    {
+        if (RequestVirtualFolderMoveTarget is null)
+            return;
+        var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var targetId = await RequestVirtualFolderMoveTarget(folder.Id, folder.Name, folder.Path);
+        if (targetId is null || string.Equals(targetId, folder.ParentId, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            await _services.Repository.MoveVirtualFolderAsync(folderId, targetId);
+            if (!string.IsNullOrEmpty(targetId))
+                _collapsedVirtualFolderIds.Remove(targetId);
+            await ReloadLinksAsync();
+            ShowToast(_loc.Get("ToastVirtualFolderMoved"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    private async Task DeleteVirtualFolderAsync(string folderId)
+    {
+        var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var subtreeIds = GetVirtualFolderSubtreeIds(folderId);
+        var subfolderCount = Math.Max(0, subtreeIds.Count - 1);
+        var linkCount = _allLinks.Count(l => l.VirtualFolderIds.Any(subtreeIds.Contains));
+        if (ConfirmFolderDeleteAsync is not null &&
+            !await ConfirmFolderDeleteAsync(
+                _loc.Get("VirtualFolderDeleteConfirmTitle"),
+                _loc.Format("VirtualFolderDeleteConfirmMessageFormat", folder.Path, subfolderCount, linkCount)))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _services.Repository.DeleteVirtualFolderAsync(folderId);
+            if (_virtualFolderFilter is not null && subtreeIds.Contains(_virtualFolderFilter))
+                _virtualFolderFilter = null;
+            await ReloadLinksAsync();
+            ShowToast(_loc.Format("ToastVirtualFolderDeletedFormat", folder.Name, result.LinksDeleted));
+        }
+        catch (Exception ex)
+        {
+            await ReloadLinksAsync();
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddCheckedToVirtualFolderAsync()
+    {
+        var ids = _checkedIds.ToList();
+        if (ids.Count == 0 || RequestAddToVirtualFolder is null)
+            return;
+        var targetId = await RequestAddToVirtualFolder(ids.Count);
+        if (string.IsNullOrWhiteSpace(targetId))
+            return;
+        await AddLinksToVirtualFolderCoreAsync(ids, targetId);
+    }
+
+    [RelayCommand]
+    private async Task AddSelectedToVirtualFolderAsync()
+    {
+        if (SelectedLink is null || RequestAddToVirtualFolder is null)
+            return;
+        var targetId = await RequestAddToVirtualFolder(1);
+        if (string.IsNullOrWhiteSpace(targetId))
+            return;
+        await AddLinksToVirtualFolderCoreAsync([SelectedLink.Id], targetId);
+    }
+
+    [RelayCommand]
+    public async Task QuickAddToVirtualFolderAsync(string? folderId)
+    {
+        if (string.IsNullOrWhiteSpace(folderId) ||
+            !_allVirtualFolders.Any(f => string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var ids = GetQuickMoveLinkIds();
+        if (ids.Count == 0)
+        {
+            ShowToast(_loc.Get("ToastSelectLinkFirst"), isError: true);
+            return;
+        }
+        await AddLinksToVirtualFolderCoreAsync(ids, folderId);
+    }
+
+    public async Task AddLinksToVirtualFolderAsync(IReadOnlyList<string> ids, string folderId)
+    {
+        var validIds = ids
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => _allLinks.Any(l => string.Equals(l.Id, id, StringComparison.Ordinal)))
+            .ToList();
+        if (validIds.Count == 0)
+            return;
+        await AddLinksToVirtualFolderCoreAsync(validIds, folderId);
+    }
+
+    private async Task AddLinksToVirtualFolderCoreAsync(IReadOnlyList<string> ids, string folderId)
+    {
+        try
+        {
+            var added = await _services.Repository.AddLinksToVirtualFolderAsync(folderId, ids);
+            var selectedId = SelectedLink?.Id;
+            await ReloadLinksAsync(selectedId);
+            var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+            ShowToast(_loc.Format("ToastLinksAddedToVirtualFolderFormat", added, folder?.Path ?? string.Empty));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
     private string FolderErrorMessage(Exception ex) => ex.Message switch
     {
         "DUPLICATE_FOLDER" => _loc.Get("FolderDuplicateError"),
         "CANNOT_MOVE_INTO_SELF" => _loc.Get("FolderMoveInvalidError"),
         "FOLDER_NOT_FOUND" => _loc.Get("FolderNotFoundError"),
+        "VIRTUAL_FOLDER_NOT_FOUND" => _loc.Get("VirtualFolderNotFoundError"),
+        "DUPLICATE_VIRTUAL_FOLDER" => _loc.Get("VirtualFolderDuplicateError"),
+        "TAG_NOT_FOUND" => _loc.Get("TagManagerSelectRequired"),
         _ => ex.Message,
     };
 
@@ -1353,6 +1773,7 @@ public sealed partial class MainViewModel : ObservableObject
             _tagFilter = key;
         }
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _filterKind = "all";
         UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
@@ -1367,6 +1788,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         _filterKind = kind;
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _tagFilter = null;
         UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
@@ -1378,6 +1800,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!HasAnyExtraFilters)
             return;
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
         UpdateSidebarSelectionFlags();
@@ -1392,6 +1815,7 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = false;
         _filterKind = "all";
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
         UpdateSidebarSelectionFlags();
@@ -1403,7 +1827,7 @@ public sealed partial class MainViewModel : ObservableObject
         var tags = link.Tags.Count > 0 ? string.Join(' ', link.Tags) : string.Empty;
         return string.Join('\n',
             link.DisplayTitle, link.Url, link.Summary, link.Description, link.Category,
-            link.FolderPath, link.Domain, tags, link.SourceBrowser,
+            link.FolderPath, string.Join(' ', link.VirtualFolderPaths), link.Domain, tags, link.SourceBrowser,
             link.GitHubOwner, link.GitHubRepo, link.GitHubDescription, link.GitHubLanguage,
             string.Join(' ', link.GitHubLanguages.Select(l => l.Name)),
             string.Join(' ', link.GitHubTopics));
@@ -1433,6 +1857,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var folderIds = GetFolderSubtreeIds(_folderFilter);
             query = query.Where(l => folderIds.Contains(l.FolderId));
+        }
+        if (_virtualFolderFilter is not null)
+        {
+            var virtualFolderIds = GetVirtualFolderSubtreeIds(_virtualFolderFilter);
+            query = query.Where(l => l.VirtualFolderIds.Any(virtualFolderIds.Contains));
         }
         if (_tagFilter is not null)
             query = query.Where(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase)));
@@ -1833,6 +2262,10 @@ public sealed partial class MainViewModel : ObservableObject
         _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         _advancedExcludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        if (_virtualFolderFilter is not null && !validVirtualFolderIds.Contains(_virtualFolderFilter))
+            _virtualFolderFilter = null;
+        _collapsedVirtualFolderIds.RemoveWhere(id => !validVirtualFolderIds.Contains(id));
 
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
@@ -1845,6 +2278,7 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedCount = _checkedIds.Count;
 
         RefreshFolderOptions();
+        RefreshVirtualFolderOptions();
         RefreshTagOptions();
         RefreshDetailFilterOptions();
         NotifyFilterFlags();
@@ -2077,10 +2511,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var links = await _services.Repository.GetLinksAsync();
         var folders = await _services.Repository.GetFoldersAsync();
+        var virtualFolders = await _services.Repository.GetVirtualFoldersAsync();
         _allLinks.Clear();
         _allLinks.AddRange(links);
         _allFolders.Clear();
         _allFolders.AddRange(folders);
+        _allVirtualFolders.Clear();
+        _allVirtualFolders.AddRange(virtualFolders);
         if (_folderFilter is not null &&
             !_allFolders.Any(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal)))
         {
@@ -2088,6 +2525,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        if (_virtualFolderFilter is not null &&
+            !_allVirtualFolders.Any(f => string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal)))
+        {
+            _virtualFolderFilter = null;
+        }
+        var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        _collapsedVirtualFolderIds.RemoveWhere(id => !validVirtualFolderIds.Contains(id));
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
         {
@@ -2114,6 +2558,7 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = false;
         _filterKind = "all";
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
         _currentLinkId = linkId;
@@ -2250,6 +2695,54 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (ids.Count == 0)
             return;
+
+        if (_virtualFolderFilter is not null)
+        {
+            var virtualFolder = _allVirtualFolders.FirstOrDefault(f =>
+                string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal));
+            var confirmed = ConfirmFolderDeleteAsync is not null
+                ? await ConfirmFolderDeleteAsync(
+                    _loc.Get("VirtualFolderRemoveLinksConfirmTitle"),
+                    _loc.Format("VirtualFolderRemoveLinksConfirmMessageFormat", virtualFolder?.Path ?? string.Empty, ids.Count))
+                : ConfirmDeleteAsync is null || await ConfirmDeleteAsync(ids.Count);
+            if (!confirmed)
+                return;
+            try
+            {
+                var result = await _services.Repository.RemoveLinksFromVirtualFolderAsync(_virtualFolderFilter, ids);
+                await ReloadLinksAsync();
+                ShowToast(_loc.Format("ToastLinksRemovedFromVirtualFolderFormat", result.MembershipsRemoved, result.LinksDeleted));
+            }
+            catch (Exception ex)
+            {
+                ShowToast(FolderErrorMessage(ex), isError: true);
+            }
+            return;
+        }
+
+        if (_folderFilter is not null)
+        {
+            var folder = _allFolders.FirstOrDefault(f => string.Equals(f.Id, _folderFilter, StringComparison.Ordinal));
+            var confirmed = ConfirmFolderDeleteAsync is not null
+                ? await ConfirmFolderDeleteAsync(
+                    _loc.Get("FolderRemoveLinksConfirmTitle"),
+                    _loc.Format("FolderRemoveLinksConfirmMessageFormat", folder?.Path ?? string.Empty, ids.Count))
+                : ConfirmDeleteAsync is null || await ConfirmDeleteAsync(ids.Count);
+            if (!confirmed)
+                return;
+            try
+            {
+                var result = await _services.Repository.DeleteLinksFromFolderAsync(_folderFilter, ids);
+                await ReloadLinksAsync();
+                ShowToast(_loc.Format("ToastLinksRemovedFromFolderFormat", result.Detached, result.Trashed));
+            }
+            catch (Exception ex)
+            {
+                ShowToast(FolderErrorMessage(ex), isError: true);
+            }
+            return;
+        }
+
         if (ConfirmDeleteAsync is not null && !await ConfirmDeleteAsync(ids.Count))
             return;
 
@@ -2379,6 +2872,7 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = false;
         _filterKind = record.IsArchived ? "archived" : "all";
         _folderFilter = null;
+        _virtualFolderFilter = null;
         _tagFilter = null;
         ResetDetailFilterSelections();
         UpdateSidebarSelectionFlags();

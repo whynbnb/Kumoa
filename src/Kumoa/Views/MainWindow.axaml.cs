@@ -49,7 +49,10 @@ public partial class MainWindow : Window
         viewModel.ConfirmDeleteAsync = ConfirmDeleteAsync;
         viewModel.RequestFolderName = PickFolderNameAsync;
         viewModel.RequestFolderMoveTarget = PickFolderMoveTargetAsync;
+        viewModel.RequestVirtualFolderMoveTarget = PickVirtualFolderMoveTargetAsync;
+        viewModel.RequestAddToVirtualFolder = PickAddToVirtualFolderAsync;
         viewModel.ConfirmFolderDeleteAsync = ConfirmDeleteFolderAsync;
+        viewModel.ConfirmConvertFolderAsync = ConfirmConvertFolderAsync;
         viewModel.RequestLinkMoveTarget = PickLinkMoveTargetAsync;
         viewModel.RequestTextInput = PickTextInputAsync;
         viewModel.ConfirmLinkCleanupAsync = async change =>
@@ -474,6 +477,30 @@ public partial class MainWindow : Window
         await _viewModel.MoveLinksToFolderAsync(ids, folder.Key);
     }
 
+    private void OnVirtualFolderDragOver(object? sender, DragEventArgs e)
+    {
+        if (GetDraggedLinkId(e.DataTransfer) is null)
+            return;
+        e.DragEffects = DragDropEffects.Link;
+        e.Handled = true;
+    }
+
+    private async void OnVirtualFolderDrop(object? sender, DragEventArgs e)
+    {
+        var draggedId = GetDraggedLinkId(e.DataTransfer);
+        if (draggedId is null || _viewModel is null)
+            return;
+
+        e.Handled = true;
+        if (sender is not Control { DataContext: VirtualFolderOptionViewModel folder })
+            return;
+        e.DragEffects = DragDropEffects.Link;
+
+        var checkedIds = _viewModel.GetCheckedIds();
+        var ids = checkedIds.Contains(draggedId) ? checkedIds : [draggedId];
+        await _viewModel.AddLinksToVirtualFolderAsync(ids, folder.Key);
+    }
+
     // ---------------------------------------------------------------------
     // Sidebar folder hover quick-move & context menus
     // ---------------------------------------------------------------------
@@ -495,6 +522,32 @@ public partial class MainWindow : Window
         if (_viewModel is null || sender is not MenuItem { DataContext: FolderOptionViewModel folder })
             return;
         await _viewModel.QuickMoveToFolderAsync(folder.Key);
+    }
+
+    private void OnVirtualFolderRowPointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (sender is Control { DataContext: VirtualFolderOptionViewModel folder })
+            folder.IsHovered = true;
+    }
+
+    private void OnVirtualFolderRowPointerExited(object? sender, PointerEventArgs e)
+    {
+        if (sender is Control { DataContext: VirtualFolderOptionViewModel folder })
+            folder.IsHovered = false;
+    }
+
+    private async void OnVirtualFolderAddSelectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null || sender is not MenuItem { DataContext: VirtualFolderOptionViewModel folder })
+            return;
+        await _viewModel.QuickAddToVirtualFolderAsync(folder.Key);
+    }
+
+    private async void OnConvertTagClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null || sender is not MenuItem { DataContext: FilterOptionViewModel tag })
+            return;
+        await _viewModel.ConvertTagToVirtualFolderAsync(tag.Key);
     }
 
     private void OnLinkCardContextRequested(object? sender, ContextRequestedEventArgs e)
@@ -529,6 +582,9 @@ public partial class MainWindow : Window
                 break;
             case "move":
                 _viewModel.MoveSelectedCommand.Execute(null);
+                break;
+            case "add-virtual":
+                _viewModel.AddSelectedToVirtualFolderCommand.Execute(null);
                 break;
             case "add-tags":
                 _viewModel.AddTagsSelectedCommand.Execute(null);
@@ -842,6 +898,67 @@ public partial class MainWindow : Window
             loc.Get("BatchMoveRoot"),
             folders);
         return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private async Task<string?> PickAddToVirtualFolderAsync(int count)
+    {
+        if (_services is null)
+            return null;
+        var loc = _services.Localization;
+        var virtualFolders = await _services.Repository.GetVirtualFoldersAsync();
+        if (virtualFolders.Count == 0)
+        {
+            _viewModel?.ShowToast(loc.Get("VirtualFolderCreateFirst"), isError: true);
+            return null;
+        }
+        var dialog = new FolderPickerWindow(
+            _services,
+            loc.Get("AddToVirtualFolderTitle"),
+            loc.Format("AddToVirtualFolderSubtitleFormat", count),
+            loc.Get("AddToVirtualFolderAction"),
+            loc.Get("BatchMoveRoot"),
+            ToFolderRecords(virtualFolders),
+            isVirtual: true,
+            includeRoot: false);
+        return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private async Task<string?> PickVirtualFolderMoveTargetAsync(string folderId, string folderName, string folderPath)
+    {
+        if (_services is null)
+            return null;
+        var virtualFolders = await _services.Repository.GetVirtualFoldersAsync();
+        var dialog = new FolderMoveWindow(
+            _services,
+            folderId,
+            folderPath,
+            ToFolderRecords(virtualFolders),
+            isVirtual: true);
+        return await dialog.ShowDialog<bool>(this) ? dialog.SelectedFolderId : null;
+    }
+
+    private static IReadOnlyList<FolderRecord> ToFolderRecords(IReadOnlyList<VirtualFolderRecord> virtualFolders)
+        => virtualFolders.Select(f => new FolderRecord
+        {
+            Id = f.Id,
+            ParentId = f.ParentId,
+            Name = f.Name,
+            Path = f.Path,
+            Depth = f.Depth,
+            SortOrder = f.SortOrder,
+            ImportedAtUtc = f.ImportedAtUtc,
+            IsDeleted = f.IsDeleted,
+            DeletedAtUtc = f.DeletedAtUtc,
+            DeletedBatchId = f.DeletedBatchId,
+        }).ToList();
+
+    private async Task<bool> ConfirmConvertFolderAsync(string title, string message)
+    {
+        if (_services is null)
+            return false;
+        var loc = _services.Localization;
+        var dialog = new ConfirmWindow(title, message, loc.Get("ManagerConfirm"), loc.Get("Cancel"));
+        return await dialog.ShowDialog<bool>(this);
     }
 
     private async Task<string?> PickTextInputAsync(string title, string subtitle, string placeholder, string confirmText)

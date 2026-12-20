@@ -160,6 +160,35 @@ public sealed partial class TagManagerViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ConvertToVirtualFolderAsync()
+    {
+        if (SelectedTag is null)
+        {
+            SetStatus(_loc.Get("TagManagerSelectRequired"), isError: true);
+            return;
+        }
+        var name = SelectedTag.Name;
+        if (ConfirmAsync is not null &&
+            !await ConfirmAsync(
+                _loc.Get("TagManagerConvertConfirmTitle"),
+                _loc.Format("TagManagerConvertConfirmMessageFormat", name)))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _services.Repository.ConvertTagToVirtualFolderAsync(name);
+            await LoadAsync();
+            SetStatus(_loc.Format("TagManagerConvertedFormat", name, result.LinksLinked));
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
     private async Task DeleteSelectedAsync()
     {
         if (SelectedTag is null)

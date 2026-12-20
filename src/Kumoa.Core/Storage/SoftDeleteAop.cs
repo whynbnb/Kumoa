@@ -26,6 +26,8 @@ internal sealed partial class SoftDeleteAop
             "\"IsDeleted\" = 1, \"DeletedAtUtc\" = @__kumoa_deleted_at, \"DeletedBatchId\" = @__kumoa_delete_batch, \"ActiveUrlKey\" = NULL",
         ["kumoa_folder"] =
             "\"IsDeleted\" = 1, \"DeletedAtUtc\" = @__kumoa_deleted_at, \"DeletedBatchId\" = @__kumoa_delete_batch, \"ActivePathKey\" = NULL",
+        ["kumoa_virtual_folder"] =
+            "\"IsDeleted\" = 1, \"DeletedAtUtc\" = @__kumoa_deleted_at, \"DeletedBatchId\" = @__kumoa_delete_batch, \"ActivePathKey\" = NULL",
         ["kumoa_sync_source"] =
             "\"IsDeleted\" = 1, \"DeletedAtUtc\" = @__kumoa_deleted_at, \"DeletedBatchId\" = @__kumoa_delete_batch",
         ["kumoa_sync_item"] =

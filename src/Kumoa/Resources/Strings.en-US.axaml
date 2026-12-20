@@ -12,6 +12,8 @@
   <x:String x:Key="NavGitHub">GitHub repos</x:String>
   <x:String x:Key="NavCollections">COLLECTIONS</x:String>
   <x:String x:Key="NavTags">TAGS</x:String>
+  <x:String x:Key="NavVirtualFolders">VIRTUAL FOLDERS</x:String>
+  <x:String x:Key="NavNoVirtualFolders">No virtual folders yet. Virtual folders share links through reference counting — ideal for sync sources and cross-folder collections.</x:String>
   <x:String x:Key="NavNoFolders">Folders appear after import</x:String>
   <x:String x:Key="NavNoTags">Tags appear after analysis</x:String>
   <x:String x:Key="NavManageData">Data manager</x:String>
@@ -115,6 +117,8 @@
   <x:String x:Key="SourceManual">Added manually</x:String>
   <x:String x:Key="SourceUnknown">Unknown source</x:String>
   <x:String x:Key="DetailMetaFolder">Folder</x:String>
+  <x:String x:Key="DetailMetaVirtualFolders">Virtual folders</x:String>
+  <x:String x:Key="DetailNoVirtualFolder">None</x:String>
   <x:String x:Key="DetailMetaAdded">Added</x:String>
   <x:String x:Key="DetailNoFolder">Unfiled</x:String>
   <x:String x:Key="DetailOpenGitHub">Open on GitHub</x:String>
@@ -414,6 +418,7 @@
   <x:String x:Key="FolderMenuNewSubfolder">New subfolder</x:String>
   <x:String x:Key="FolderMenuRename">Rename</x:String>
   <x:String x:Key="FolderMenuMove">Move to…</x:String>
+  <x:String x:Key="FolderMenuConvertToVirtual">Convert to virtual folder</x:String>
   <x:String x:Key="FolderMenuDelete">Delete folder</x:String>
   <x:String x:Key="FolderNewTitle">New subfolder</x:String>
   <x:String x:Key="FolderNewSubtitleFormat">Create a subfolder under “{0}”.</x:String>
@@ -437,6 +442,44 @@
   <x:String x:Key="ToastFolderRenamed">Folder renamed.</x:String>
   <x:String x:Key="ToastFolderMoved">Folder moved.</x:String>
   <x:String x:Key="ToastFolderDeletedFormat">Moved folder “{0}” and {1} links inside to the trash.</x:String>
+  <!-- Virtual folders -->
+  <x:String x:Key="VirtualFolderBadge">Virtual</x:String>
+  <x:String x:Key="VirtualFolderNewRootTooltip">New virtual folder</x:String>
+  <x:String x:Key="VirtualFolderMenuAddSelectionHere">Add selected links to this virtual folder</x:String>
+  <x:String x:Key="VirtualFolderMenuNewSubfolder">New virtual subfolder</x:String>
+  <x:String x:Key="VirtualFolderMenuRename">Rename</x:String>
+  <x:String x:Key="VirtualFolderMenuMove">Move to…</x:String>
+  <x:String x:Key="VirtualFolderMenuDelete">Delete virtual folder</x:String>
+  <x:String x:Key="VirtualFolderToggleTooltip">Expand or collapse virtual folder</x:String>
+  <x:String x:Key="VirtualFolderQuickAddTooltip">Add selected links to this virtual folder (keeps their original folder)</x:String>
+  <x:String x:Key="VirtualFolderMoveTitle">Move virtual folder</x:String>
+  <x:String x:Key="VirtualFolderMoveSubtitleFormat">Choose a new location for &quot;{0}&quot;.</x:String>
+  <x:String x:Key="VirtualFolderMoveRoot">Virtual folder root (top level)</x:String>
+  <x:String x:Key="VirtualFolderCreateFirst">No virtual folders yet. Create one first.</x:String>
+  <x:String x:Key="AddToVirtualFolderTitle">Add to virtual folder</x:String>
+  <x:String x:Key="AddToVirtualFolderSubtitleFormat">Choose a virtual folder to share {0} link(s) with (their original folders are not changed).</x:String>
+  <x:String x:Key="AddToVirtualFolderAction">Add</x:String>
+  <x:String x:Key="BatchAddVirtualFolderAction">Add to virtual folder</x:String>
+  <x:String x:Key="LinkMenuAddToVirtualFolder">Add to virtual folder…</x:String>
+  <x:String x:Key="FolderConvertConfirmTitle">Convert folder to virtual folder?</x:String>
+  <x:String x:Key="FolderConvertConfirmMessageFormat">&quot;{0}&quot; and its subfolders will become virtual folders. Links inside switch to reference-counted sharing and are not lost. Continue?</x:String>
+  <x:String x:Key="ToastFolderConvertedFormat">Converted &quot;{0}&quot; to virtual folders ({1} folder(s), {2} link(s)).</x:String>
+  <x:String x:Key="ToastVirtualFolderCreated">Virtual folder created.</x:String>
+  <x:String x:Key="ToastVirtualFolderRenamed">Virtual folder renamed.</x:String>
+  <x:String x:Key="ToastVirtualFolderMoved">Virtual folder moved.</x:String>
+  <x:String x:Key="VirtualFolderDeleteConfirmTitle">Delete virtual folder?</x:String>
+  <x:String x:Key="VirtualFolderDeleteConfirmMessageFormat">Virtual folder &quot;{0}&quot; and its {1} child virtual folder(s) will be removed, releasing references for {2} link(s). Links still referenced by a folder or another virtual folder are kept; only links whose reference count reaches zero go to the trash. Continue?</x:String>
+  <x:String x:Key="ToastVirtualFolderDeletedFormat">Deleted virtual folder &quot;{0}&quot;; {1} link(s) referenced only by it were moved to the trash.</x:String>
+  <x:String x:Key="ToastLinksAddedToVirtualFolderFormat">Added {0} link(s) to virtual folder &quot;{1}&quot;.</x:String>
+  <x:String x:Key="VirtualFolderNotFoundError">Virtual folder not found; it may have been deleted.</x:String>
+  <x:String x:Key="VirtualFolderDuplicateError">A virtual folder with the same name already exists at this level.</x:String>
+  <x:String x:Key="VirtualFolderRemoveLinksConfirmTitle">Remove links from this virtual folder?</x:String>
+  <x:String x:Key="VirtualFolderRemoveLinksConfirmMessageFormat">Selected {1} link reference(s) will be removed from virtual folder &quot;{0}&quot;. Links still referenced by a folder or another virtual folder are kept; only links whose reference count reaches zero go to the trash. Continue?</x:String>
+  <x:String x:Key="ToastLinksRemovedFromVirtualFolderFormat">Removed {0} virtual folder reference(s); {1} link(s) whose reference count reached zero were moved to the trash.</x:String>
+  <x:String x:Key="FolderRemoveLinksConfirmTitle">Remove links from this folder?</x:String>
+  <x:String x:Key="FolderRemoveLinksConfirmMessageFormat">Selected {1} link(s) will be removed from folder &quot;{0}&quot;. Links still referenced by a virtual folder are kept; only links with no remaining references go to the trash. Continue?</x:String>
+  <x:String x:Key="ToastLinksRemovedFromFolderFormat">Removed {0} link(s) from the folder; {1} link(s) moved to the trash.</x:String>
+
 
   <!-- Data policy: archive, history, trash, import tracking -->
   <x:String x:Key="NavArchived">Archived</x:String>
@@ -547,6 +590,11 @@
   <x:String x:Key="TagManagerTargetHint">Type a new name to rename this tag, or an existing tag name to merge this tag into it.</x:String>
   <x:String x:Key="TagManagerRenameAction">Rename / merge</x:String>
   <x:String x:Key="TagManagerDeleteAction">Delete tag</x:String>
+  <x:String x:Key="TagMenuConvertToVirtual">Convert to virtual folder</x:String>
+  <x:String x:Key="TagManagerConvertToVirtualAction">Convert to virtual folder</x:String>
+  <x:String x:Key="TagManagerConvertConfirmTitle">Convert tag to virtual folder?</x:String>
+  <x:String x:Key="TagManagerConvertConfirmMessageFormat">A virtual folder named &quot;{0}&quot; will be created, links carrying this tag will be added through reference-counted memberships, and the tag will be removed. Links themselves are not deleted. Continue?</x:String>
+  <x:String x:Key="TagManagerConvertedFormat">Converted tag &quot;{0}&quot; to a virtual folder with {1} linked item(s).</x:String>
   <x:String x:Key="TagManagerDeleteOrphans">Clean orphan tags</x:String>
   <x:String x:Key="TagManagerNameRequired">Enter a new tag name or a target tag.</x:String>
   <x:String x:Key="TagManagerSelectRequired">Select a tag first.</x:String>
@@ -907,7 +955,7 @@ Design Inspiration</x:String>
   <x:String x:Key="ManagerSubtitleSync">Configure GitHub star / repository list and weekly repository sync sources, browse staged links and merge only what you choose.</x:String>
   <x:String x:Key="ManagerTipSync">Sync GitHub starred / owned repositories by username, or parse the content of the HelloGitHub, 科技爱好者周刊 and 学习周刊 weekly repositories. Public GitHub data works without a token (a token raises the limit and unlocks private repositories / your own account); weekly sources extract recommended links from every issue, can optionally keep only GitHub repositories, and can be merged flat, by year, by month or by issue (default). Synced links stay in a separate staging area and are never merged into the library automatically; browse each source, merge selected links, and choose manual or automatic syncing per source.</x:String>
   <x:String x:Key="ManagerSyncSection">Sync sources</x:String>
-  <x:String x:Key="ManagerSyncHint">Each source pulls its GitHub list or weekly repository content into a separate staging area on demand or on a schedule, leaving the current library untouched by default. Click Browse &amp; merge to review and select which links to merge.</x:String>
+  <x:String x:Key="ManagerSyncHint">Each source pulls its GitHub list or weekly repository content into a separate staging area on demand or on a schedule, leaving the current library untouched by default. Click Browse &amp; merge to review and select which links to merge. Merged links go into reference-counted virtual folders and never move or duplicate existing bookmarks.</x:String>
   <x:String x:Key="ManagerSyncAdd">Add sync source</x:String>
   <x:String x:Key="ManagerSyncAll">Sync all now</x:String>
   <x:String x:Key="ManagerSyncEmpty">No sync sources yet. Click Add sync source to sync GitHub user lists or the HelloGitHub / 科技爱好者周刊 / 学习周刊 repositories.</x:String>
@@ -928,7 +976,7 @@ Design Inspiration</x:String>
   <x:String x:Key="SyncSourceSubtitleRuanyf">Ruan Yifeng&#x27;s Tech Weekly · ruanyf/weekly</x:String>
   <x:String x:Key="SyncSourceSubtitleEryajf">Learning Weekly · eryajf/learning-weekly</x:String>
   <x:String x:Key="SyncOnlyGitHubSuffix">GitHub repositories only</x:String>
-  <x:String x:Key="SyncSourceFolderFormat">Merge target folder: {0}</x:String>
+  <x:String x:Key="SyncSourceFolderFormat">Target virtual folder: {0}</x:String>
   <x:String x:Key="SyncSourceFolderNone">Unfiled</x:String>
   <x:String x:Key="SyncModeManual">Manual</x:String>
   <x:String x:Key="SyncModeAuto">Auto</x:String>
@@ -983,9 +1031,9 @@ Design Inspiration</x:String>
   <x:String x:Key="SyncSourceOwnerHint">Any public GitHub username or organization (also accepts @name or a profile URL); leave empty to use the current token account.</x:String>
   <x:String x:Key="SyncSourceNameLabel">Display name</x:String>
   <x:String x:Key="SyncSourceNameHint">Leave empty to use the default name automatically.</x:String>
-  <x:String x:Key="SyncSourceFolderLabel">Merge target folder</x:String>
+  <x:String x:Key="SyncSourceFolderLabel">Merge target virtual folder</x:String>
   <x:String x:Key="SyncSourceFolderPlaceholder">e.g. GitHub Stars / My Favorites</x:String>
-  <x:String x:Key="SyncSourceFolderHint">Merged staged links are placed in this folder path (use / for nested folders; leave empty to keep them unfiled). Weekly sources also create subfolders using the layout option below. Existing library links with the same URL are not moved.</x:String>
+  <x:String x:Key="SyncSourceFolderHint">Merged staged links create this path in the Virtual folders section (use / for nested folders; empty defaults to the source name). Weekly sources also create sub-virtual-folders using the layout option below. Virtual folders share links by reference count: existing bookmarks are never moved or duplicated and simply join the virtual folder; deleting the original folder keeps the link alive here.</x:String>
   <x:String x:Key="SyncSourceIncludeForks">Include forked repositories</x:String>
   <x:String x:Key="SyncSourceIncludeForksDesc">Repository lists exclude forks by default; enable this to include forked repositories too.</x:String>
   <x:String x:Key="SyncSourceOnlyGitHub">GitHub repositories only</x:String>
@@ -1009,7 +1057,7 @@ Design Inspiration</x:String>
   <x:String x:Key="SyncEditorTokenHint">Public GitHub lists and weekly repositories work without a token (the API allows 60 requests/hour; weekly repositories are fetched as a repository archive); a token raises the limit and allows private repositories and current-account lists.</x:String>
   <x:String x:Key="SyncBrowserWindowTitleFormat">Link sync · {0}</x:String>
   <x:String x:Key="SyncBrowserSyncButton">Sync now</x:String>
-  <x:String x:Key="SyncBrowserHint">Staged links synced from GitHub lists or weekly repositories appear here and never enter the library automatically. Check the ones you want and click Merge selected, or use Merge all unmerged; weekly links are placed into folders using the source's layout setting; links already in the library are not added twice.</x:String>
+  <x:String x:Key="SyncBrowserHint">Staged links synced from GitHub lists or weekly repositories appear here and never enter the library automatically. Check the ones you want and click Merge selected, or use Merge all unmerged; weekly links are placed into virtual folders using the source's layout setting; links already in the library are not added twice and instead join the virtual folder as a shared reference (reference count +1).</x:String>
   <x:String x:Key="SyncBrowserSearchPlaceholder">Search title, description, issue, section, language or topics…</x:String>
   <x:String x:Key="SyncBrowserSelectAll">Select visible</x:String>
   <x:String x:Key="SyncBrowserDeselectAll">Clear selection</x:String>
@@ -1024,9 +1072,9 @@ Design Inspiration</x:String>
   <x:String x:Key="SyncBrowserFilterInLibrary">Already in library</x:String>
   <x:String x:Key="SyncBrowserFilterMerged">Merged</x:String>
   <x:String x:Key="SyncBrowserFilterRemoved">Removed from source</x:String>
-  <x:String x:Key="SyncBrowserTargetFolderFormat">Merge target folder: {0}</x:String>
+  <x:String x:Key="SyncBrowserTargetFolderFormat">Target virtual folder: {0}</x:String>
   <x:String x:Key="SyncBrowserStatusPending">Pending</x:String>
-  <x:String x:Key="SyncBrowserStatusInLibrary">In library</x:String>
+  <x:String x:Key="SyncBrowserStatusInLibrary">In library · merges as share</x:String>
   <x:String x:Key="SyncBrowserStatusMerged">Merged</x:String>
   <x:String x:Key="SyncBrowserStatusRemoved">Removed</x:String>
   <x:String x:Key="SyncBrowserStarsFormat">★ {0}</x:String>
@@ -1040,8 +1088,8 @@ Design Inspiration</x:String>
   <x:String x:Key="SyncBrowserMerging">Merging into library…</x:String>
   <x:String x:Key="SyncBrowserMergeNothing">Nothing to merge; check unmerged links first.</x:String>
   <x:String x:Key="SyncBrowserMergeConfirmTitle">Merge selected links?</x:String>
-  <x:String x:Key="SyncBrowserMergeConfirmMessageFormat">Merge {0} link(s) into the library under folder &quot;{1}&quot;; links already in the library are not added again, and matching ones are marked as merged. Continue?</x:String>
-  <x:String x:Key="SyncBrowserMergeSuccessFormat">Merged {0} new link(s), marked {1} existing library link(s) as merged, skipped {2}.</x:String>
+  <x:String x:Key="SyncBrowserMergeConfirmMessageFormat">Merge {0} link(s) into the library virtual folder &quot;{1}&quot;; links already in the library are not added again and instead join the virtual folder as shared references. Continue?</x:String>
+  <x:String x:Key="SyncBrowserMergeSuccessFormat">Merged {0} new link(s), shared {1} existing library link(s) into the virtual folder, skipped {2}.</x:String>
   <x:String x:Key="SnapshotKindAutoSync">Auto before sync merge</x:String>
   <x:String x:Key="SnapshotLabelBeforeMerge">Auto snapshot before sync merge</x:String>
   <x:String x:Key="ToastAutoSyncDoneFormat">Auto-synced {0} source(s) with {1} new staged link(s) (Data manager → Link sync).</x:String>

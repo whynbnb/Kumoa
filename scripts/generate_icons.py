@@ -21,9 +21,9 @@ def lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[in
 
 
 def make_icon() -> Image.Image:
-    # Diagonal jade gradient background.
-    top = (18, 132, 114)
-    bottom = (7, 66, 62)
+    # Diagonal indigo gradient background.
+    top = (91, 124, 250)
+    bottom = (38, 56, 178)
     bg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     gradient = Image.new("RGBA", (S, S))
     pixels = gradient.load()

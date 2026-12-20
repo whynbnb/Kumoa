@@ -17,8 +17,8 @@ public sealed partial class ProviderCardViewModel : ObservableObject
 {
     private static readonly Color[] Palette =
     [
-        Color.Parse("#2C8FBE"), Color.Parse("#C98431"), Color.Parse("#527FD4"), Color.Parse("#BF6186"),
-        Color.Parse("#7C67C9"), Color.Parse("#559B49"), Color.Parse("#B36B3C"), Color.Parse("#3F8F8A"),
+        Color.Parse("#5B7CFA"), Color.Parse("#E08A3C"), Color.Parse("#3BA7C9"), Color.Parse("#C7659A"),
+        Color.Parse("#8B6FE0"), Color.Parse("#D4A03C"), Color.Parse("#D46B5E"), Color.Parse("#4E8FB8"),
     ];
 
     public ProviderCardViewModel(LlmProviderConfig config, bool isActive)

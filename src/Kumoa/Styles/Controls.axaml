@@ -764,7 +764,7 @@
     <Setter Property="CornerRadius" Value="8" />
   </Style>
   <Style Selector="Button.toastAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="#22FFFFFF" />
+    <Setter Property="Background" Value="{DynamicResource ToastHoverBrush}" />
   </Style>
 
   <Style Selector="Button.toastClose">

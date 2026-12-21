@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kumoa.Core.Models;
+using Kumoa.Core.Services;
 using Kumoa.Core.Utilities;
 using Kumoa.Services;
 
@@ -28,6 +29,18 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             new CleanupModeOption("domain", _loc.Get("CleanupModeDomain")),
         ];
         SelectedCleanupMode = CleanupModes[0];
+        FolderSyncKinds =
+        [
+            new FolderSyncKindOption(
+                LibrarySyncTargetKinds.Folder,
+                _loc.Get("FolderSyncKindFolder"),
+                _loc.Get("FolderSyncKindFolderDesc")),
+            new FolderSyncKindOption(
+                LibrarySyncTargetKinds.Smb,
+                _loc.Get("FolderSyncKindSmb"),
+                _loc.Get("FolderSyncKindSmbDesc")),
+        ];
+        SelectedFolderSyncKind = FolderSyncKinds[0];
     }
 
     /// <summary>Set by the window to ask for a save path; receives the suggested file name.</summary>
@@ -43,6 +56,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public Func<string, Task<bool>>? EditSyncSourceHandler { get; set; }
     /// <summary>Opens the sync browser dialog and returns true when links were added to the library.</summary>
     public Func<string, Task<bool>>? OpenSyncBrowserHandler { get; set; }
+    /// <summary>Picks a local/mounted folder for library synchronization.</summary>
+    public Func<Task<string?>>? PickFolderSyncPathHandler { get; set; }
 
     /// <summary>Raised after a restore or deletion actually changes library contents.</summary>
     public event EventHandler? LibraryChanged;
@@ -59,6 +74,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public ObservableCollection<CountedNameItemViewModel> TopDomains { get; } = [];
     public ObservableCollection<CountedNameItemViewModel> TopTags { get; } = [];
     public IReadOnlyList<CleanupModeOption> CleanupModes { get; }
+    public IReadOnlyList<FolderSyncKindOption> FolderSyncKinds { get; }
 
     [ObservableProperty]
     public partial string StatTotal { get; set; } = "0";
@@ -126,6 +142,54 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     [ObservableProperty]
     public partial LinkCleanupScopeOption? SelectedCleanupScopeOption { get; set; }
 
+    [ObservableProperty]
+    public partial FolderSyncKindOption SelectedFolderSyncKind { get; set; }
+
+    [ObservableProperty]
+    public partial string FolderSyncPath { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncSmbDomain { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncSmbUsername { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncSmbPassword { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncStatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool FolderSyncStatusIsError { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasFolderSyncStatus { get; set; }
+
+    [ObservableProperty]
+    public partial string FolderSyncVersionText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncTargetText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncLastSyncText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncDeviceText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncCountsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncStateText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FolderSyncMarkerText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool FolderSyncHasState { get; set; }
+
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasSnapshots => Snapshots.Count > 0;
     public bool HasNoSnapshots => Snapshots.Count == 0;
@@ -141,6 +205,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool HasSyncSources => SyncSources.Count > 0;
     public bool HasNoSyncSources => SyncSources.Count == 0;
     public bool HasAnySyncSources => SyncSources.Count > 0;
+    public bool IsFolderSyncSmb => SelectedFolderSyncKind.Kind == LibrarySyncTargetKinds.Smb;
+    public bool IsFolderSyncFolder => !IsFolderSyncSmb;
     public string CleanupGroupCountText => _loc.Format("CleanupGroupCountFormat", CleanupGroups.Count);
 
     public bool HasTopCategories => TopCategories.Count > 0;
@@ -157,6 +223,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     public bool IsTrashTab => _selectedTab == "trash";
     public bool IsImportsTab => _selectedTab == "imports";
     public bool IsSyncTab => _selectedTab == "sync";
+    public bool IsFolderSyncTab => _selectedTab == "foldersync";
 
     public string PageTitle => _loc.Get(_selectedTab switch
     {
@@ -166,6 +233,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "trash" => "ManagerTitleTrash",
         "imports" => "ManagerTitleImports",
         "sync" => "ManagerTitleSync",
+        "foldersync" => "ManagerTitleFolderSync",
         _ => "ManagerTitleBackup",
     });
 
@@ -177,6 +245,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "trash" => "ManagerSubtitleTrash",
         "imports" => "ManagerSubtitleImports",
         "sync" => "ManagerSubtitleSync",
+        "foldersync" => "ManagerSubtitleFolderSync",
         _ => "ManagerSubtitleBackup",
     });
 
@@ -188,10 +257,20 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         "trash" => "ManagerTipTrash",
         "imports" => "ManagerTipImports",
         "sync" => "ManagerTipSync",
+        "foldersync" => "ManagerTipFolderSync",
         _ => "ManagerTipBackup",
     });
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatus));
+
+    partial void OnFolderSyncStatusMessageChanged(string value)
+        => OnPropertyChanged(nameof(HasFolderSyncStatus));
+
+    partial void OnSelectedFolderSyncKindChanged(FolderSyncKindOption value)
+    {
+        OnPropertyChanged(nameof(IsFolderSyncSmb));
+        OnPropertyChanged(nameof(IsFolderSyncFolder));
+    }
 
     partial void OnSelectedCleanupModeChanged(CleanupModeOption value)
     {
@@ -227,6 +306,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             await LoadTrashAsync();
             await LoadImportsAsync();
             await LoadSyncSourcesAsync();
+            await LoadFolderSyncSettingsAsync();
         });
     }
 
@@ -236,7 +316,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task SelectTabAsync(string tab)
     {
-        if (tab is not ("overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync") || _selectedTab == tab)
+        if (tab is not ("overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync" or "foldersync") || _selectedTab == tab)
             return;
         _selectedTab = tab;
         OnPropertyChanged(nameof(IsOverviewTab));
@@ -246,6 +326,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTrashTab));
         OnPropertyChanged(nameof(IsImportsTab));
         OnPropertyChanged(nameof(IsSyncTab));
+        OnPropertyChanged(nameof(IsFolderSyncTab));
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PageSubtitle));
         OnPropertyChanged(nameof(PageTip));
@@ -275,6 +356,9 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 break;
             case "sync":
                 await RunBusyAsync(_loc.Get("ManagerLoading"), LoadSyncSourcesAsync);
+                break;
+            case "foldersync":
+                await RunBusyAsync(_loc.Get("ManagerLoading"), LoadFolderSyncStateAsync);
                 break;
         }
     }
@@ -1198,6 +1282,237 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
             await _services.Repository.DeleteSyncSourceAsync(item.Id);
             await LoadSyncSourcesAsync();
             SetStatus(_loc.Get("SyncSourceDeleted"));
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Cross-platform folder / Samba library sync
+    // ---------------------------------------------------------------------
+
+    private async Task LoadFolderSyncSettingsAsync()
+    {
+        var settings = _services.Settings;
+        var kind = LibrarySyncTargetKinds.Normalize(settings.LibrarySyncKind);
+        SelectedFolderSyncKind = FolderSyncKinds.FirstOrDefault(k => k.Kind == kind) ?? FolderSyncKinds[0];
+        FolderSyncPath = settings.LibrarySyncPath ?? string.Empty;
+        FolderSyncSmbDomain = settings.LibrarySyncSmbDomain ?? string.Empty;
+        FolderSyncSmbUsername = settings.LibrarySyncSmbUsername ?? string.Empty;
+        FolderSyncSmbPassword = settings.LibrarySyncSmbPassword ?? string.Empty;
+        FolderSyncMarkerText = _loc.Format("FolderSyncMarkerTextFormat", LibrarySyncService.MarkerFileName, LibrarySyncService.LibraryFileName);
+        await LoadFolderSyncStateAsync();
+    }
+
+    private async Task LoadFolderSyncStateAsync()
+    {
+        var state = await _services.LibrarySync.LoadStateAsync();
+        FolderSyncHasState = state.SyncVersion > 0;
+        FolderSyncVersionText = state.SyncVersion > 0
+            ? _loc.Format("FolderSyncVersionBadgeFormat", state.SyncVersion)
+            : _loc.Get("FolderSyncVersionNone");
+        FolderSyncTargetText = string.IsNullOrWhiteSpace(FolderSyncPath)
+            ? _loc.Get("FolderSyncNotConfigured")
+            : _loc.Format("FolderSyncTargetFormat", FolderSyncPath.Trim());
+        FolderSyncLastSyncText = state.LastSyncAtUtc is { } lastSync
+            ? _loc.Format("FolderSyncLastSyncFormat", lastSync.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture))
+            : _loc.Get("FolderSyncNeverSynced");
+        FolderSyncDeviceText = string.IsNullOrWhiteSpace(state.LastRemoteDeviceName) ||
+                               string.Equals(state.LastRemoteDeviceName, state.DeviceName, StringComparison.OrdinalIgnoreCase)
+            ? _loc.Format("FolderSyncDeviceLocalFormat", state.DeviceName)
+            : _loc.Format("FolderSyncDeviceBothFormat", state.DeviceName, state.LastRemoteDeviceName);
+        FolderSyncCountsText = state.SyncVersion > 0
+            ? _loc.Format("FolderSyncCountsFormat", state.LastLinkCount, state.LastFolderCount, state.LastVirtualFolderCount)
+            : string.Empty;
+        if (!string.IsNullOrWhiteSpace(state.LastError))
+            FolderSyncStateText = _loc.Format("FolderSyncLastErrorFormat", state.LastError);
+        else
+            FolderSyncStateText = state.LastAction switch
+            {
+                nameof(LibrarySyncAction.Initialized) => _loc.Get("FolderSyncActionInitialized"),
+                nameof(LibrarySyncAction.Pushed) => _loc.Get("FolderSyncActionPushed"),
+                nameof(LibrarySyncAction.Pulled) => _loc.Get("FolderSyncActionPulled"),
+                nameof(LibrarySyncAction.Merged) => _loc.Get("FolderSyncActionMerged"),
+                nameof(LibrarySyncAction.UpToDate) => _loc.Get("FolderSyncActionUpToDate"),
+                _ => _loc.Get("FolderSyncStateNotSynced"),
+            };
+    }
+
+    private LibrarySyncTargetConfig? SaveFolderSyncSettings()
+    {
+        var path = FolderSyncPath.Trim();
+        if (path.Length == 0)
+        {
+            SetFolderSyncStatus(_loc.Get("FolderSyncConfigInvalid"), isError: true);
+            return null;
+        }
+        var kind = SelectedFolderSyncKind.Kind;
+        var domain = FolderSyncSmbDomain.Trim();
+        var username = FolderSyncSmbUsername.Trim();
+        var password = FolderSyncSmbPassword;
+        _services.UpdateSettings(s =>
+        {
+            s.LibrarySyncKind = kind;
+            s.LibrarySyncPath = path;
+            s.LibrarySyncSmbDomain = domain;
+            s.LibrarySyncSmbUsername = username;
+            s.LibrarySyncSmbPassword = password;
+        });
+        return new LibrarySyncTargetConfig(kind, path, domain, username, password);
+    }
+
+    private void SetFolderSyncStatus(string message, bool isError)
+    {
+        FolderSyncStatusMessage = message;
+        FolderSyncStatusIsError = isError;
+    }
+
+    private string FormatFolderSyncError(Exception ex)
+    {
+        if (ex is LibrarySyncException syncError)
+        {
+            var key = syncError.Code switch
+            {
+                LibrarySyncErrorCodes.InvalidTarget => "FolderSyncErrInvalidTarget",
+                LibrarySyncErrorCodes.FolderUnavailable => "FolderSyncErrFolderUnavailable",
+                LibrarySyncErrorCodes.SmbInvalidAddress => "FolderSyncErrSmbInvalidAddress",
+                LibrarySyncErrorCodes.SmbConnectFailed => "FolderSyncErrSmbConnectFailed",
+                LibrarySyncErrorCodes.SmbLoginFailed => "FolderSyncErrSmbLoginFailed",
+                LibrarySyncErrorCodes.SmbShareFailed => "FolderSyncErrSmbShareFailed",
+                LibrarySyncErrorCodes.SmbIoFailed => "FolderSyncErrSmbIoFailed",
+                LibrarySyncErrorCodes.MissingMarker => "FolderSyncErrMissingMarker",
+                LibrarySyncErrorCodes.MissingLibrary => "FolderSyncErrMissingLibrary",
+                LibrarySyncErrorCodes.UnsupportedMarker => "FolderSyncErrUnsupportedMarker",
+                LibrarySyncErrorCodes.UnsupportedLibrary => "FolderSyncErrUnsupportedLibrary",
+                LibrarySyncErrorCodes.CorruptLibrary => "FolderSyncErrCorruptLibrary",
+                _ => "FolderSyncErrGeneric",
+            };
+            var summary = _loc.Get(key);
+            return string.IsNullOrWhiteSpace(syncError.Message)
+                ? summary
+                : _loc.Format("FolderSyncErrorDetailFormat", summary, syncError.Message);
+        }
+        return _loc.Format("FolderSyncErrGeneric", ex.Message);
+    }
+
+    [RelayCommand]
+    private async Task SelectFolderSyncPathAsync()
+    {
+        if (PickFolderSyncPathHandler is null)
+            return;
+        var path = await PickFolderSyncPathHandler();
+        if (!string.IsNullOrWhiteSpace(path))
+            FolderSyncPath = path;
+    }
+
+    [RelayCommand]
+    private async Task SaveFolderSyncConfigAsync()
+    {
+        if (SaveFolderSyncSettings() is null)
+            return;
+        await LoadFolderSyncStateAsync();
+        SetFolderSyncStatus(_loc.Get("FolderSyncSaved"), isError: false);
+        SetStatus(_loc.Get("FolderSyncSaved"));
+    }
+
+    [RelayCommand]
+    private async Task TestFolderSyncAsync()
+    {
+        if (IsBusy)
+            return;
+        var config = SaveFolderSyncSettings();
+        if (config is null)
+            return;
+        await RunBusyAsync(_loc.Get("FolderSyncTesting"), async () =>
+        {
+            try
+            {
+                var probe = await _services.LibrarySync.ProbeAsync(config);
+                string message;
+                if (!probe.HasMarker)
+                {
+                    message = _loc.Get("FolderSyncTestNoMarker");
+                }
+                else
+                {
+                    var marker = probe.Marker!;
+                    var state = probe.LocalMatchesRemote
+                        ? _loc.Get("FolderSyncTestSameContent")
+                        : _loc.Get("FolderSyncTestDifferentContent");
+                    var pathSummary = _loc.Format(
+                        "FolderSyncTestConnectedFormat",
+                        marker.SyncVersion,
+                        marker.LinkCount,
+                        marker.FolderCount,
+                        marker.DeviceName);
+                    message = pathSummary + " " + state;
+                }
+                SetFolderSyncStatus(message, isError: false);
+                SetStatus(message);
+                await LoadFolderSyncStateAsync();
+            }
+            catch (Exception ex)
+            {
+                var message = FormatFolderSyncError(ex);
+                SetFolderSyncStatus(message, isError: true);
+                SetStatus(message, isError: true);
+                await LoadFolderSyncStateAsync();
+            }
+        });
+    }
+
+    [RelayCommand]
+    private async Task SyncFolderNowAsync()
+    {
+        if (IsBusy)
+            return;
+        var config = SaveFolderSyncSettings();
+        if (config is null)
+            return;
+        await RunBusyAsync(_loc.Get("FolderSyncSyncing"), async () =>
+        {
+            try
+            {
+                var result = await _services.LibrarySync.SyncAsync(config);
+                var changes = result.Changes;
+                var message = result.Action switch
+                {
+                    LibrarySyncAction.Initialized => _loc.Format("FolderSyncDoneInitializedFormat", result.SyncVersion, result.LinkCount),
+                    LibrarySyncAction.UpToDate => _loc.Format("FolderSyncDoneUpToDateFormat", result.SyncVersion, result.LinkCount),
+                    LibrarySyncAction.Pushed => _loc.Format("FolderSyncDonePushedFormat", result.SyncVersion, result.LinkCount),
+                    LibrarySyncAction.Pulled => _loc.Format(
+                        "FolderSyncDonePulledFormat",
+                        result.SyncVersion,
+                        result.LinkCount,
+                        changes.LinksAdded,
+                        changes.LinksUpdated,
+                        changes.LinksRemoved),
+                    _ => _loc.Format(
+                        "FolderSyncDoneMergedFormat",
+                        result.SyncVersion,
+                        result.LinkCount,
+                        changes.LinksAdded,
+                        changes.LinksUpdated,
+                        changes.LinksRemoved,
+                        result.Conflicts),
+                };
+                await LoadFolderSyncStateAsync();
+                await LoadStatsAsync();
+                await LoadSnapshotsAsync();
+                await LoadCleanupGroupsAsync();
+                await LoadLinkCleanupScopeOptionsAsync();
+                await LoadLinkCleanupSummaryAsync();
+                await LoadTrashAsync();
+                SetFolderSyncStatus(message, isError: false);
+                SetStatus(message);
+                if (result.RestoredLocal)
+                    LibraryChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                var message = FormatFolderSyncError(ex);
+                SetFolderSyncStatus(message, isError: true);
+                SetStatus(message, isError: true);
+                await LoadFolderSyncStateAsync();
+            }
         });
     }
 

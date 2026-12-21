@@ -58,10 +58,16 @@ public sealed class SettingsStore
             .ToList();
         settings.CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds);
         settings.CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds);
+        settings.LibrarySyncKind = LibrarySyncTargetKinds.Normalize(settings.LibrarySyncKind);
+        settings.LibrarySyncPath ??= string.Empty;
+        settings.LibrarySyncSmbDomain ??= string.Empty;
+        settings.LibrarySyncSmbUsername ??= string.Empty;
+        settings.LibrarySyncSmbPassword ??= string.Empty;
 
         // Secrets are stored encrypted; legacy plaintext values pass through unchanged.
         settings.GitHubToken = _protector.Unprotect(settings.GitHubToken);
         settings.ProxyUrl = _protector.Unprotect(settings.ProxyUrl);
+        settings.LibrarySyncSmbPassword = _protector.Unprotect(settings.LibrarySyncSmbPassword);
         return settings;
     }
 
@@ -78,6 +84,11 @@ public sealed class SettingsStore
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
             FocusImportedLink = settings.FocusImportedLink,
             UseNativeTitleBar = settings.UseNativeTitleBar,
+            LibrarySyncKind = LibrarySyncTargetKinds.Normalize(settings.LibrarySyncKind),
+            LibrarySyncPath = settings.LibrarySyncPath ?? string.Empty,
+            LibrarySyncSmbDomain = settings.LibrarySyncSmbDomain ?? string.Empty,
+            LibrarySyncSmbUsername = settings.LibrarySyncSmbUsername ?? string.Empty,
+            LibrarySyncSmbPassword = _protector.Protect(settings.LibrarySyncSmbPassword ?? string.Empty),
             CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds),
             CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds),
             MainSubfoldersCollapsed = settings.MainSubfoldersCollapsed,

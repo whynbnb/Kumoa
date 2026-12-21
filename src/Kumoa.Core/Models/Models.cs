@@ -508,6 +508,21 @@ public sealed class SettingsModel
     /// <summary>When true, use the system title bar; otherwise use the integrated header toolbar as the title bar.</summary>
     public bool UseNativeTitleBar { get; set; }
 
+    /// <summary>Cross-platform library sync target kind: folder (local / mounted share) or smb.</summary>
+    public string LibrarySyncKind { get; set; } = LibrarySyncTargetKinds.Folder;
+
+    /// <summary>Folder path or SMB address used for library synchronization; kept local to this device.</summary>
+    public string LibrarySyncPath { get; set; } = string.Empty;
+
+    /// <summary>Optional SMB domain for direct Samba synchronization.</summary>
+    public string LibrarySyncSmbDomain { get; set; } = string.Empty;
+
+    /// <summary>Optional SMB username for direct Samba synchronization.</summary>
+    public string LibrarySyncSmbUsername { get; set; } = string.Empty;
+
+    /// <summary>Optional SMB password for direct Samba synchronization; encrypted at rest and excluded from config packs.</summary>
+    public string LibrarySyncSmbPassword { get; set; } = string.Empty;
+
     /// <summary>Ids of normal folders collapsed in the sidebar; stored locally and not included in config packs.</summary>
     public List<string> CollapsedFolderIds { get; set; } = [];
 

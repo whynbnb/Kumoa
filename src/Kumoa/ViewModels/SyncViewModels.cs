@@ -13,6 +13,7 @@ public sealed record SyncModeOption(string Mode, string DisplayName, string Desc
 public sealed record SyncIntervalOption(int Hours, string DisplayName);
 public sealed record SyncFolderLayoutOption(string Layout, string DisplayName, string Description);
 public sealed record SyncBrowserFilterOption(string Key, string DisplayName);
+public sealed record FolderSyncKindOption(string Kind, string DisplayName, string Description);
 
 /// <summary>Row for one configured remote link-sync source in the data manager.</summary>
 public sealed partial class SyncSourceItemViewModel : ObservableObject

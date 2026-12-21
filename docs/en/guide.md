@@ -96,6 +96,15 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
   - Each source card shows its name, kind, account (weekly sources show the repository, GitHub-repositories-only state and layout), target virtual folder (with a Virtual badge), sync mode (manual / auto and interval), last successful sync time, last added / removed counts, pending / merged / in-source counts and the last sync error.
   - Actions: **Add sync source / Browse & merge / Sync now / Edit / Delete / Sync all now**. Deleting a source soft-deletes its staged items but never removes links already merged into the library. The browse list shows weekly issue title, number and section, and is virtualized for large historical link sets.
 
+### Cross-platform folder / Samba library sync
+
+Open **Data manager → Folder sync** (or launch with `--manage foldersync`) to synchronize your bookmark library across devices through a shared folder:
+
+- **Target types**: **Local / mounted folder** accepts any operating-system path, including a mounted Samba/NFS share, a cloud-synced directory or a Windows UNC path. **Direct SMB / Samba share** connects from inside Kumoa without mounting, accepting `smb://server/share/folder` or `\\server\share\folder` on standard port 445; optional domain, username and password are stored locally with the password encrypted by AES-256-GCM and are never written to configuration backups or the version marker.
+- **Version marker (`.kumoa-sync.json`)**: the flag used to coordinate version synchronization. It records the sync version (`syncVersion`), marker format version, library format version, checksum, size, updated time, writing device and link/folder/virtual-folder counts; the shared library itself is stored beside it as `kumoa-library.json.gz`. Every push advances the sync version. A folder containing a library without a marker, an unsupported format version or a checksum mismatch is rejected instead of overwritten.
+- **Automatic decision & merge**: each device stores its own device id, last synced base and state in `sync/state.json` and `sync/base.json.gz` inside its local data directory. Sync now initializes the shared folder (version 1) or detects whether only local changes exist (**push**), only remote changes exist (**pull**), or both sides changed (**merge**). Three-way merges keep additions from both sides, propagate deletions only when the other side did not modify the item, combine independent field edits, union tag sets and virtual folder memberships (with reference counts), and fold duplicate URLs with different ids into one link. Conflicting edits to the same field prefer the side with newer activity and report a conflict count. Before a pull or merge replaces the local library, an automatic snapshot (`auto-sync`, "Before sync merge") is created.
+- **Status & testing**: the status card shows the version badge (`Sync version vN`), marker/library file names, target, last sync time, devices, library counts and last action/error. **Test connection** probes the target without changing data, **Save target** persists the settings and **Sync now** performs the synchronized operation.
+
 ### AI link analysis (Microsoft Agent Framework)
 
 - Uses **Microsoft Agent Framework** (`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0) to create an `AIAgent` over OpenAI-compatible Chat Completions endpoints, returning strict JSON: `summary`, `tags`, `category`.
@@ -180,6 +189,7 @@ Click **Data manager** at the bottom of the sidebar (or launch with `--manage`):
 | MVVM | CommunityToolkit.Mvvm 8.4.2 (partial properties / source generators) |
 | LLM orchestration | Microsoft Agent Framework: `Microsoft.Agents.AI.OpenAI` 1.29.0 (`AIAgent.RunAsync`) |
 | Storage / ORM | FreeSql 3.5.312 (CodeFirst schema, sync and index management; SQLite via FreeSql.Provider.SqliteCore + Microsoft.Data.Sqlite.Core 10.0.16) |
+| Folder / Samba sync | Local OS file APIs + SMBLibrary 1.5.8.1 (cross-platform SMB2/3 client, LGPL-3.0-or-later) |
 | Tests | xUnit 2.9.3, Microsoft.NET.Test.Sdk |
 
 Package / app identifier: `me.whynbnb.Kumoa` (csproj `PackageId` and `ApplicationId`; macOS bundle `CFBundleIdentifier` is `me.whynbnb.Kumoa`).

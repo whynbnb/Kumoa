@@ -97,6 +97,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - 密钥保存在数据目录的 `secret.key`（随机 32 字节 Base64，Unix 权限 `0600`）。内存中的 `SettingsModel` / `ProviderStore` 始终保存明文，只有序列化副本被加密。
 - 读取时兼容旧版明文值（无 `enc:v1:` 前缀直接使用），下次保存自动加密。密钥文件缺失或错误时，已加密字段解密为空字符串而不会阻止应用启动。
 - `ConfigBundleService` 负责便携配置包的导出、解析与合并：不含密钥时导出会清空 API Key / GitHub Token 并去掉代理 URL 中的 `user:password@`；导入时对空密钥按相同 Id、相同（忽略末尾 `/`）BaseUrl + Model 或相同名称匹配并保留本机密钥。
+- `LibrarySyncSmbPassword` 以及同步目标路径 / 用户名 / 域仅保存在本机 `settings.json` 中；SMB 密码同样使用 AES-256-GCM 加密，书签库同步目标字段不会写入配置备份。文件夹 / Samba 同步在本机数据目录保留 `sync/state.json`（设备 ID、最近同步版本、目标指纹、上次同步基线指纹）与 `sync/base.json.gz`（用于三方合并的压缩基线书签库）；共享文件夹中只包含 `.kumoa-sync.json`（版本标志）与 `kumoa-library.json.gz`。
 
 ## 测试
 

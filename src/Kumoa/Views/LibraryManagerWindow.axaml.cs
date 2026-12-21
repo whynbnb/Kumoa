@@ -62,6 +62,15 @@ public partial class LibraryManagerWindow : Window
             await dialog.ShowDialog(this);
             return dialog.LibraryChanged;
         };
+        _viewModel.PickFolderSyncPathHandler = async () =>
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = loc.Get("FolderSyncPickerTitle"),
+                AllowMultiple = false,
+            });
+            return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        };
 
         Opened += async (_, _) =>
         {

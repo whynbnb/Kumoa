@@ -24,6 +24,9 @@ public sealed class AppPaths
     public string ProvidersPath => Path.Combine(RootDirectory, "providers.json");
     public string SecretKeyPath => Path.Combine(RootDirectory, "secret.key");
     public string SnapshotsDirectory => Path.Combine(RootDirectory, "snapshots");
+    public string SyncDirectory => Path.Combine(RootDirectory, "sync");
+    public string LibrarySyncStatePath => Path.Combine(SyncDirectory, "state.json");
+    public string LibrarySyncBasePath => Path.Combine(SyncDirectory, "base.json.gz");
 
     public static string DefaultLanguage()
         => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase)

@@ -28,6 +28,11 @@ public sealed class AppServices
             Repository,
             Paths.SnapshotsDirectory,
             typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.0");
+        LibrarySync = new LibrarySyncService(
+            Paths,
+            Repository,
+            Backup,
+            typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.0");
         Analyzer = new MafLinkAnalyzer();
         _customHttpClient = httpClient;
         RebuildNetworkServices();
@@ -42,6 +47,7 @@ public sealed class AppServices
     public LocalizationService Localization { get; }
     public LinkRepository Repository { get; }
     public BackupService Backup { get; }
+    public LibrarySyncService LibrarySync { get; }
     public GitHubService GitHub { get; private set; } = null!;
     public PageMetadataService Pages { get; private set; } = null!;
     public LinkCheckerService LinkChecker { get; private set; } = null!;

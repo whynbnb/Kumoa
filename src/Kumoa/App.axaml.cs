@@ -50,7 +50,7 @@ public partial class App : Application
             // Optional shortcuts:
             //   Kumoa --settings [general|providers|network|github|config|about]  opens a settings tab / About
             //   Kumoa --add-link                                            opens the add-link dialog
-            //   Kumoa --manage [overview|backup|cleanup|linkcleanup|trash|imports|sync]  opens the data manager
+            //   Kumoa --manage [overview|backup|cleanup|linkcleanup|trash|imports|sync|foldersync]  opens the data manager
             var settingsTab = ResolveSettingsTab(StartupArgs);
             var addLink = StartupArgs.Contains("--add-link", StringComparer.OrdinalIgnoreCase);
             var manage = StartupArgs.Contains("--manage", StringComparer.OrdinalIgnoreCase);
@@ -99,7 +99,9 @@ public partial class App : Application
         if (index < 0)
             return "overview";
         var candidate = index + 1 < args.Length ? args[index + 1].ToLowerInvariant() : "overview";
-        return candidate is "overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync"
+        if (candidate is "folder-sync" or "librarysync" or "library-sync")
+            candidate = "foldersync";
+        return candidate is "overview" or "backup" or "cleanup" or "linkcleanup" or "trash" or "imports" or "sync" or "foldersync"
             ? candidate
             : "overview";
     }

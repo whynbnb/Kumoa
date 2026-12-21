@@ -97,6 +97,7 @@ All persistence in Kumoa accesses SQLite through **FreeSql** (`IFreeSql`): entit
 - The key lives in `secret.key` in the data directory (random 32 bytes, Base64, Unix mode `0600`). In-memory `SettingsModel` / `ProviderStore` always hold plaintext; only serialized copies are encrypted.
 - Reading remains compatible with legacy plaintext values (no `enc:v1:` prefix is used as-is) and re-saves them encrypted on next save. If the key file is missing or wrong, encrypted fields decrypt to empty strings and do not prevent the app from starting.
 - `ConfigBundleService` exports, parses and merges portable configuration bundles: exports without secrets clear API keys / GitHub token and strip `user:password@` from the proxy URL; imports preserve local secrets for empty secret fields by matching the same ID, the same (trailing-`/`-insensitive) BaseUrl + Model, or the same name.
+- `LibrarySyncSmbPassword` (and the sync target path/username/domain) is stored only in the local `settings.json`; the SMB password uses the same AES-256-GCM encryption and none of the library sync target fields are exported in configuration bundles. Folder/Samba sync keeps `sync/state.json` (device id, last sync version, target fingerprint, last synced base fingerprint) and `sync/base.json.gz` (the compressed last-synced base library used for three-way merges) inside the local data directory; the shared folder contains only `.kumoa-sync.json` (version marker) and `kumoa-library.json.gz`.
 
 ## Tests
 

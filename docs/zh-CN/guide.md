@@ -96,6 +96,15 @@
   - 显示每个同步源的显示名称、类型、账号（周刊仓库显示仓库名、是否只看 GitHub 仓库与分类方式）、目标虚拟文件夹（卡片带“虚拟”标志）、同步方式（手动 / 自动与间隔）、最近成功同步时间、上次新增 / 移除数量与待合并 / 已合并 / 源中数量，并展示上次同步失败原因。
   - 支持 **添加同步源 / 浏览与合并 / 立即同步 / 编辑 / 删除 / 全部立即同步**；删除同步源会软删除暂存内容，但不会移除已经合并到书签库的链接。浏览与合并列表会显示周刊期数标题、期号与栏目，支持搜索筛选并虚拟化显示大量历史链接。
 
+### 跨平台文件夹 / Samba 书签库同步
+
+打开 **数据管理 → 文件夹同步**（或使用启动参数 `--manage foldersync`）即可通过共享文件夹在多台设备之间同步书签库：
+
+- **目标类型**：**本地 / 已挂载文件夹** 可填写操作系统可访问的任意路径，包括已挂载的 Samba / NFS 共享、云同步目录或 Windows UNC 路径；**直接 SMB / Samba 共享** 由 Kumoa 内部直接连接，无需提前挂载，支持 `smb://server/share/folder` 或 `\\server\share\folder`（标准端口 445），可选域、用户名与密码保存在本机且密码使用 AES-256-GCM 加密，不会写入配置备份或版本标志文件。
+- **版本标志（`.kumoa-sync.json`）**：用于协调版本同步的标志文件，记录同步版本号（`syncVersion`）、标志格式版本、书签库格式版本、校验和、文件大小、更新时间、写入设备以及链接 / 文件夹 / 虚拟文件夹数量；共享书签库本身以 `kumoa-library.json.gz` 保存在同一目录。每次写入都会递增同步版本；若文件夹中存在书签库但缺少版本标志、格式版本不受支持或校验和不一致，会直接拒绝而不会覆盖。
+- **自动判断与合并**：每台设备在本机数据目录的 `sync/state.json` 与 `sync/base.json.gz` 中保存设备 ID、上次同步基线和状态。点击“立即同步”会初始化共享文件夹（版本 1），或判断为仅本地更改（推送）、仅远端更改（拉取）或两端都有更改（合并）。三方合并会保留双方新增内容，仅在另一方未修改时传播删除，合并双方独立修改的字段，按集合并集合并标签与虚拟文件夹成员关系（含引用计数），并把不同 ID 的重复 URL 合并为一条链接；同一字段冲突时优先保留最近有活动的一侧并报告冲突数量。拉取或合并替换本地书签库前会自动创建快照（`auto-sync`，即“同步合并前自动”）。
+- **状态与测试**：状态卡片显示同步版本徽标（`同步版本 vN`）、版本标志与书签库文件名、目标地址、最近同步时间、设备、书签库数量以及上次操作 / 错误。**测试连接** 只探测目标而不改动数据，**保存目标** 保存配置，**立即同步** 执行同步。
+
 ### AI 链接分析（Microsoft Agent Framework）
 
 - 使用 **Microsoft Agent Framework**（`Microsoft.Agents.AI` + `Microsoft.Agents.AI.OpenAI` 1.29.0）创建 `AIAgent`，通过 OpenAI 兼容的 Chat Completions 接口分析链接，返回严格 JSON：`summary`、`tags`、`category`。
@@ -180,6 +189,7 @@
 | MVVM | CommunityToolkit.Mvvm 8.4.2（partial properties / source generators） |
 | LLM 编排 | Microsoft Agent Framework：`Microsoft.Agents.AI.OpenAI` 1.29.0（`AIAgent.RunAsync`） |
 | 存储 / ORM | FreeSql 3.5.312（CodeFirst 建表、结构同步与索引管理；SQLite 驱动：FreeSql.Provider.SqliteCore + Microsoft.Data.Sqlite.Core 10.0.16） |
+| 文件夹 / Samba 同步 | 系统文件 API + SMBLibrary 1.5.8.1（跨平台 SMB2/3 客户端，LGPL-3.0-or-later） |
 | 测试 | xUnit 2.9.3、Microsoft.NET.Test.Sdk |
 
 包 / 应用标识：`me.whynbnb.Kumoa`（csproj 的 `PackageId` 与 `ApplicationId`，macOS 应用包 `CFBundleIdentifier` 为 `me.whynbnb.Kumoa`）。

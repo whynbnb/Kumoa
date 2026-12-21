@@ -79,6 +79,7 @@ public sealed partial class LinkRepository
                     SortOrder = order,
                     CreatedAtUtc = now,
                     ImportedAtUtc = now,
+                    IncludeInTotalsAndAnalysis = parent?.IncludeInTotalsAndAnalysis ?? false,
                 };
                 _fsql.Insert(entity).ExecuteAffrows();
                 result = ToVirtualFolderRecord(entity);
@@ -147,6 +148,42 @@ public sealed partial class LinkRepository
                 RecalculateVirtualFolderPaths(entities);
                 ApplyVirtualFolderTreeChanges(entities, original);
             });
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Enables or disables whether virtual-only links in the folder subtree count toward library
+    /// totals and the default AI analysis scope. The flag follows the subtree so a root toggle
+    /// includes every issue/child folder and individual children can still be overridden later.
+    /// </summary>
+    public async Task<int> SetVirtualFolderIncludeInTotalsAsync(
+        string folderId,
+        bool include,
+        CancellationToken ct = default)
+    {
+        return await RunWriteAsync(() =>
+        {
+            var updated = 0;
+            _fsql.Ado.Transaction(() =>
+            {
+                var entities = _fsql.Select<VirtualFolderEntity>().ToList();
+                if (entities.All(f => f.Id != folderId))
+                    throw new InvalidOperationException("VIRTUAL_FOLDER_NOT_FOUND");
+                var ids = GetDescendantIds(entities.Select(f => (f.Id, f.ParentId)), folderId);
+                ids.Add(folderId);
+                foreach (var folder in entities.Where(f => ids.Contains(f.Id)))
+                {
+                    if ((folder.IncludeInTotalsAndAnalysis ?? false) == include)
+                        continue;
+                    folder.IncludeInTotalsAndAnalysis = include;
+                    _fsql.Update<VirtualFolderEntity>()
+                        .Set(f => f.IncludeInTotalsAndAnalysis, include)
+                        .Where(f => f.Id == folder.Id)
+                        .ExecuteAffrows();
+                    updated++;
+                }
+            });
+            return updated;
         }, ct).ConfigureAwait(false);
     }
 
@@ -433,6 +470,19 @@ public sealed partial class LinkRepository
                     foldersConverted++;
                 }
 
+                // Converted normal folders previously counted in library totals/analysis; keep that
+                // behavior by opting the converted virtual folders in by default.
+                foreach (var vf in map.Values.DistinctBy(f => f.Id))
+                {
+                    if (vf.IncludeInTotalsAndAnalysis == true)
+                        continue;
+                    vf.IncludeInTotalsAndAnalysis = true;
+                    _fsql.Update<VirtualFolderEntity>()
+                        .Set(f => f.IncludeInTotalsAndAnalysis, true)
+                        .Where(f => f.Id == vf.Id)
+                        .ExecuteAffrows();
+                }
+
                 rootVirtualId = map.TryGetValue(folderId, out var root) ? root.Id : string.Empty;
                 foldersCreated = virtualState.CreatedFolderIds.Count;
 
@@ -671,6 +721,7 @@ public sealed partial class LinkRepository
         Depth = entity.Depth,
         SortOrder = entity.SortOrder,
         ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+        IncludeInTotalsAndAnalysis = entity.IncludeInTotalsAndAnalysis ?? false,
         IsDeleted = entity.IsDeleted,
         DeletedAtUtc = entity.DeletedAtUtc is null ? null : FromDbDate(entity.DeletedAtUtc.Value),
         DeletedBatchId = entity.DeletedBatchId ?? string.Empty,

@@ -100,7 +100,8 @@ public sealed record VirtualFolderOptionActions(
     Func<string, Task> Rename,
     Func<string, Task> Move,
     Func<string, Task> Delete,
-    Func<string, Task> AddSelectionToFolder);
+    Func<string, Task> AddSelectionToFolder,
+    Func<string, Task> ToggleIncludeInTotals);
 
 /// <summary>Sidebar row for a reference-counted virtual folder (visually distinct from normal folders).</summary>
 public sealed partial class VirtualFolderOptionViewModel : ObservableObject
@@ -117,6 +118,7 @@ public sealed partial class VirtualFolderOptionViewModel : ObservableObject
         bool hasChildren,
         bool isExpanded,
         string badgeText,
+        bool includeInTotalsAndAnalysis,
         VirtualFolderOptionActions actions)
     {
         Key = key;
@@ -128,6 +130,7 @@ public sealed partial class VirtualFolderOptionViewModel : ObservableObject
         HasChildren = hasChildren;
         IsExpanded = isExpanded;
         BadgeText = badgeText;
+        IncludeInTotalsAndAnalysis = includeInTotalsAndAnalysis;
         _actions = actions;
     }
 
@@ -154,6 +157,10 @@ public sealed partial class VirtualFolderOptionViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsHovered { get; set; }
+
+    /// <summary>Whether virtual-only links in this folder count toward library totals and default analysis.</summary>
+    [ObservableProperty]
+    public partial bool IncludeInTotalsAndAnalysis { get; set; }
 
     public bool IsCollapsed => !IsExpanded;
 
@@ -183,6 +190,9 @@ public sealed partial class VirtualFolderOptionViewModel : ObservableObject
 
     [RelayCommand]
     private Task AddSelectionAsync() => _actions.AddSelectionToFolder(Key);
+
+    [RelayCommand]
+    private Task ToggleIncludeInTotalsAsync() => _actions.ToggleIncludeInTotals(Key);
 }
 
 /// <summary>Folder choice row used by the move-folder dialog.</summary>

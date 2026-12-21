@@ -96,6 +96,9 @@ public sealed class VirtualFolderRecord
     public int SortOrder { get; set; }
     public DateTimeOffset ImportedAtUtc { get; set; }
 
+    /// <summary>Whether virtual-only links in this folder count toward library totals and default analysis.</summary>
+    public bool IncludeInTotalsAndAnalysis { get; set; }
+
     /// <summary>Always true; distinguishes virtual folders from normal folders in presentation models.</summary>
     public bool IsVirtual => true;
 

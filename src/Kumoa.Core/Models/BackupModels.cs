@@ -34,6 +34,7 @@ public sealed class BackupVirtualFolder
     public int SortOrder { get; set; }
     public int Depth { get; set; }
     public DateTimeOffset ImportedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public bool IncludeInTotalsAndAnalysis { get; set; }
 }
 
 public sealed class BackupVirtualFolderLink

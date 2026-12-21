@@ -686,6 +686,7 @@ public sealed partial class LinkRepository
                 SortOrder = entity.SortOrder,
                 Depth = entity.Depth,
                 ImportedAtUtc = FromDbDate(entity.ImportedAtUtc),
+                IncludeInTotalsAndAnalysis = entity.IncludeInTotalsAndAnalysis ?? false,
             });
         }
 
@@ -880,6 +881,7 @@ public sealed partial class LinkRepository
                         SortOrder = source.SortOrder,
                         CreatedAtUtc = importedAt,
                         ImportedAtUtc = importedAt,
+                        IncludeInTotalsAndAnalysis = source.IncludeInTotalsAndAnalysis,
                     };
                     resolvedVirtual[id] = entity;
                     resolvingVirtual.Remove(id);

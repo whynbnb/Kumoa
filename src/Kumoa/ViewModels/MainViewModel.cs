@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HashSet<string> _checkedIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedFolderIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedVirtualFolderIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _includedVirtualFolderIds = new(StringComparer.Ordinal);
 
     private string? _currentLinkId;
     private string _filterKind = "all";
@@ -233,8 +234,15 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsBrokenSelected => !SidebarCustomSelected && _filterKind == "broken";
     public bool IsArchivedSelected => !SidebarCustomSelected && _filterKind == "archived";
 
-    public int AllCount => _allLinks.Count(l => !l.IsArchived);
-    public int PendingCount => _allLinks.Count(l => !l.IsArchived && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
+    /// <summary>
+    /// Links that only live in virtual folders are outside the main library by default. They join
+    /// library totals, analysis and filters only when their virtual folder is marked as included.
+    /// </summary>
+    private bool IsIncludedInLibrary(LinkRecord link)
+        => !link.IsVirtualOnly || link.VirtualFolderIds.Any(_includedVirtualFolderIds.Contains);
+
+    public int AllCount => _allLinks.Count(l => !l.IsArchived && IsIncludedInLibrary(l));
+    public int PendingCount => _allLinks.Count(l => !l.IsArchived && IsIncludedInLibrary(l) && !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
     /// <summary>Links under the currently selected sidebar view/folder/tag (ignores search and detail filters).</summary>
     private IEnumerable<LinkRecord> EnumerateDirectoryLinks()
     {
@@ -253,19 +261,19 @@ public sealed partial class MainViewModel : ObservableObject
         else if (_tagFilter is not null)
         {
             var tagFilter = _tagFilter;
-            query = query.Where(l => !l.IsArchived &&
+            query = query.Where(l => !l.IsArchived && IsIncludedInLibrary(l) &&
                 l.Tags.Any(t => string.Equals(t, tagFilter, StringComparison.OrdinalIgnoreCase)));
         }
         else
         {
             query = _filterKind switch
             {
-                "pending" => query.Where(l => !l.IsArchived && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
-                "favorites" => query.Where(l => !l.IsArchived && l.IsFavorite),
-                "github" => query.Where(l => !l.IsArchived && l.IsGitHub),
-                "broken" => query.Where(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken),
+                "pending" => query.Where(l => !l.IsArchived && IsIncludedInLibrary(l) && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed),
+                "favorites" => query.Where(l => !l.IsArchived && IsIncludedInLibrary(l) && l.IsFavorite),
+                "github" => query.Where(l => !l.IsArchived && IsIncludedInLibrary(l) && l.IsGitHub),
+                "broken" => query.Where(l => !l.IsArchived && IsIncludedInLibrary(l) && l.LinkHealth == LinkHealthStatus.Broken),
                 "archived" => query.Where(l => l.IsArchived),
-                _ => query.Where(l => !l.IsArchived),
+                _ => query.Where(l => !l.IsArchived && IsIncludedInLibrary(l)),
             };
         }
         return ApplyAdvancedFolderFilter(query);
@@ -294,9 +302,9 @@ public sealed partial class MainViewModel : ObservableObject
     public int ScopedPendingCount => EnumerateDirectoryLinks()
         .Count(l => !l.GitHubDmca && l.AnalysisStatus is AnalysisStatus.New or AnalysisStatus.Failed);
     public int AnalyzedCount => EnumerateDirectoryLinks().Count(l => l.AnalysisStatus == AnalysisStatus.Done);
-    public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && l.IsFavorite);
-    public int GitHubCount => _allLinks.Count(l => !l.IsArchived && l.IsGitHub);
-    public int BrokenCount => _allLinks.Count(l => !l.IsArchived && l.LinkHealth == LinkHealthStatus.Broken);
+    public int FavoriteCount => _allLinks.Count(l => !l.IsArchived && IsIncludedInLibrary(l) && l.IsFavorite);
+    public int GitHubCount => _allLinks.Count(l => !l.IsArchived && IsIncludedInLibrary(l) && l.IsGitHub);
+    public int BrokenCount => _allLinks.Count(l => !l.IsArchived && IsIncludedInLibrary(l) && l.LinkHealth == LinkHealthStatus.Broken);
     public int ArchivedCount => _allLinks.Count(l => l.IsArchived);
     public int FilteredCount => Links.Count;
 
@@ -318,7 +326,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static readonly string AppVersion = ResolveAppVersion();
 
-    public int TotalLinkCount => _allLinks.Count;
+    public int TotalLinkCount => _allLinks.Count(IsIncludedInLibrary);
     public bool IsStatusBusy => IsAnalyzing || IsCheckingLinks || IsSyncingGitHub || IsCapturingSnapshot;
 
     public string StatusLeftText
@@ -491,7 +499,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasActiveProvider => _services.ActiveProvider is not null;
     public bool IsManualSort => SelectedSort?.Key == "manual";
-    public bool ShowAnalyzeButton => AllCount > 0 || IsAnalyzing;
+    public bool ShowAnalyzeButton => AllCount > 0 || IsAnalyzing || _virtualFolderFilter is not null;
     public bool PrimaryButtonEnabled => !IsAnalyzing && (SelectedCount > 0 || ScopedPendingCount > 0);
 
     public string AnalyzePrimaryLabel
@@ -502,7 +510,7 @@ public sealed partial class MainViewModel : ObservableObject
                 return _loc.Format("AnalyzeSelectedFormat", SelectedCount);
             if (ScopedPendingCount > 0)
                 return _loc.Format("AnalyzePendingFormat", ScopedPendingCount);
-            return _loc.Get(AllCount == 0 ? "DetailAnalyze" : "AllAnalyzed");
+            return _loc.Get(AllCount == 0 && _virtualFolderFilter is null ? "DetailAnalyze" : "AllAnalyzed");
         }
     }
 
@@ -990,8 +998,19 @@ public sealed partial class MainViewModel : ObservableObject
         return counts;
     }
 
+    private void RefreshIncludedVirtualFolderIds()
+    {
+        _includedVirtualFolderIds.Clear();
+        foreach (var folder in _allVirtualFolders)
+        {
+            if (folder.IncludeInTotalsAndAnalysis)
+                _includedVirtualFolderIds.Add(folder.Id);
+        }
+    }
+
     private void RefreshVirtualFolderOptions()
     {
+        RefreshIncludedVirtualFolderIds();
         var childrenByParent = GetVirtualFolderChildren();
         var folderCounts = ComputeVirtualFolderCounts();
         var badge = _loc.Get("VirtualFolderBadge");
@@ -1014,6 +1033,7 @@ public sealed partial class MainViewModel : ObservableObject
                     hasChildren,
                     isExpanded,
                     badge,
+                    folder.IncludeInTotalsAndAnalysis,
                     new VirtualFolderOptionActions(
                         ToggleVirtualFolder,
                         ToggleVirtualFolderExpanded,
@@ -1021,7 +1041,8 @@ public sealed partial class MainViewModel : ObservableObject
                         RenameVirtualFolderAsync,
                         MoveVirtualFolderAsync,
                         DeleteVirtualFolderAsync,
-                        QuickAddToVirtualFolderAsync)));
+                        QuickAddToVirtualFolderAsync,
+                        ToggleVirtualFolderIncludeInTotalsAsync)));
                 if (hasChildren && isExpanded)
                     AppendVirtualFolders(folder.Id, depth + 1);
             }
@@ -1044,6 +1065,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshTagOptions()
     {
         var desired = _allLinks
+            .Where(IsIncludedInLibrary)
             .SelectMany(l => l.Tags)
             .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
             .Select(g => (Name: g.Key, Count: g.Count()))
@@ -1569,6 +1591,31 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshVirtualFolderOptions();
     }
 
+    private async Task ToggleVirtualFolderIncludeInTotalsAsync(string folderId)
+    {
+        var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
+        if (folder is null)
+            return;
+        var include = !folder.IncludeInTotalsAndAnalysis;
+        var subtreeIds = GetVirtualFolderSubtreeIds(folderId);
+        try
+        {
+            await _services.Repository.SetVirtualFolderIncludeInTotalsAsync(folderId, include);
+            foreach (var item in _allVirtualFolders.Where(f => subtreeIds.Contains(f.Id)))
+                item.IncludeInTotalsAndAnalysis = include;
+            RefreshVirtualFolderOptions();
+            RefreshTagOptions();
+            RebuildView();
+            ShowToast(_loc.Get(include
+                ? "ToastVirtualFolderIncludedInTotals"
+                : "ToastVirtualFolderExcludedFromTotals"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FolderErrorMessage(ex), isError: true);
+        }
+    }
+
     [RelayCommand]
     private Task CreateRootVirtualFolderAsync() => CreateVirtualFolderCoreAsync(null, string.Empty);
 
@@ -1885,6 +1932,10 @@ public sealed partial class MainViewModel : ObservableObject
             "archived" => query.Where(l => l.IsArchived),
             _ => query.Where(l => !l.IsArchived),
         };
+        // Virtual folder views show every member of that folder; all other views default to the
+        // main library scope (virtual-only links require their virtual folder to opt in).
+        if (_virtualFolderFilter is null && _filterKind != "archived")
+            query = query.Where(IsIncludedInLibrary);
 
         query = ApplyAdvancedFolderFilter(query);
 

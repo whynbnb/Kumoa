@@ -599,6 +599,13 @@ public sealed class VirtualFolderEntity : ISoftDelete
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ImportedAtUtc { get; set; }
 
+    /// <summary>
+    /// Whether links kept alive only by this virtual folder (and its descendants) also count toward
+    /// library totals and the default AI analysis scope. Nullable so older databases upgrade in place.
+    /// </summary>
+    [Column(IsNullable = true)]
+    public bool? IncludeInTotalsAndAnalysis { get; set; }
+
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 

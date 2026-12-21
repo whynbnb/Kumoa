@@ -446,6 +446,8 @@
   <x:String x:Key="VirtualFolderBadge">Virtual</x:String>
   <x:String x:Key="VirtualFolderNewRootTooltip">New virtual folder</x:String>
   <x:String x:Key="VirtualFolderMenuAddSelectionHere">Add selected links to this virtual folder</x:String>
+  <x:String x:Key="VirtualFolderMenuIncludeInTotals">Include in totals and analysis</x:String>
+  <x:String x:Key="VirtualFolderMenuIncludeInTotalsTooltip">When enabled, links that only belong to this virtual folder (and its subfolders) count toward library totals, pending analysis and the default AI analysis scope; when disabled they are shown and analyzed only inside this virtual folder.</x:String>
   <x:String x:Key="VirtualFolderMenuNewSubfolder">New virtual subfolder</x:String>
   <x:String x:Key="VirtualFolderMenuRename">Rename</x:String>
   <x:String x:Key="VirtualFolderMenuMove">Move to…</x:String>
@@ -470,6 +472,8 @@
   <x:String x:Key="VirtualFolderDeleteConfirmTitle">Delete virtual folder?</x:String>
   <x:String x:Key="VirtualFolderDeleteConfirmMessageFormat">Virtual folder &quot;{0}&quot; and its {1} child virtual folder(s) will be removed, releasing references for {2} link(s). Links still referenced by a folder or another virtual folder are kept; only links whose reference count reaches zero go to the trash. Continue?</x:String>
   <x:String x:Key="ToastVirtualFolderDeletedFormat">Deleted virtual folder &quot;{0}&quot;; {1} link(s) referenced only by it were moved to the trash.</x:String>
+  <x:String x:Key="ToastVirtualFolderIncludedInTotals">Virtual-only links in this folder now count toward totals and analysis.</x:String>
+  <x:String x:Key="ToastVirtualFolderExcludedFromTotals">Virtual-only links in this folder are excluded from totals and analysis.</x:String>
   <x:String x:Key="ToastLinksAddedToVirtualFolderFormat">Added {0} link(s) to virtual folder &quot;{1}&quot;.</x:String>
   <x:String x:Key="VirtualFolderNotFoundError">Virtual folder not found; it may have been deleted.</x:String>
   <x:String x:Key="VirtualFolderDuplicateError">A virtual folder with the same name already exists at this level.</x:String>

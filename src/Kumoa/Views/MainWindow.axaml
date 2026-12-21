@@ -199,6 +199,12 @@
                       <ContextMenu>
                         <MenuItem Header="{DynamicResource VirtualFolderMenuAddSelectionHere}" Click="OnVirtualFolderAddSelectionClick" />
                         <Separator />
+                        <MenuItem Header="{DynamicResource VirtualFolderMenuIncludeInTotals}"
+                                  ToggleType="CheckBox"
+                                  IsChecked="{Binding IncludeInTotalsAndAnalysis, Mode=OneWay}"
+                                  Command="{Binding ToggleIncludeInTotalsCommand}"
+                                  ToolTip.Tip="{DynamicResource VirtualFolderMenuIncludeInTotalsTooltip}" />
+                        <Separator />
                         <MenuItem Header="{DynamicResource VirtualFolderMenuNewSubfolder}" Command="{Binding CreateSubfolderCommand}" />
                         <MenuItem Header="{DynamicResource VirtualFolderMenuRename}" Command="{Binding RenameCommand}" />
                         <MenuItem Header="{DynamicResource VirtualFolderMenuMove}" Command="{Binding MoveCommand}" />

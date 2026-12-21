@@ -176,8 +176,8 @@ public class VirtualFolderTests
         Assert.Equal(2, converted.LinksLinked);
 
         var virtualFolders = await repo.GetVirtualFoldersAsync();
-        Assert.Contains(virtualFolders, f => f.Path == "Dev");
-        Assert.Contains(virtualFolders, f => f.Path == "Dev / Sub");
+        Assert.Contains(virtualFolders, f => f.Path == "Dev" && f.IncludeInTotalsAndAnalysis);
+        Assert.Contains(virtualFolders, f => f.Path == "Dev / Sub" && f.IncludeInTotalsAndAnalysis);
         var normalFolders = await repo.GetFoldersAsync();
         Assert.DoesNotContain(normalFolders, f => f.Path == "Dev" || f.Path == "Dev / Sub");
         Assert.Contains(normalFolders, f => f.Path == "Reading");
@@ -213,6 +213,7 @@ public class VirtualFolderTests
         Assert.DoesNotContain(repo.Orm.Select<LinkTagEntity>().ToList(), lt => lt.LinkId == c.Id);
 
         var tagVirtual = virtualFolders.Single(f => f.Path == "reading-list");
+        Assert.False(tagVirtual.IncludeInTotalsAndAnalysis);
         var deleteVirtual = await repo.DeleteVirtualFolderAsync(tagVirtual.Id);
         Assert.Equal(0, deleteVirtual.LinksDeleted);
         var stillThere = await repo.GetLinkAsync(c.Id);
@@ -324,5 +325,47 @@ public class VirtualFolderTests
         Assert.True(restored.HasBaseReference);
         Assert.Equal(3, (await repo.GetVirtualFoldersAsync()).Count);
         Assert.Equal(1, Assert.Single(repo.Orm.Select<VirtualFolderLinkEntity>().ToList()).RefCount);
+    }
+
+    [Fact]
+    public async Task VirtualFolder_IncludeInTotals_TogglesSubtreeAndRoundTripsBackup()
+    {
+        using var temp = new TempDirectory();
+        var repo = new LinkRepository(Path.Combine(temp.Path, "kumoa.db"));
+        await repo.InitializeAsync();
+
+        var root = await repo.AddVirtualFolderAsync(null, "Weekly");
+        var child = await repo.AddVirtualFolderAsync(root.Id, "Issue 1");
+        var other = await repo.AddVirtualFolderAsync(null, "Other");
+        Assert.All(await repo.GetVirtualFoldersAsync(), f => Assert.False(f.IncludeInTotalsAndAnalysis));
+
+        Assert.Equal(2, await repo.SetVirtualFolderIncludeInTotalsAsync(root.Id, true));
+        var folders = await repo.GetVirtualFoldersAsync();
+        Assert.True(folders.Single(f => f.Id == root.Id).IncludeInTotalsAndAnalysis);
+        Assert.True(folders.Single(f => f.Id == child.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(folders.Single(f => f.Id == other.Id).IncludeInTotalsAndAnalysis);
+
+        // New children inherit the parent's inclusion flag.
+        var grandchild = await repo.AddVirtualFolderAsync(child.Id, "Sub");
+        Assert.True(grandchild.IncludeInTotalsAndAnalysis);
+
+        // Disabling a child overrides the parent only for that subtree.
+        Assert.Equal(2, await repo.SetVirtualFolderIncludeInTotalsAsync(child.Id, false));
+        folders = await repo.GetVirtualFoldersAsync();
+        Assert.True(folders.Single(f => f.Id == root.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(folders.Single(f => f.Id == child.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(folders.Single(f => f.Id == grandchild.Id).IncludeInTotalsAndAnalysis);
+
+        var backup = await repo.ExportLibraryAsync();
+        Assert.True(backup.VirtualFolders.Single(f => f.Id == root.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(backup.VirtualFolders.Single(f => f.Id == child.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(backup.VirtualFolders.Single(f => f.Id == grandchild.Id).IncludeInTotalsAndAnalysis);
+
+        await repo.SetVirtualFolderIncludeInTotalsAsync(root.Id, false);
+        Assert.All(await repo.GetVirtualFoldersAsync(), f => Assert.False(f.IncludeInTotalsAndAnalysis));
+        await repo.RestoreLibraryAsync(backup);
+        folders = await repo.GetVirtualFoldersAsync();
+        Assert.True(folders.Single(f => f.Id == root.Id).IncludeInTotalsAndAnalysis);
+        Assert.False(folders.Single(f => f.Id == child.Id).IncludeInTotalsAndAnalysis);
     }
 }

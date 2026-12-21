@@ -10,7 +10,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 | --- | --- | --- | --- |
 | `kumoa_link` | `LinkEntity` | 书签链接、摘要/分类/标签、分析状态、GitHub 元数据、归档、失效链接检测结果、手动排序、导入批次 | 软删除 |
 | `kumoa_folder` | `FolderEntity` | 无限层级收藏夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`） | 软删除 |
-| `kumoa_virtual_folder` | `VirtualFolderEntity` | 独立于普通收藏夹的无限层级虚拟文件夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`） | 软删除（压缩时物理清理） |
+| `kumoa_virtual_folder` | `VirtualFolderEntity` | 独立于普通收藏夹的无限层级虚拟文件夹（`ParentId`、`PathKey`、`ActivePathKey`、`SortOrder`、`IncludeInTotalsAndAnalysis`） | 软删除（压缩时物理清理） |
 | `kumoa_virtual_folder_link` | `VirtualFolderLinkEntity` | 虚拟文件夹与链接的引用计数成员关系（复合主键 `VirtualFolderId` + `LinkId`、`RefCount` ≥ 1、加入时间） | 成员关系随移除/删除释放，压缩时清理孤立行 |
 | `kumoa_tag` | `TagEntity` | 标签字典（`NormalizedName` 唯一） | 标签管理中删除或显式压缩时清理孤立标签 |
 | `kumoa_link_tag` | `LinkTagEntity` | 链接-标签多对多与来源（`manual` / `imported` / `github` / `llm`） | 关联数据，随标签编辑/删除/彻底删除而移除 |
@@ -31,6 +31,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - `kumoa_link.GitHubDmca`（可空布尔列）：GitHub 返回 DMCA 投诉（HTTP 451，`block.reason = dmca`）时置为真，`AnalysisStatus` 设为 `Skipped(4)`，保留所有标签并通过 `kumoa_link_tag` 补充 `DMCA` 标签（来源 `github`）；成功同步仓库信息后清除该标记与 DMCA 标签并恢复为待分析。归档不影响该字段和标签。
 - `kumoa_link.GitHubLatestReleaseTag` / `GitHubLatestReleaseAtUtc`、`GitHubLatestTag` / `GitHubLatestTagAtUtc`、`GitHubLatestCommitAtUtc` / `GitHubLatestCommitSha`：GitHub 仓库活动信息（最新 Release，或在无 Release 时的最新 Tag 及其提交时间；默认分支最新提交时间与 SHA）。活动接口为尽力而为，失败时保留为空且不影响仓库元数据同步；新增列均为可空列，旧库可通过 `SyncStructure` 自动补齐。
 - `kumoa_link.GitHubLanguagesJson`（可空列）：GitHub `/languages` 接口返回的语言字节序列（`[{"Name":"C++","Bytes":...}, ...]`，按字节数降序保存）；接口失败时为空且不影响仓库信息同步。旧库由 `SyncStructure` 自动补列，`NULL` 视为没有语言分布（回退到 `GitHubLanguage` 主要语言显示）。
+- `kumoa_virtual_folder.IncludeInTotalsAndAnalysis`（可空布尔）：是否将该虚拟文件夹（及其子文件夹）中仅由虚拟文件夹引用的链接计入书签库总数、标签统计与默认 AI 分析范围；旧库为空时按 `false` 处理。新建虚拟子文件夹会继承父级设置；切换开关会同步作用于整个子树；普通文件夹转换得到的虚拟文件夹默认设为 `true`。仅虚拟文件夹链接在没有开启该选项的文件夹中只会在对应虚拟文件夹视图展示与作用域分析。
 - `kumoa_link.ReferenceCount`（可空整数）：链接当前活跃引用总数（普通收藏夹 / 未归类基础引用 + 所有虚拟文件夹成员引用）。`kumoa_link.HasBaseReference`（可空布尔）：链接是否拥有普通收藏夹 / 书签库根引用；仅有同步虚拟文件夹成员的链接为 `false`，加入普通收藏夹或从未归类编辑保存后变为 `true`。`kumoa_virtual_folder_link.RefCount` 为每个虚拟文件夹成员自身维护的引用计数，最小为 1；加入虚拟文件夹时递增链接总引用，移除/删除虚拟文件夹时释放对应引用，只有总引用归零才把链接移入回收站。
 - `kumoa_link.IsDeleted` / `DeletedAtUtc` / `DeletedBatchId`、`kumoa_folder` / `kumoa_virtual_folder` 同名字段：软删除状态。同一逻辑写操作（例如删除一个文件夹及其子树和链接、撤销一次导入）共享一个 `DeletedBatchId`，用于整批恢复。由普通收藏夹转换得到的虚拟文件夹会把原普通收藏夹以 `virtual-conversion` 批次软删除并从回收站列表隐藏，避免重复显示。
 - `kumoa_link.ActiveUrlKey`、`kumoa_folder.ActivePathKey`：仅在活跃行上等于 `NormalizedUrl` / `PathKey`，软删除时由 AOP 置为 `NULL`。唯一索引 `uk_kumoa_link_active_url`、`uk_kumoa_folder_active_path` 建在这两列上，SQLite 允许唯一索引包含多行 `NULL`，因此回收站中的旧记录不会阻止重新添加相同 URL 或文件夹。
@@ -57,7 +58,7 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 - **恢复链接**：`RestoreLinksAsync`；若同一 URL 已存在活跃链接，或所在文件夹仍在回收站，则跳过并在结果中计数。
 - **恢复文件夹**：`RestoreFolderAsync`；按 `DeletedBatchId` 恢复该批次中该文件夹子树与其中的链接；若路径与活跃文件夹冲突则抛出 `DUPLICATE_FOLDER`。
 - **彻底删除**：单项 `PurgeLinkAsync` / `PurgeFolderAsync`。
-- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接、文件夹与虚拟文件夹、清理孤立虚拟文件夹成员关系、无主标签关联与孤立标签、清理软删除的同步源与暂存项，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。完整备份 / 快照的 `VirtualFolders` 与 `VirtualFolderLinks` 字段保存虚拟文件夹树与成员引用计数，恢复时一并还原。
+- **压缩数据库**：`CompactAsync` 永久清除回收站中的链接、文件夹与虚拟文件夹、清理孤立虚拟文件夹成员关系、无主标签关联与孤立标签、清理软删除的同步源与暂存项，并执行 `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` 回收空间。完整备份 / 快照的 `VirtualFolders` 与 `VirtualFolderLinks` 字段保存虚拟文件夹树（含 `IncludeInTotalsAndAnalysis` 计入设置）与成员引用计数，恢复时一并还原。
 
 ## 标签管理
 

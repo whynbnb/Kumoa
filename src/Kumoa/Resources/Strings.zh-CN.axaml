@@ -447,6 +447,8 @@
   <x:String x:Key="VirtualFolderBadge">虚拟</x:String>
   <x:String x:Key="VirtualFolderNewRootTooltip">新建虚拟文件夹</x:String>
   <x:String x:Key="VirtualFolderMenuAddSelectionHere">将所选链接加入此虚拟文件夹</x:String>
+  <x:String x:Key="VirtualFolderMenuIncludeInTotals">计入总数与分析</x:String>
+  <x:String x:Key="VirtualFolderMenuIncludeInTotalsTooltip">开启后，仅属于该虚拟文件夹（含子文件夹）的链接会计入书签库总数、待分析数量与默认 AI 分析范围；关闭时这些链接只在对应虚拟文件夹视图中展示和分析。</x:String>
   <x:String x:Key="VirtualFolderMenuNewSubfolder">新建子虚拟文件夹</x:String>
   <x:String x:Key="VirtualFolderMenuRename">重命名</x:String>
   <x:String x:Key="VirtualFolderMenuMove">移动到…</x:String>
@@ -471,6 +473,8 @@
   <x:String x:Key="VirtualFolderDeleteConfirmTitle">删除虚拟文件夹？</x:String>
   <x:String x:Key="VirtualFolderDeleteConfirmMessageFormat">将删除虚拟文件夹「{0}」及其 {1} 个子虚拟文件夹，并释放 {2} 个链接的引用；仍被收藏夹或其他虚拟文件夹引用的链接会保留，只有引用计数归零的链接才会移入回收站。是否继续？</x:String>
   <x:String x:Key="ToastVirtualFolderDeletedFormat">已删除虚拟文件夹「{0}」，{1} 个仅由它引用的链接移入回收站。</x:String>
+  <x:String x:Key="ToastVirtualFolderIncludedInTotals">已将该虚拟文件夹的独占链接计入总数与分析。</x:String>
+  <x:String x:Key="ToastVirtualFolderExcludedFromTotals">已将该虚拟文件夹的独占链接从总数与分析中排除。</x:String>
   <x:String x:Key="ToastLinksAddedToVirtualFolderFormat">已将 {0} 个链接加入虚拟文件夹「{1}」。</x:String>
   <x:String x:Key="VirtualFolderNotFoundError">找不到这个虚拟文件夹，可能已被删除。</x:String>
   <x:String x:Key="VirtualFolderDuplicateError">虚拟文件夹中已存在同名文件夹。</x:String>

@@ -1379,12 +1379,6 @@ public sealed partial class MainViewModel : ObservableObject
         _virtualFolderFilter = null;
         _tagFilter = null;
         _filterKind = "all";
-        var parentId = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal))?.ParentId;
-        if (!string.IsNullOrEmpty(parentId) && _collapsedFolderIds.Remove(parentId))
-        {
-            PersistCollapsedFolders();
-            RefreshFolderOptions();
-        }
         UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }
@@ -1653,12 +1647,6 @@ public sealed partial class MainViewModel : ObservableObject
         _folderFilter = null;
         _tagFilter = null;
         _filterKind = "all";
-        var parentId = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal))?.ParentId;
-        if (!string.IsNullOrEmpty(parentId) && _collapsedVirtualFolderIds.Remove(parentId))
-        {
-            PersistCollapsedFolders();
-            RefreshVirtualFolderOptions();
-        }
         UpdateSidebarSelectionFlags();
         RebuildView(resetScroll: true);
     }

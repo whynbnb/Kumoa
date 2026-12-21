@@ -406,7 +406,7 @@ public class LibrarySyncTests
     }
 
     [Fact]
-    public void SettingsStore_RoundTripsLibrarySyncSettings_EncryptsSmbPassword_AndConfigBundleExcludesThem()
+    public void SettingsStore_RoundTripsLibrarySyncSettings_EncryptsSmbPassword_AndEncryptedConfigBundleIncludesThem()
     {
         using var temp = new TempDirectory();
         var paths = new AppPaths(temp.Path);
@@ -433,16 +433,21 @@ public class LibrarySyncTests
         Assert.Equal("alice", loaded.LibrarySyncSmbUsername);
         Assert.Equal("super-secret-smb-password", loaded.LibrarySyncSmbPassword);
 
-        // Sync targets and SMB credentials stay local even in a secret-including config export.
-        var json = ConfigBundleService.Export(settings, new ProviderStore(), includeSecrets: true, "1.0");
+        // Sync targets and SMB credentials are included in the master-lock encrypted config export.
+        const string masterPassword = "master-lock-password";
+        var json = ConfigBundleService.ExportEncrypted(settings, new ProviderStore(), masterPassword, "1.0");
+        Assert.True(ConfigBundleService.IsEncrypted(json));
         Assert.DoesNotContain("nas.local", json);
         Assert.DoesNotContain("super-secret-smb-password", json);
         Assert.DoesNotContain("alice", json);
         Assert.DoesNotContain("WORKGROUP", json);
-        var bundle = ConfigBundleService.Parse(json);
-        Assert.Equal(string.Empty, bundle.Settings.LibrarySyncPath);
-        Assert.Equal(string.Empty, bundle.Settings.LibrarySyncSmbUsername);
-        Assert.Equal(string.Empty, bundle.Settings.LibrarySyncSmbPassword);
+        var bundle = ConfigBundleService.Parse(json, masterPassword);
+        Assert.True(bundle.IsEncrypted);
+        Assert.Equal(LibrarySyncTargetKinds.Smb, bundle.Settings.LibrarySyncKind);
+        Assert.Equal("smb://nas.local/bookmarks/Kumoa", bundle.Settings.LibrarySyncPath);
+        Assert.Equal("WORKGROUP", bundle.Settings.LibrarySyncSmbDomain);
+        Assert.Equal("alice", bundle.Settings.LibrarySyncSmbUsername);
+        Assert.Equal("super-secret-smb-password", bundle.Settings.LibrarySyncSmbPassword);
 
         var config = LibrarySyncTargetConfig.FromSettings(loaded);
         Assert.Equal(LibrarySyncTargetKinds.Smb, config.Kind);

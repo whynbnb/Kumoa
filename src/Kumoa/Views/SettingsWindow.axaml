@@ -578,12 +578,14 @@
                   <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource ConfigSectionHint}" />
                 </StackPanel>
                 <TextBlock Classes="caption" Text="{DynamicResource ConfigSectionHint}" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <CheckBox IsChecked="{Binding IncludeSecretsInConfigExport, Mode=TwoWay}" VerticalAlignment="Center" />
-                  <TextBlock Text="{DynamicResource ConfigIncludeSecrets}" FontSize="12.5" TextWrapping="Wrap"
-                             Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" MaxWidth="620"
-                             HorizontalAlignment="Left" />
-                </StackPanel>
+                <Border Classes="softCard">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                    <PathIcon Grid.Column="0" Data="{StaticResource IconKey}" Width="15" Height="15"
+                              Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{DynamicResource ConfigEncryptionNote}" FontSize="12.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Button Command="{Binding ExportConfigCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="7">

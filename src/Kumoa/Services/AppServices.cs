@@ -158,17 +158,24 @@ public sealed class AppServices
     // Portable configuration pack (settings + providers)
     // ---------------------------------------------------------------------
 
-    public string ExportConfig(bool includeSecrets)
-        => ConfigBundleService.Export(
+    public string ExportConfig(string masterPassword)
+        => ConfigBundleService.ExportEncrypted(
             Settings,
             Providers,
-            includeSecrets,
+            masterPassword,
             typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "1.0");
 
-    /// <summary>Imports a configuration pack, persists it and applies language, theme and network changes.</summary>
-    public ConfigImportResult ImportConfig(string json)
+    /// <summary>Parses and imports a configuration pack (encrypted files require the master password).</summary>
+    public ConfigImportResult ImportConfig(string json, string? masterPassword = null)
     {
-        var bundle = ConfigBundleService.Parse(json);
+        var bundle = ConfigBundleService.Parse(json, masterPassword);
+        return ImportConfig(bundle);
+    }
+
+    /// <summary>Imports a parsed configuration bundle, persists it and applies language, theme and network changes.</summary>
+    public ConfigImportResult ImportConfig(ConfigBundle bundle)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
         var merged = ConfigBundleService.Merge(bundle, Settings, Providers);
         var incoming = merged.Settings;
 
@@ -181,6 +188,11 @@ public sealed class AppServices
         Settings.AutoAnalyzeAfterImport = incoming.AutoAnalyzeAfterImport;
         Settings.FocusImportedLink = incoming.FocusImportedLink;
         Settings.UseNativeTitleBar = incoming.UseNativeTitleBar;
+        Settings.LibrarySyncKind = LibrarySyncTargetKinds.Normalize(incoming.LibrarySyncKind);
+        Settings.LibrarySyncPath = incoming.LibrarySyncPath ?? string.Empty;
+        Settings.LibrarySyncSmbDomain = incoming.LibrarySyncSmbDomain ?? string.Empty;
+        Settings.LibrarySyncSmbUsername = incoming.LibrarySyncSmbUsername ?? string.Empty;
+        Settings.LibrarySyncSmbPassword = incoming.LibrarySyncSmbPassword ?? string.Empty;
         Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
         Settings.AnalysisConcurrency = incoming.AnalysisConcurrency is >= 1 and <= 8 ? incoming.AnalysisConcurrency : 3;
         Settings.GitHubConcurrency = incoming.GitHubConcurrency is >= 1 and <= 8 ? incoming.GitHubConcurrency : 1;

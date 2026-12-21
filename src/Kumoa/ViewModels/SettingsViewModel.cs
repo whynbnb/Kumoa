@@ -112,6 +112,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public Func<string, Task<string?>>? PickConfigExportPath { get; set; }
     public Func<Task<string?>>? PickConfigImportPath { get; set; }
     public Func<string, string, Task<bool>>? ConfirmConfigImportAsync { get; set; }
+    /// <summary>Prompts for the master-lock password (true = export/set with confirmation, false = import/unlock).</summary>
+    public Func<bool, string?, Task<string?>>? RequestConfigMasterPassword { get; set; }
     public event EventHandler? CloseRequested;
     public event EventHandler? AboutRequested;
 
@@ -1161,11 +1163,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     // ---------------------------------------------------------------------
-    // Configuration pack export / import
+    // Configuration pack export / import (master-lock encrypted)
     // ---------------------------------------------------------------------
-
-    [ObservableProperty]
-    public partial bool IncludeSecretsInConfigExport { get; set; }
 
     [ObservableProperty]
     public partial string ConfigStatusMessage { get; set; } = string.Empty;
@@ -1180,7 +1179,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task ExportConfigAsync()
     {
-        if (PickConfigExportPath is null)
+        if (PickConfigExportPath is null || RequestConfigMasterPassword is null)
+            return;
+
+        var masterPassword = await RequestConfigMasterPassword(true, null);
+        if (string.IsNullOrEmpty(masterPassword))
             return;
         var path = await PickConfigExportPath($"Kumoa-config-{DateTime.Now:yyyyMMdd-HHmmss}.json");
         if (string.IsNullOrWhiteSpace(path))
@@ -1188,12 +1191,23 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            var json = _services.ExportConfig(IncludeSecretsInConfigExport);
+            var json = _services.ExportConfig(masterPassword);
             await File.WriteAllTextAsync(path, json);
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                {
+                    // Best effort only; the file is already encrypted.
+                }
+            }
             ConfigStatusMessage = _loc.Format(
                 "ConfigExportSuccessFormat",
                 Path.GetFileName(path),
-                _loc.Get(IncludeSecretsInConfigExport ? "ConfigSecretsIncluded" : "ConfigSecretsExcluded"));
+                _loc.Get("ConfigEncryptedMarker"));
             ConfigStatusIsError = false;
         }
         catch (Exception ex)
@@ -1214,8 +1228,45 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            var json = await File.ReadAllTextAsync(path);
-            var bundle = ConfigBundleService.Parse(json);
+            var raw = await File.ReadAllTextAsync(path);
+            ConfigBundle bundle;
+            if (ConfigBundleService.IsEncrypted(raw))
+            {
+                if (RequestConfigMasterPassword is null)
+                {
+                    ConfigStatusMessage = _loc.Get("ConfigPasswordRequired");
+                    ConfigStatusIsError = true;
+                    return;
+                }
+                ConfigBundle? unlocked = null;
+                string? promptError = null;
+                for (var attempt = 0; unlocked is null; attempt++)
+                {
+                    var masterPassword = await RequestConfigMasterPassword(false, promptError);
+                    if (masterPassword is null)
+                        return;
+                    try
+                    {
+                        unlocked = ConfigBundleService.Parse(raw, masterPassword);
+                    }
+                    catch (ConfigBundleWrongPasswordException)
+                    {
+                        promptError = _loc.Get("ConfigWrongPassword");
+                        if (attempt >= 2)
+                        {
+                            ConfigStatusMessage = promptError;
+                            ConfigStatusIsError = true;
+                            return;
+                        }
+                    }
+                }
+                bundle = unlocked;
+            }
+            else
+            {
+                bundle = ConfigBundleService.Parse(raw);
+            }
+
             var providerCount = bundle.Providers?.Providers?.Count ?? 0;
             if (ConfirmConfigImportAsync is not null)
             {
@@ -1228,12 +1279,22 @@ public sealed partial class SettingsViewModel : ObservableObject
                 }
             }
 
-            var result = _services.ImportConfig(json);
+            var result = _services.ImportConfig(bundle);
             RefreshFromSettingsAfterImport();
             ConfigStatusMessage = result.PreservedSecrets > 0
                 ? _loc.Format("ConfigImportSuccessPreservedFormat", result.ProviderCount, result.PreservedSecrets)
                 : _loc.Format("ConfigImportSuccessFormat", result.ProviderCount);
             ConfigStatusIsError = false;
+        }
+        catch (ConfigBundleWrongPasswordException)
+        {
+            ConfigStatusMessage = _loc.Get("ConfigWrongPassword");
+            ConfigStatusIsError = true;
+        }
+        catch (ConfigBundlePasswordRequiredException)
+        {
+            ConfigStatusMessage = _loc.Get("ConfigPasswordRequired");
+            ConfigStatusIsError = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {

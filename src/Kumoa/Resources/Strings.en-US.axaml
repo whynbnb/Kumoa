@@ -759,21 +759,21 @@ Design Inspiration</x:String>
 
   <!-- Portable configuration pack -->
   <x:String x:Key="ConfigSectionTitle">Configuration backup</x:String>
-  <x:String x:Key="ConfigSectionSubtitle">Export or import app settings and model providers</x:String>
-  <x:String x:Key="ConfigSectionHint">Export a portable file with language, theme, analysis preferences, model providers, proxy and GitHub settings to import on another device. API keys, the GitHub token and proxy credentials are excluded by default; importing keeps matching local secrets when possible.</x:String>
+  <x:String x:Key="ConfigSectionSubtitle">Export or import all app settings with master-lock encryption</x:String>
+  <x:String x:Key="ConfigSectionHint">Export includes language, theme, analysis preferences and AI providers (including API keys), GitHub token, proxy settings and credentials, folder/Samba sync target and credentials, and other miscellaneous settings. Export always asks you to set a master password; the file is encrypted and authenticated with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA256, and the master password itself is never stored. Importing requires the same master password to unlock the file, and local-only sidebar/expansion UI state is not exported.</x:String>
   <x:String x:Key="ConfigIncludeSecrets">Include API keys, GitHub token and proxy credentials on export (plaintext — keep the file safe)</x:String>
   <x:String x:Key="ConfigExportAction">Export config</x:String>
   <x:String x:Key="ConfigImportAction">Import config</x:String>
   <x:String x:Key="ConfigExportPickerTitle">Export configuration</x:String>
   <x:String x:Key="ConfigImportPickerTitle">Choose a configuration file to import</x:String>
   <x:String x:Key="ConfigImportConfirmTitle">Import configuration?</x:String>
-  <x:String x:Key="ConfigImportConfirmMessageFormat">The file will replace the current settings and model providers ({0} provider configurations). {1} Continue?</x:String>
+  <x:String x:Key="ConfigImportConfirmMessageFormat">The file will replace the current settings, model providers ({0} provider configurations) and folder/Samba sync target. {1} Continue?</x:String>
   <x:String x:Key="ConfigImportConfirmAction">Import</x:String>
-  <x:String x:Key="ConfigImportHasSecrets">The file contains secrets that will replace local secrets.</x:String>
-  <x:String x:Key="ConfigImportNoSecrets">The file has no secrets; the local GitHub token and matching provider API keys are kept.</x:String>
+  <x:String x:Key="ConfigImportHasSecrets">This file contains API keys, GitHub token, proxy and SMB credentials that will replace the matching local configuration.</x:String>
+  <x:String x:Key="ConfigImportNoSecrets">This legacy file has no secrets; the local GitHub token, matching provider API keys and SMB password are kept.</x:String>
   <x:String x:Key="ConfigSecretsIncluded">includes secrets — keep it safe</x:String>
   <x:String x:Key="ConfigSecretsExcluded">no secrets included</x:String>
-  <x:String x:Key="ConfigExportSuccessFormat">Configuration exported: {0} ({1})</x:String>
+  <x:String x:Key="ConfigExportSuccessFormat">Encrypted configuration exported: {0} ({1})</x:String>
   <x:String x:Key="ConfigImportSuccessFormat">Configuration imported ({0} model providers).</x:String>
   <x:String x:Key="ConfigImportSuccessPreservedFormat">Configuration imported ({0} model providers); kept {1} local secrets.</x:String>
   <x:String x:Key="ConfigOperationFailedFormat">Configuration operation failed: {0}</x:String>
@@ -1143,7 +1143,7 @@ Design Inspiration</x:String>
   <x:String x:Key="FolderSyncSmbUsernamePlaceholder">SMB username</x:String>
   <x:String x:Key="FolderSyncSmbPasswordLabel">Password (optional)</x:String>
   <x:String x:Key="FolderSyncSmbPasswordPlaceholder">SMB password</x:String>
-  <x:String x:Key="FolderSyncSmbCredentialsHint">The SMB password is encrypted locally with AES-256-GCM and is never included in configuration backups or version markers.</x:String>
+  <x:String x:Key="FolderSyncSmbCredentialsHint">The SMB password is encrypted locally with AES-256-GCM; it is included only in master-lock encrypted configuration backups and is never written to the shared version marker.</x:String>
   <x:String x:Key="FolderSyncSyncNow">Sync now</x:String>
   <x:String x:Key="FolderSyncTest">Test connection</x:String>
   <x:String x:Key="FolderSyncSave">Save target</x:String>
@@ -1205,4 +1205,23 @@ Design Inspiration</x:String>
   <x:String x:Key="FolderSyncErrCorruptLibrary">Synchronized library is corrupted or does not match the marker</x:String>
   <x:String x:Key="FolderSyncErrGeneric">Sync failed: {0}</x:String>
 
+
+  <x:String x:Key="ConfigEncryptionNote">The exported file is always protected by a master lock (master password). AI keys, GitHub token, proxy and SMB credentials are included inside the encryption; the master password is not stored and cannot be recovered — keep it safe.</x:String>
+  <x:String x:Key="ConfigEncryptedMarker">encrypted with master lock</x:String>
+  <x:String x:Key="ConfigWrongPassword">Wrong master password, or the configuration file is damaged.</x:String>
+  <x:String x:Key="ConfigPasswordRequired">This configuration file is encrypted; enter the master password to import it.</x:String>
+  <x:String x:Key="ConfigMasterPasswordTitleExport">Set master lock</x:String>
+  <x:String x:Key="ConfigMasterPasswordTitleImport">Unlock configuration</x:String>
+  <x:String x:Key="ConfigMasterPasswordSubtitleExport">Set a master password to encrypt this configuration backup. You will need the same password to import it on another device.</x:String>
+  <x:String x:Key="ConfigMasterPasswordSubtitleImport">Enter the master password used when this configuration backup was exported.</x:String>
+  <x:String x:Key="ConfigMasterPasswordLabel">Master password</x:String>
+  <x:String x:Key="ConfigMasterPasswordConfirmLabel">Confirm master password</x:String>
+  <x:String x:Key="ConfigMasterPasswordPlaceholder">At least 8 characters</x:String>
+  <x:String x:Key="ConfigMasterPasswordPlaceholderImport">Master password</x:String>
+  <x:String x:Key="ConfigMasterPasswordConfirmPlaceholder">Enter the master password again</x:String>
+  <x:String x:Key="ConfigMasterPasswordSet">Encrypt &amp; export</x:String>
+  <x:String x:Key="ConfigMasterPasswordUnlock">Unlock</x:String>
+  <x:String x:Key="ConfigMasterPasswordRequired">Enter the master password.</x:String>
+  <x:String x:Key="ConfigMasterPasswordTooShort">The master password must be at least 8 characters.</x:String>
+  <x:String x:Key="ConfigMasterPasswordMismatch">The two master passwords do not match.</x:String>
 </ResourceDictionary>

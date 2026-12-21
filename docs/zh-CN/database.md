@@ -93,11 +93,11 @@ Kumoa 的全部持久化都通过 **FreeSql**（`IFreeSql`）访问 SQLite：实
 
 ## 配置文件与本地加密
 
-- `settings.json` / `providers.json` 写入时由 `SecretProtector` 加密敏感字段：`GitHubToken`、`ProxyUrl` 与每个模型配置的 `ApiKey`，格式为 `enc:v1:<base64(nonce|tag|ciphertext)>`（AES-256-GCM）。
+- `settings.json` / `providers.json` 写入时由 `SecretProtector` 加密敏感字段：`GitHubToken`、`ProxyUrl`、`LibrarySyncSmbPassword` 与每个模型配置的 `ApiKey`，格式为 `enc:v1:<base64(nonce|tag|ciphertext)>`（AES-256-GCM）。
 - 密钥保存在数据目录的 `secret.key`（随机 32 字节 Base64，Unix 权限 `0600`）。内存中的 `SettingsModel` / `ProviderStore` 始终保存明文，只有序列化副本被加密。
 - 读取时兼容旧版明文值（无 `enc:v1:` 前缀直接使用），下次保存自动加密。密钥文件缺失或错误时，已加密字段解密为空字符串而不会阻止应用启动。
-- `ConfigBundleService` 负责便携配置包的导出、解析与合并：不含密钥时导出会清空 API Key / GitHub Token 并去掉代理 URL 中的 `user:password@`；导入时对空密钥按相同 Id、相同（忽略末尾 `/`）BaseUrl + Model 或相同名称匹配并保留本机密钥。
-- `LibrarySyncSmbPassword` 以及同步目标路径 / 用户名 / 域仅保存在本机 `settings.json` 中；SMB 密码同样使用 AES-256-GCM 加密，书签库同步目标字段不会写入配置备份。文件夹 / Samba 同步在本机数据目录保留 `sync/state.json`（设备 ID、最近同步版本、目标指纹、上次同步基线指纹）与 `sync/base.json.gz`（用于三方合并的压缩基线书签库）；共享文件夹中只包含 `.kumoa-sync.json`（版本标志）与 `kumoa-library.json.gz`。
+- `ConfigBundleService` 负责便携配置包的导出、解析与合并。界面导出始终使用 `ExportEncrypted`：完整配置包（设置、AI 模型服务与 API Key、GitHub Token、代理、文件夹 / Samba 同步目标与 SMB 凭据）会加密为信封 `{format:"kumoa-config-encrypted",formatVersion:1,cipher:"AES-256-GCM",kdf:"PBKDF2-HMAC-SHA256",kdfIterations:600000,salt,nonce,tag,ciphertext}`；使用 PBKDF2-HMAC-SHA256 从主密码和随机 16 字节盐派生 256 位密钥，AES-256-GCM 绑定固定信封 AAD 并认证密文。主密码不会保存。`Parse` 对加密信封要求输入主密码，认证失败会抛出专用“主密码错误”异常，同时仍兼容旧版明文配置包（旧版不含密钥导出会清空 API Key / GitHub Token / SMB 密码并去掉代理 URL 中的 `user:password@`；`includesSecrets` 为 false 时导入会保留匹配的本机密钥）。
+- `LibrarySyncSmbPassword` 以及同步目标路径 / 用户名 / 域保存在本机 `settings.json` 中（密码使用 AES-256-GCM 加密），并会包含在使用主锁加密的配置导出中；旧版明文 / 不含密钥导出会省略 SMB 密码。文件夹 / Samba 同步在本机数据目录保留 `sync/state.json`（设备 ID、最近同步版本、目标指纹、上次同步基线指纹）与 `sync/base.json.gz`（用于三方合并的压缩基线书签库）；共享文件夹中只包含 `.kumoa-sync.json`（版本标志）与 `kumoa-library.json.gz`。
 
 ## 测试
 

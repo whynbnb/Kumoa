@@ -23,6 +23,7 @@ Kumoa is a local-first, AI-assisted desktop bookmark manager built with **.NET 1
 - Cross-platform library sync through local / mounted folders or direct Samba (SMB) shares, using a version-marker file (sync version + checksum), automatic three-way merges and pre-sync safety snapshots.
 - Manual link cleanup (never automatic): clean by sidebar category or per folder (including subfolders), quick mode with a rule-anomaly list, or a deep panel with rule categories/filtering, selectable styles/rules, live preview, tracking-parameter removal and GitHub repository-root normalization.
 - HTTP / HTTPS / SOCKS5 proxy with a master switch, proxy-priority fallback routing (proxy-only / proxy-first / direct-first) and local / LAN bypass; API keys, GitHub token and proxy credentials are encrypted at rest with AES-256-GCM.
+- Master-lock encrypted configuration backup: exports all miscellaneous settings (AI providers/keys, GitHub, proxy, folder/Samba sync) protected by a user-set master password using PBKDF2-HMAC-SHA256 + AES-256-GCM; importing requires the same password.
 - Integrated title-bar header toolbar with native window controls (macOS traffic lights on the left, Windows / Linux controls on the right), drag / double-click maximize / Windows Snap support, and an option to switch to the system window bar.
 - Clean Chinese / English interface with system / light / dark themes.
 

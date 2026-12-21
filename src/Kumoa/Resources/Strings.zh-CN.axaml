@@ -759,21 +759,21 @@
 
   <!-- Portable configuration pack -->
   <x:String x:Key="ConfigSectionTitle">配置备份</x:String>
-  <x:String x:Key="ConfigSectionSubtitle">导出或导入应用设置与模型服务</x:String>
-  <x:String x:Key="ConfigSectionHint">导出包含界面语言、主题、分析偏好、模型服务、代理与 GitHub 设置的配置文件，可在另一台设备上导入。默认不包含 API Key、GitHub Token 与代理密码；导入时会尽量保留本机已有的对应密钥。</x:String>
+  <x:String x:Key="ConfigSectionSubtitle">使用主锁加密导出或导入全部应用设置</x:String>
+  <x:String x:Key="ConfigSectionHint">导出内容包含界面语言、主题、分析偏好、AI 模型服务（含 API Key）、GitHub Token、代理设置与凭据、文件夹 / Samba 同步目标与凭据以及其他杂项配置。每次导出都要求设置主密码（主锁），文件使用 PBKDF2-HMAC-SHA256 派生密钥后通过 AES-256-GCM 加密并认证，主密码本身不会保存在文件中。导入时需要输入相同的主密码解锁；侧边栏折叠 / 展开等仅本机界面状态不会导出。</x:String>
   <x:String x:Key="ConfigIncludeSecrets">导出时包含 API Key、GitHub Token 与代理认证信息（明文，请妥善保管文件）</x:String>
   <x:String x:Key="ConfigExportAction">导出配置</x:String>
   <x:String x:Key="ConfigImportAction">导入配置</x:String>
   <x:String x:Key="ConfigExportPickerTitle">导出配置</x:String>
   <x:String x:Key="ConfigImportPickerTitle">选择要导入的配置文件</x:String>
   <x:String x:Key="ConfigImportConfirmTitle">导入配置？</x:String>
-  <x:String x:Key="ConfigImportConfirmMessageFormat">将用配置文件覆盖当前的设置与模型服务（{0} 个模型配置）。{1}是否继续？</x:String>
+  <x:String x:Key="ConfigImportConfirmMessageFormat">将用配置文件覆盖当前设置、模型服务（{0} 个模型配置）与文件夹 / Samba 同步目标。{1}是否继续？</x:String>
   <x:String x:Key="ConfigImportConfirmAction">导入</x:String>
-  <x:String x:Key="ConfigImportHasSecrets">文件包含密钥，导入后会直接替换本机密钥。</x:String>
-  <x:String x:Key="ConfigImportNoSecrets">文件不包含密钥，本机已有的 GitHub Token 与匹配的模型 API Key 会被保留。</x:String>
+  <x:String x:Key="ConfigImportHasSecrets">该文件包含 API Key、GitHub Token、代理与 SMB 凭据，导入后会替换本机对应配置。</x:String>
+  <x:String x:Key="ConfigImportNoSecrets">该旧版文件不包含密钥，本机已有的 GitHub Token、匹配的模型 API Key 与 SMB 密码会被保留。</x:String>
   <x:String x:Key="ConfigSecretsIncluded">包含密钥，请妥善保管</x:String>
   <x:String x:Key="ConfigSecretsExcluded">不包含密钥</x:String>
-  <x:String x:Key="ConfigExportSuccessFormat">已导出配置：{0}（{1}）</x:String>
+  <x:String x:Key="ConfigExportSuccessFormat">已加密导出配置：{0}（{1}）</x:String>
   <x:String x:Key="ConfigImportSuccessFormat">已导入配置（{0} 个模型服务）。</x:String>
   <x:String x:Key="ConfigImportSuccessPreservedFormat">已导入配置（{0} 个模型服务），并保留本机 {1} 项密钥。</x:String>
   <x:String x:Key="ConfigOperationFailedFormat">配置操作失败：{0}</x:String>
@@ -1143,7 +1143,7 @@
   <x:String x:Key="FolderSyncSmbUsernamePlaceholder">SMB 用户名</x:String>
   <x:String x:Key="FolderSyncSmbPasswordLabel">密码（可选）</x:String>
   <x:String x:Key="FolderSyncSmbPasswordPlaceholder">SMB 密码</x:String>
-  <x:String x:Key="FolderSyncSmbCredentialsHint">SMB 密码仅在本机使用 AES-256-GCM 加密保存，不会写入配置备份或版本标志文件。</x:String>
+  <x:String x:Key="FolderSyncSmbCredentialsHint">SMB 密码在本机使用 AES-256-GCM 加密保存，只会包含在使用主锁加密的配置备份中，不会写入共享文件夹的版本标志文件。</x:String>
   <x:String x:Key="FolderSyncSyncNow">立即同步</x:String>
   <x:String x:Key="FolderSyncTest">测试连接</x:String>
   <x:String x:Key="FolderSyncSave">保存目标</x:String>
@@ -1205,4 +1205,23 @@
   <x:String x:Key="FolderSyncErrCorruptLibrary">同步书签库已损坏或与版本标志不一致</x:String>
   <x:String x:Key="FolderSyncErrGeneric">同步失败：{0}</x:String>
 
+
+  <x:String x:Key="ConfigEncryptionNote">导出的配置文件始终使用主锁（主密码）保护：AI 密钥、GitHub Token、代理与 SMB 凭据都会加密包含在文件中；主密码不会保存且无法找回，请妥善保管。</x:String>
+  <x:String x:Key="ConfigEncryptedMarker">已使用主锁加密</x:String>
+  <x:String x:Key="ConfigWrongPassword">主密码错误，或配置文件已损坏。</x:String>
+  <x:String x:Key="ConfigPasswordRequired">该配置文件已加密，请输入主密码后导入。</x:String>
+  <x:String x:Key="ConfigMasterPasswordTitleExport">设置主锁</x:String>
+  <x:String x:Key="ConfigMasterPasswordTitleImport">解锁配置</x:String>
+  <x:String x:Key="ConfigMasterPasswordSubtitleExport">设置主密码（主锁）来加密这份配置备份；在另一台设备导入时需要输入相同的主密码。</x:String>
+  <x:String x:Key="ConfigMasterPasswordSubtitleImport">请输入导出这份配置备份时设置的主密码。</x:String>
+  <x:String x:Key="ConfigMasterPasswordLabel">主密码</x:String>
+  <x:String x:Key="ConfigMasterPasswordConfirmLabel">确认主密码</x:String>
+  <x:String x:Key="ConfigMasterPasswordPlaceholder">至少 8 个字符</x:String>
+  <x:String x:Key="ConfigMasterPasswordPlaceholderImport">主密码</x:String>
+  <x:String x:Key="ConfigMasterPasswordConfirmPlaceholder">再次输入主密码</x:String>
+  <x:String x:Key="ConfigMasterPasswordSet">加密并导出</x:String>
+  <x:String x:Key="ConfigMasterPasswordUnlock">解锁</x:String>
+  <x:String x:Key="ConfigMasterPasswordRequired">请输入主密码。</x:String>
+  <x:String x:Key="ConfigMasterPasswordTooShort">主密码至少需要 8 个字符。</x:String>
+  <x:String x:Key="ConfigMasterPasswordMismatch">两次输入的主密码不一致。</x:String>
 </ResourceDictionary>

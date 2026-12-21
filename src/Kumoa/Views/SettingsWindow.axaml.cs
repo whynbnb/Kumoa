@@ -44,6 +44,11 @@ public partial class SettingsWindow : Window
             var dialog = new ConfirmWindow(title, message, loc.Get("ConfigImportConfirmAction"), loc.Get("Cancel"));
             return await dialog.ShowDialog<bool>(this);
         };
+        _viewModel.RequestConfigMasterPassword = async (isExport, initialError) =>
+        {
+            var dialog = new MasterPasswordWindow(loc, isExport, initialError);
+            return await dialog.ShowDialog<bool>(this) ? dialog.Password : null;
+        };
 
         _viewModel.AboutRequested += async (_, _) =>
         {

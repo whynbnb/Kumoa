@@ -109,7 +109,14 @@ public sealed class LocalFolderLibrarySyncTarget : ILibrarySyncTarget
         {
             if (File.Exists(_root))
                 throw new LibrarySyncException(LibrarySyncErrorCodes.FolderUnavailable, "The sync path points to a file instead of a folder.");
-            Directory.CreateDirectory(_root);
+            if (!Directory.Exists(_root))
+            {
+                // Never create local/mount-point paths automatically: an unmounted drive such as
+                // /Volumes/<name>/... would otherwise be recreated as an empty folder on the root disk.
+                throw new LibrarySyncException(
+                    LibrarySyncErrorCodes.FolderUnavailable,
+                    "The sync folder does not exist or the drive is not mounted. Mount or create it externally, then refresh and continue.");
+            }
             return Task.CompletedTask;
         }
         catch (LibrarySyncException)
@@ -125,6 +132,12 @@ public sealed class LocalFolderLibrarySyncTarget : ILibrarySyncTarget
     public async Task<byte[]?> ReadFileAsync(string fileName, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        if (!Directory.Exists(_root))
+        {
+            throw new LibrarySyncException(
+                LibrarySyncErrorCodes.FolderUnavailable,
+                "The sync folder does not exist or the drive is not mounted. Mount or create it externally, then refresh and continue.");
+        }
         var path = Path.Combine(_root, fileName);
         if (!File.Exists(path))
             return null;
@@ -141,7 +154,12 @@ public sealed class LocalFolderLibrarySyncTarget : ILibrarySyncTarget
     public async Task WriteFileAsync(string fileName, byte[] content, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(_root);
+        if (!Directory.Exists(_root))
+        {
+            throw new LibrarySyncException(
+                LibrarySyncErrorCodes.FolderUnavailable,
+                "The sync folder does not exist or the drive is not mounted. Mount or create it externally, then refresh and continue.");
+        }
         var target = Path.Combine(_root, fileName);
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

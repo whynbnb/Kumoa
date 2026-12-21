@@ -1130,7 +1130,7 @@
   <x:String x:Key="FolderSyncKindSmb">直接 SMB / Samba 共享</x:String>
   <x:String x:Key="FolderSyncKindSmbDesc">直接连接 smb://server/share/folder 或 \\server\share\folder</x:String>
   <x:String x:Key="FolderSyncPathLabel">文件夹路径</x:String>
-  <x:String x:Key="FolderSyncPathHint">填写当前系统可访问的任意文件夹路径。macOS / Linux 可先在访达中或通过 mount 挂载 Samba 共享；也可以选择“直接 SMB / Samba 共享”无需挂载直接连接。</x:String>
+  <x:String x:Key="FolderSyncPathHint">填写当前系统可访问的任意文件夹路径。该路径只在实际使用（测试连接或同步）时要求存在；Kumoa 不会自动创建本地文件夹或挂载点（避免在系统盘上重建未挂载的 /Volumes/... 路径）。如果测试或同步时路径或磁盘不存在，请先在外部创建 / 挂载，然后点击“刷新”再继续同步。macOS / Linux 也可以选择“直接 SMB / Samba 共享”无需挂载直接连接。</x:String>
   <x:String x:Key="FolderSyncPathPlaceholder">例如 ~/KumoaSync 或 /Volumes/share/Kumoa</x:String>
   <x:String x:Key="FolderSyncBrowse">选择文件夹…</x:String>
   <x:String x:Key="FolderSyncPickerTitle">选择同步文件夹</x:String>
@@ -1147,6 +1147,11 @@
   <x:String x:Key="FolderSyncSyncNow">立即同步</x:String>
   <x:String x:Key="FolderSyncTest">测试连接</x:String>
   <x:String x:Key="FolderSyncSave">保存目标</x:String>
+  <x:String x:Key="FolderSyncRefresh">刷新</x:String>
+  <x:String x:Key="FolderSyncRefreshHint">在外部创建或挂载目标后重新检查；随后可继续同步。</x:String>
+  <x:String x:Key="FolderSyncRefreshing">正在刷新同步目标…</x:String>
+  <x:String x:Key="FolderSyncRefreshedNoMarker">同步目标已刷新且可用。该文件夹尚未初始化版本标志，首次同步将以版本 v1 初始化。</x:String>
+  <x:String x:Key="FolderSyncRefreshedFormat">已刷新：{0}</x:String>
   <x:String x:Key="FolderSyncTesting">正在测试同步目标…</x:String>
   <x:String x:Key="FolderSyncSyncing">正在同步书签库…</x:String>
   <x:String x:Key="FolderSyncSaved">同步目标已保存。</x:String>
@@ -1187,7 +1192,7 @@
   <x:String x:Key="FolderSyncDoneMergedFormat">已合并两端书签库：同步版本 v{0}，共 {1} 条链接（新增 {2} / 更新 {3} / 移除 {4}，冲突 {5} 项）。</x:String>
   <x:String x:Key="FolderSyncErrorDetailFormat">{0}（{1}）</x:String>
   <x:String x:Key="FolderSyncErrInvalidTarget">同步目标无效</x:String>
-  <x:String x:Key="FolderSyncErrFolderUnavailable">无法访问同步文件夹</x:String>
+  <x:String x:Key="FolderSyncErrFolderUnavailable">同步文件夹不存在或磁盘未挂载，请先在外部挂载 / 创建，然后点击“刷新”继续</x:String>
   <x:String x:Key="FolderSyncErrSmbInvalidAddress">SMB 地址无效</x:String>
   <x:String x:Key="FolderSyncErrSmbConnectFailed">无法连接 SMB 服务器</x:String>
   <x:String x:Key="FolderSyncErrSmbLoginFailed">SMB 登录失败</x:String>

@@ -1414,14 +1414,19 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task TestFolderSyncAsync()
+    private Task TestFolderSyncAsync() => ProbeFolderSyncAsync(isRefresh: false);
+
+    [RelayCommand]
+    private Task RefreshFolderSyncAsync() => ProbeFolderSyncAsync(isRefresh: true);
+
+    private async Task ProbeFolderSyncAsync(bool isRefresh)
     {
         if (IsBusy)
             return;
         var config = SaveFolderSyncSettings();
         if (config is null)
             return;
-        await RunBusyAsync(_loc.Get("FolderSyncTesting"), async () =>
+        await RunBusyAsync(_loc.Get(isRefresh ? "FolderSyncRefreshing" : "FolderSyncTesting"), async () =>
         {
             try
             {
@@ -1429,7 +1434,7 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                 string message;
                 if (!probe.HasMarker)
                 {
-                    message = _loc.Get("FolderSyncTestNoMarker");
+                    message = _loc.Get(isRefresh ? "FolderSyncRefreshedNoMarker" : "FolderSyncTestNoMarker");
                 }
                 else
                 {
@@ -1444,6 +1449,8 @@ public sealed partial class LibraryManagerViewModel : ObservableObject
                         marker.FolderCount,
                         marker.DeviceName);
                     message = pathSummary + " " + state;
+                    if (isRefresh)
+                        message = _loc.Format("FolderSyncRefreshedFormat", message);
                 }
                 SetFolderSyncStatus(message, isError: false);
                 SetStatus(message);

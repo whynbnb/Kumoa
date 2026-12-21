@@ -88,22 +88,35 @@ public sealed class LibrarySyncService
             await target.EnsureReadyAsync(ct).ConfigureAwait(false);
             var markerBytes = await target.ReadFileAsync(MarkerFileName, ct).ConfigureAwait(false);
             var libraryBytes = await target.ReadFileAsync(LibraryFileName, ct).ConfigureAwait(false);
+            LibrarySyncProbeResult probe;
             if (markerBytes is null)
             {
                 if (libraryBytes is not null)
                     throw new LibrarySyncException(
                         LibrarySyncErrorCodes.MissingMarker,
                         "The sync folder contains a library file without a version marker.");
-                return new LibrarySyncProbeResult(false, null, local.Links.Count, local.Folders.Count, false);
+                probe = new LibrarySyncProbeResult(false, null, local.Links.Count, local.Folders.Count, false);
+            }
+            else
+            {
+                var marker = ParseMarker(markerBytes);
+                if (libraryBytes is null)
+                    throw new LibrarySyncException(LibrarySyncErrorCodes.MissingLibrary, "The sync folder has a version marker but no library file.");
+                VerifyPayload(marker, libraryBytes);
+                var remote = DecodeLibrary(libraryBytes);
+                var matches = string.Equals(localFingerprint, LibraryBackupCodec.ComputeFingerprint(remote), StringComparison.Ordinal);
+                probe = new LibrarySyncProbeResult(true, marker, local.Links.Count, local.Folders.Count, matches);
             }
 
-            var marker = ParseMarker(markerBytes);
-            if (libraryBytes is null)
-                throw new LibrarySyncException(LibrarySyncErrorCodes.MissingLibrary, "The sync folder has a version marker but no library file.");
-            VerifyPayload(marker, libraryBytes);
-            var remote = DecodeLibrary(libraryBytes);
-            var matches = string.Equals(localFingerprint, LibraryBackupCodec.ComputeFingerprint(remote), StringComparison.Ordinal);
-            return new LibrarySyncProbeResult(true, marker, local.Links.Count, local.Folders.Count, matches);
+            // A successful probe (for example after externally mounting the target folder) clears
+            // the previous failure so the status card reflects that the target is usable again.
+            var state = await LoadStateAsync(ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(state.LastError))
+            {
+                state.LastError = string.Empty;
+                await SaveStateAsync(state, ct).ConfigureAwait(false);
+            }
+            return probe;
         }
     }
 

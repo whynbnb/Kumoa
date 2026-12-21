@@ -1130,7 +1130,7 @@ Design Inspiration</x:String>
   <x:String x:Key="FolderSyncKindSmb">Direct SMB / Samba share</x:String>
   <x:String x:Key="FolderSyncKindSmbDesc">Connect directly to smb://server/share/folder or \\server\share\folder</x:String>
   <x:String x:Key="FolderSyncPathLabel">Folder path</x:String>
-  <x:String x:Key="FolderSyncPathHint">Use any folder visible to this system. On macOS/Linux mount the Samba share first (for example in Finder or with mount), or choose Direct SMB to connect without mounting.</x:String>
+  <x:String x:Key="FolderSyncPathHint">Use any folder visible to this system. The path only needs to exist when it is used; Kumoa never creates local or mount-point paths automatically (so an unmounted /Volumes/... path will not be recreated on the system disk). If the folder or drive is missing when you test or sync, mount or create it externally, then click Refresh and continue syncing. On macOS/Linux you can also choose Direct SMB to connect without mounting.</x:String>
   <x:String x:Key="FolderSyncPathPlaceholder">e.g. ~/KumoaSync or /Volumes/share/Kumoa</x:String>
   <x:String x:Key="FolderSyncBrowse">Browse…</x:String>
   <x:String x:Key="FolderSyncPickerTitle">Choose a sync folder</x:String>
@@ -1147,6 +1147,11 @@ Design Inspiration</x:String>
   <x:String x:Key="FolderSyncSyncNow">Sync now</x:String>
   <x:String x:Key="FolderSyncTest">Test connection</x:String>
   <x:String x:Key="FolderSyncSave">Save target</x:String>
+  <x:String x:Key="FolderSyncRefresh">Refresh</x:String>
+  <x:String x:Key="FolderSyncRefreshHint">Re-check the target after creating or mounting it externally, then continue syncing.</x:String>
+  <x:String x:Key="FolderSyncRefreshing">Refreshing sync target…</x:String>
+  <x:String x:Key="FolderSyncRefreshedNoMarker">Target refreshed and available. This folder has no version marker yet; the first sync will initialize it as version v1.</x:String>
+  <x:String x:Key="FolderSyncRefreshedFormat">Refreshed: {0}</x:String>
   <x:String x:Key="FolderSyncTesting">Testing sync target…</x:String>
   <x:String x:Key="FolderSyncSyncing">Synchronizing library…</x:String>
   <x:String x:Key="FolderSyncSaved">Sync target saved.</x:String>
@@ -1187,7 +1192,7 @@ Design Inspiration</x:String>
   <x:String x:Key="FolderSyncDoneMergedFormat">Merged both libraries: sync version v{0}, {1} links (+{2} / ~{3} / -{4}, {5} conflict(s)).</x:String>
   <x:String x:Key="FolderSyncErrorDetailFormat">{0} ({1})</x:String>
   <x:String x:Key="FolderSyncErrInvalidTarget">Invalid sync target</x:String>
-  <x:String x:Key="FolderSyncErrFolderUnavailable">Cannot access the sync folder</x:String>
+  <x:String x:Key="FolderSyncErrFolderUnavailable">The sync folder does not exist or the drive is not mounted; mount or create it externally, then click Refresh to continue</x:String>
   <x:String x:Key="FolderSyncErrSmbInvalidAddress">Invalid SMB address</x:String>
   <x:String x:Key="FolderSyncErrSmbConnectFailed">Cannot connect to the SMB server</x:String>
   <x:String x:Key="FolderSyncErrSmbLoginFailed">SMB login failed</x:String>

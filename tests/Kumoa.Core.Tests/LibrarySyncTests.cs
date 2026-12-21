@@ -49,6 +49,7 @@ public class LibrarySyncTests
     {
         var temp = new TempDirectory();
         var shared = Path.Combine(temp.Path, "shared-sync");
+        Directory.CreateDirectory(shared);
         var a = new SyncDevice(temp.Path, "device-a");
         var b = new SyncDevice(temp.Path, "device-b");
         await a.InitializeAsync();
@@ -67,6 +68,7 @@ public class LibrarySyncTests
     {
         using var temp = new TempDirectory();
         var shared = Path.Combine(temp.Path, "shared");
+        Directory.CreateDirectory(shared);
         var device = new SyncDevice(temp.Path, "device-a");
         await device.InitializeAsync();
         await device.AddLinkAsync("https://example.com/one", "One", "Work", tags: ["tag-a"]);
@@ -298,6 +300,7 @@ public class LibrarySyncTests
     {
         using var temp = new TempDirectory();
         var shared = Path.Combine(temp.Path, "shared");
+        Directory.CreateDirectory(shared);
         var device = new SyncDevice(temp.Path, "device-a");
         await device.InitializeAsync();
         await device.AddLinkAsync("https://example.com/", "Example");
@@ -320,6 +323,7 @@ public class LibrarySyncTests
     {
         using var temp = new TempDirectory();
         var shared = Path.Combine(temp.Path, "shared");
+        Directory.CreateDirectory(shared);
         var device = new SyncDevice(temp.Path, "device-a");
         await device.InitializeAsync();
         await device.AddLinkAsync("https://example.com/", "Example");
@@ -373,6 +377,8 @@ public class LibrarySyncTests
         using var temp = new TempDirectory();
         var shared1 = Path.Combine(temp.Path, "shared-1");
         var shared2 = Path.Combine(temp.Path, "shared-2");
+        Directory.CreateDirectory(shared1);
+        Directory.CreateDirectory(shared2);
         var a = new SyncDevice(temp.Path, "device-a");
         var b = new SyncDevice(temp.Path, "device-b");
         await a.InitializeAsync();
@@ -496,6 +502,7 @@ public class LibrarySyncTests
     {
         using var temp = new TempDirectory();
         var shared = Path.Combine(temp.Path, "shared");
+        Directory.CreateDirectory(shared);
         var a = new SyncDevice(temp.Path, "device-a");
         var b = new SyncDevice(temp.Path, "device-b");
         await a.InitializeAsync();
@@ -566,4 +573,40 @@ public class LibrarySyncTests
         Assert.Equal(LibrarySyncAction.UpToDate, upToDate.Action);
     }
 
+
+    [Fact]
+    public async Task MissingLocalPath_IsNeverAutoCreated_AndWorksAfterExternalCreateOrMount()
+    {
+        using var temp = new TempDirectory();
+        var mountPath = Path.Combine(temp.Path, "Volumes", "999-unmounted", "data-bookmark-sync");
+        var device = new SyncDevice(temp.Path, "device-a");
+        await device.InitializeAsync();
+        await device.AddLinkAsync("https://example.com/mounted", "Mounted");
+        var config = FolderConfig(mountPath);
+
+        var syncError = await Assert.ThrowsAsync<LibrarySyncException>(() => device.Sync.SyncAsync(config));
+        Assert.Equal(LibrarySyncErrorCodes.FolderUnavailable, syncError.Code);
+        Assert.False(Directory.Exists(mountPath));
+        Assert.False(Directory.Exists(Path.Combine(temp.Path, "Volumes")));
+
+        var probeError = await Assert.ThrowsAsync<LibrarySyncException>(() => device.Sync.ProbeAsync(config));
+        Assert.Equal(LibrarySyncErrorCodes.FolderUnavailable, probeError.Code);
+        Assert.False(Directory.Exists(mountPath));
+
+        var failedState = await device.Sync.LoadStateAsync();
+        Assert.False(string.IsNullOrWhiteSpace(failedState.LastError));
+
+        // Simulate the user externally mounting / creating the path, then refreshing and syncing.
+        Directory.CreateDirectory(mountPath);
+        var refresh = await device.Sync.ProbeAsync(config);
+        Assert.False(refresh.HasMarker);
+        var refreshedState = await device.Sync.LoadStateAsync();
+        Assert.Equal(string.Empty, refreshedState.LastError);
+
+        var sync = await device.Sync.SyncAsync(config);
+        Assert.Equal(LibrarySyncAction.Initialized, sync.Action);
+        Assert.Equal(1, sync.SyncVersion);
+        Assert.True(File.Exists(Path.Combine(mountPath, LibrarySyncService.MarkerFileName)));
+        Assert.True(File.Exists(Path.Combine(mountPath, LibrarySyncService.LibraryFileName)));
+    }
 }

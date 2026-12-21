@@ -714,6 +714,13 @@
                   </Button>
                   <Button Command="{Binding TestFolderSyncCommand}" IsEnabled="{Binding !IsBusy}"
                           Content="{DynamicResource FolderSyncTest}" />
+                  <Button Command="{Binding RefreshFolderSyncCommand}" IsEnabled="{Binding !IsBusy}"
+                          ToolTip.Tip="{DynamicResource FolderSyncRefreshHint}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" />
+                      <TextBlock Text="{DynamicResource FolderSyncRefresh}" />
+                    </StackPanel>
+                  </Button>
                   <Button Classes="ghost" Command="{Binding SaveFolderSyncConfigCommand}" IsEnabled="{Binding !IsBusy}"
                           Content="{DynamicResource FolderSyncSave}" />
                 </StackPanel>

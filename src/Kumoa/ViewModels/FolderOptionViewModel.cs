@@ -156,10 +156,12 @@ public sealed partial class VirtualFolderOptionViewModel : ObservableObject
     public partial bool IsHovered { get; set; }
 
     public bool IsCollapsed => !IsExpanded;
-    public bool IsNotHovered => !IsHovered;
+
+    /// <summary>Hides the count (then replaced by the quick-add button) while keeping the virtual badge visible.</summary>
+    public double CountOpacity => IsHovered ? 0 : 1;
 
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(IsCollapsed));
-    partial void OnIsHoveredChanged(bool value) => OnPropertyChanged(nameof(IsNotHovered));
+    partial void OnIsHoveredChanged(bool value) => OnPropertyChanged(nameof(CountOpacity));
 
     [RelayCommand]
     private void Select() => _actions.Select(Key);

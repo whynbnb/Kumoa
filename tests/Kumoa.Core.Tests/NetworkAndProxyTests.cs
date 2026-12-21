@@ -440,6 +440,7 @@ public class SettingsStoreTests
             FocusImportedLink = false,
             CollapsedFolderIds = ["folder-a", "folder-b", " folder-a "],
             CollapsedVirtualFolderIds = ["virtual-a"],
+            MainSubfoldersCollapsed = true,
             GitHubToken = "ghp_secret",
             ProxyEnabled = true,
             ProxyUrl = "socks5://127.0.0.1:1080",
@@ -458,6 +459,7 @@ public class SettingsStoreTests
         Assert.False(loaded.FocusImportedLink);
         Assert.Equal(["folder-a", "folder-b"], loaded.CollapsedFolderIds);
         Assert.Equal(["virtual-a"], loaded.CollapsedVirtualFolderIds);
+        Assert.True(loaded.MainSubfoldersCollapsed);
         Assert.Equal("ghp_secret", loaded.GitHubToken);
         Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);
         Assert.True(loaded.ProxyEnabled);

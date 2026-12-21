@@ -79,6 +79,7 @@ public sealed class SettingsStore
             FocusImportedLink = settings.FocusImportedLink,
             CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds),
             CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds),
+            MainSubfoldersCollapsed = settings.MainSubfoldersCollapsed,
             GitHubToken = _protector.Protect(settings.GitHubToken),
             AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,
             GitHubConcurrency = settings.GitHubConcurrency is >= 1 and <= 8 ? settings.GitHubConcurrency : 1,

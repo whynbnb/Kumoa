@@ -69,6 +69,7 @@ public class ConfigBundleTests
         var settings = Settings();
         settings.CollapsedFolderIds = ["folder-local"];
         settings.CollapsedVirtualFolderIds = ["virtual-local"];
+        settings.MainSubfoldersCollapsed = true;
 
         var json = ConfigBundleService.Export(settings, Providers(), includeSecrets: false, "1.4.0");
         var bundle = ConfigBundleService.Parse(json);
@@ -77,6 +78,7 @@ public class ConfigBundleTests
         Assert.DoesNotContain("virtual-local", json);
         Assert.Empty(bundle.Settings.CollapsedFolderIds);
         Assert.Empty(bundle.Settings.CollapsedVirtualFolderIds);
+        Assert.False(bundle.Settings.MainSubfoldersCollapsed);
     }
 
     [Fact]

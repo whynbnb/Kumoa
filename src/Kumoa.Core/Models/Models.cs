@@ -511,6 +511,9 @@ public sealed class SettingsModel
     /// <summary>Ids of virtual folders collapsed in the sidebar; stored locally and not included in config packs.</summary>
     public List<string> CollapsedVirtualFolderIds { get; set; } = [];
 
+    /// <summary>Whether the main-view subfolder card section is collapsed; stored locally.</summary>
+    public bool MainSubfoldersCollapsed { get; set; }
+
     public string GitHubToken { get; set; } = string.Empty;
 
     /// <summary>Maximum number of concurrent LLM requests during batch analysis (1–8, default 3).</summary>

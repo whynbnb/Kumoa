@@ -27,6 +27,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HashSet<string> _collapsedFolderIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsedVirtualFolderIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _includedVirtualFolderIds = new(StringComparer.Ordinal);
+    private bool _isMainSubfoldersCollapsed;
 
     private string? _currentLinkId;
     private string _filterKind = "all";
@@ -74,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
         _allVirtualFolders.AddRange(initialVirtualFolders ?? []);
         _collapsedFolderIds.UnionWith(_services.Settings.CollapsedFolderIds ?? []);
         _collapsedVirtualFolderIds.UnionWith(_services.Settings.CollapsedVirtualFolderIds ?? []);
+        _isMainSubfoldersCollapsed = _services.Settings.MainSubfoldersCollapsed;
         PruneCollapsedFolders(persist: false);
 
         _services.SettingsChanged += OnSettingsChanged;
@@ -310,6 +312,10 @@ public sealed partial class MainViewModel : ObservableObject
     public int FilteredCount => Links.Count;
 
     public bool HasSubfolders => Subfolders.Count > 0;
+    public bool IsMainSubfoldersCollapsed => _isMainSubfoldersCollapsed;
+    public bool IsMainSubfoldersExpanded => !_isMainSubfoldersCollapsed;
+    public string MainSubfoldersToggleTooltip => _loc.Get(
+        _isMainSubfoldersCollapsed ? "MainSubfoldersExpandTooltip" : "MainSubfoldersCollapseTooltip");
     public string SubfoldersHeaderText => _loc.Format(
         HasActiveLinkFilters() ? "MainSubfoldersFilteredCountFormat" : "MainSubfoldersHeaderFormat",
         Subfolders.Count);
@@ -1402,6 +1408,23 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception)
         {
             // Expansion state is a best-effort UI preference; the tree still works in memory.
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleMainSubfolders()
+    {
+        _isMainSubfoldersCollapsed = !_isMainSubfoldersCollapsed;
+        OnPropertyChanged(nameof(IsMainSubfoldersCollapsed));
+        OnPropertyChanged(nameof(IsMainSubfoldersExpanded));
+        OnPropertyChanged(nameof(MainSubfoldersToggleTooltip));
+        try
+        {
+            _services.SaveLocalSettings(settings => settings.MainSubfoldersCollapsed = _isMainSubfoldersCollapsed);
+        }
+        catch (Exception)
+        {
+            // Collapsing is a best-effort UI preference; the section still works in memory.
         }
     }
 

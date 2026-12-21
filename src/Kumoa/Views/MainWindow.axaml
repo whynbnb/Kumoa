@@ -572,9 +572,21 @@
                 <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" VerticalAlignment="Center"
                           ToolTip.Tip="{DynamicResource MainSubfoldersTooltip}" />
               </StackPanel>
-              <TextBlock Grid.Column="1" Text="{Binding SubfoldersHeaderText}" Classes="caption" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{Binding SubfoldersHeaderText}" Classes="caption" VerticalAlignment="Center" />
+                <Button Classes="treeToggle" Command="{Binding ToggleMainSubfoldersCommand}"
+                        ToolTip.Tip="{Binding MainSubfoldersToggleTooltip}">
+                  <Panel>
+                    <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                              IsVisible="{Binding IsMainSubfoldersExpanded}" />
+                    <PathIcon Data="{StaticResource IconChevronRight}" Width="12" Height="12"
+                              IsVisible="{Binding IsMainSubfoldersCollapsed}" />
+                  </Panel>
+                </Button>
+              </StackPanel>
             </Grid>
-            <ScrollViewer MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          IsVisible="{Binding IsMainSubfoldersExpanded}">
               <ItemsControl ItemsSource="{Binding Subfolders}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>

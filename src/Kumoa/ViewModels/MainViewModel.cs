@@ -28,6 +28,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HashSet<string> _collapsedVirtualFolderIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _includedVirtualFolderIds = new(StringComparer.Ordinal);
     private bool _isMainSubfoldersCollapsed;
+    private readonly List<NavigationLocation> _backHistory = [];
+    private readonly List<NavigationLocation> _forwardHistory = [];
+    private bool _isApplyingHistory;
 
     private string? _currentLinkId;
     private string _filterKind = "all";
@@ -236,6 +239,15 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsGitHubSelected => !SidebarCustomSelected && _filterKind == "github";
     public bool IsBrokenSelected => !SidebarCustomSelected && _filterKind == "broken";
     public bool IsArchivedSelected => !SidebarCustomSelected && _filterKind == "archived";
+
+    private sealed record NavigationLocation(
+        string FilterKind,
+        string? FolderId,
+        string? VirtualFolderId,
+        string? Tag);
+
+    public bool CanGoBack => _backHistory.Count > 0;
+    public bool CanGoForward => _forwardHistory.Count > 0;
 
     /// <summary>
     /// Links that only live in virtual folders are outside the main library by default. They join
@@ -813,6 +825,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(GitHubEnrichedFilterText));
         OnPropertyChanged(nameof(IsDetailAnalyzeEnabled));
         OnPropertyChanged(nameof(CanSyncGitHub));
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
         OnPropertyChanged(nameof(ShowCancelCheck));
         OnPropertyChanged(nameof(CanCheckLinks));
         OnPropertyChanged(nameof(CanCaptureSnapshot));
@@ -1341,20 +1355,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleFolder(string key)
     {
-        if (string.Equals(_folderFilter, key, StringComparison.Ordinal))
-        {
-            // Clicking the selected folder again returns to the default "All links" view.
-            _folderFilter = null;
-        }
-        else
-        {
-            _folderFilter = key;
-        }
-        _virtualFolderFilter = null;
-        _tagFilter = null;
-        _filterKind = "all";
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        var nextFolder = string.Equals(_folderFilter, key, StringComparison.Ordinal) ? null : key;
+        NavigateToLocation(new NavigationLocation("all", nextFolder, null, null));
     }
 
     private void ToggleFolderExpanded(string key)
@@ -1375,12 +1377,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_allFolders.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
             return;
-        _folderFilter = folderId;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
-        _filterKind = "all";
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        NavigateToLocation(new NavigationLocation("all", folderId, null, null));
     }
 
     private void PruneCollapsedFolders(bool persist = true)
@@ -1603,7 +1600,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var result = await _services.Repository.ConvertTagToVirtualFolderAsync(tagName);
             if (string.Equals(_tagFilter, tagName, StringComparison.OrdinalIgnoreCase))
-                _tagFilter = null;
+                NavigateToLocation(new NavigationLocation("all", null, null, null), rebuild: false);
             await ReloadLinksAsync();
             ShowToast(_loc.Format("TagManagerConvertedFormat", tagName, result.LinksLinked));
         }
@@ -1616,19 +1613,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleVirtualFolder(string key)
     {
-        if (string.Equals(_virtualFolderFilter, key, StringComparison.Ordinal))
-        {
-            _virtualFolderFilter = null;
-        }
-        else
-        {
-            _virtualFolderFilter = key;
-        }
-        _folderFilter = null;
-        _tagFilter = null;
-        _filterKind = "all";
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        var nextVirtual = string.Equals(_virtualFolderFilter, key, StringComparison.Ordinal) ? null : key;
+        NavigateToLocation(new NavigationLocation("all", null, nextVirtual, null));
     }
 
     private void ToggleVirtualFolderExpanded(string key)
@@ -1643,12 +1629,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_allVirtualFolders.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
             return;
-        _virtualFolderFilter = folderId;
-        _folderFilter = null;
-        _tagFilter = null;
-        _filterKind = "all";
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        NavigateToLocation(new NavigationLocation("all", null, folderId, null));
     }
 
     private async Task ToggleVirtualFolderIncludeInTotalsAsync(string folderId)
@@ -1906,20 +1887,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ToggleTag(string key)
     {
-        if (string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase))
-        {
-            // Clicking the selected tag again returns to the default "All links" view.
-            _tagFilter = null;
-        }
-        else
-        {
-            _tagFilter = key;
-        }
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _filterKind = "all";
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        var nextTag = string.Equals(_tagFilter, key, StringComparison.OrdinalIgnoreCase) ? null : key;
+        NavigateToLocation(new NavigationLocation("all", null, null, nextTag));
     }
 
     [RelayCommand]
@@ -1927,14 +1896,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (kind is not ("all" or "pending" or "favorites" or "github" or "broken" or "archived"))
             return;
-        if (_filterKind == kind && !SidebarCustomSelected)
-            return;
-        _filterKind = kind;
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        NavigateToLocation(new NavigationLocation(kind, null, null, null));
     }
 
     [RelayCommand]
@@ -1942,12 +1904,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!HasAnyExtraFilters)
             return;
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
         ResetDetailFilterSelections();
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        var target = new NavigationLocation(_filterKind, null, null, null);
+        if (!NavigateToLocation(target))
+        {
+            UpdateSidebarSelectionFlags();
+            RebuildView(resetScroll: true);
+        }
     }
 
     [RelayCommand]
@@ -1956,13 +1919,13 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = true;
         SearchQuery = string.Empty;
         _suppressViewRefresh = false;
-        _filterKind = "all";
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
         ResetDetailFilterSelections();
-        UpdateSidebarSelectionFlags();
-        RebuildView(resetScroll: true);
+        var target = new NavigationLocation("all", null, null, null);
+        if (!NavigateToLocation(target))
+        {
+            UpdateSidebarSelectionFlags();
+            RebuildView(resetScroll: true);
+        }
     }
 
     private static string BuildHaystack(LinkRecord link)
@@ -1984,6 +1947,138 @@ public sealed partial class MainViewModel : ObservableObject
            || _onlyGitHubEnriched
            || _advancedIncludeFolderIds.Count > 0
            || _advancedExcludeFolderIds.Count > 0;
+
+    private NavigationLocation CaptureNavigationLocation()
+        => new(_filterKind, _folderFilter, _virtualFolderFilter, _tagFilter);
+
+    private NavigationLocation SanitizeNavigationLocation(NavigationLocation location)
+    {
+        var kind = location.FilterKind is "all" or "pending" or "favorites" or "github" or "broken" or "archived"
+            ? location.FilterKind
+            : "all";
+        var folderId = location.FolderId is not null &&
+                       _allFolders.Any(f => string.Equals(f.Id, location.FolderId, StringComparison.Ordinal))
+            ? location.FolderId
+            : null;
+        var virtualFolderId = location.VirtualFolderId is not null &&
+                              _allVirtualFolders.Any(f => string.Equals(f.Id, location.VirtualFolderId, StringComparison.Ordinal))
+            ? location.VirtualFolderId
+            : null;
+        var tag = location.Tag is not null &&
+                  _allLinks.Any(l => l.Tags.Any(t => string.Equals(t, location.Tag, StringComparison.OrdinalIgnoreCase)))
+            ? location.Tag
+            : null;
+        if (folderId is not null)
+            return new NavigationLocation("all", folderId, null, null);
+        if (virtualFolderId is not null)
+            return new NavigationLocation("all", null, virtualFolderId, null);
+        if (tag is not null)
+            return new NavigationLocation("all", null, null, tag);
+        return new NavigationLocation(kind, null, null, null);
+    }
+
+    private void ApplyNavigationFields(NavigationLocation location)
+    {
+        _filterKind = location.FilterKind is "all" or "pending" or "favorites" or "github" or "broken" or "archived"
+            ? location.FilterKind
+            : "all";
+        _folderFilter = location.FolderId;
+        _virtualFolderFilter = location.VirtualFolderId;
+        _tagFilter = location.Tag;
+        UpdateSidebarSelectionFlags();
+    }
+
+    private bool NavigateToLocation(NavigationLocation target, bool rebuild = true, bool resetScroll = true)
+    {
+        if (_isApplyingHistory)
+            return false;
+        var current = CaptureNavigationLocation();
+        if (current == target)
+            return false;
+        _backHistory.Add(current);
+        _forwardHistory.Clear();
+        ApplyNavigationFields(target);
+        if (rebuild)
+            RebuildView(resetScroll);
+        NotifyNavigationState();
+        return true;
+    }
+
+    private void NotifyNavigationState()
+    {
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+    }
+
+    private void PruneNavigationHistory()
+    {
+        var folderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var virtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var changed = _backHistory.RemoveAll(l =>
+            (l.FolderId is not null && !folderIds.Contains(l.FolderId)) ||
+            (l.VirtualFolderId is not null && !virtualFolderIds.Contains(l.VirtualFolderId))) > 0;
+        changed |= _forwardHistory.RemoveAll(l =>
+            (l.FolderId is not null && !folderIds.Contains(l.FolderId)) ||
+            (l.VirtualFolderId is not null && !virtualFolderIds.Contains(l.VirtualFolderId))) > 0;
+        if (changed)
+            NotifyNavigationState();
+    }
+
+    [RelayCommand]
+    private void NavigateBack()
+    {
+        while (_backHistory.Count > 0)
+        {
+            var target = _backHistory[^1];
+            _backHistory.RemoveAt(_backHistory.Count - 1);
+            target = SanitizeNavigationLocation(target);
+            var current = CaptureNavigationLocation();
+            if (target == current)
+                continue;
+            _forwardHistory.Add(current);
+            _isApplyingHistory = true;
+            try
+            {
+                ApplyNavigationFields(target);
+                RebuildView(resetScroll: true);
+            }
+            finally
+            {
+                _isApplyingHistory = false;
+            }
+            NotifyNavigationState();
+            return;
+        }
+        NotifyNavigationState();
+    }
+
+    [RelayCommand]
+    private void NavigateForward()
+    {
+        while (_forwardHistory.Count > 0)
+        {
+            var target = _forwardHistory[^1];
+            _forwardHistory.RemoveAt(_forwardHistory.Count - 1);
+            target = SanitizeNavigationLocation(target);
+            var current = CaptureNavigationLocation();
+            if (target == current)
+                continue;
+            _backHistory.Add(current);
+            _isApplyingHistory = true;
+            try
+            {
+                ApplyNavigationFields(target);
+                RebuildView(resetScroll: true);
+            }
+            finally
+            {
+                _isApplyingHistory = false;
+            }
+            NotifyNavigationState();
+            return;
+        }
+        NotifyNavigationState();
+    }
 
     private static Dictionary<string, string> BuildChildFolderMap<T>(
         IReadOnlyList<T> immediateChildren,
@@ -2533,6 +2628,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_virtualFolderFilter is not null && !validVirtualFolderIds.Contains(_virtualFolderFilter))
             _virtualFolderFilter = null;
         PruneCollapsedFolders();
+        PruneNavigationHistory();
 
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
@@ -2571,6 +2667,7 @@ public sealed partial class MainViewModel : ObservableObject
         _allFolders.AddRange(folders);
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         PruneCollapsedFolders();
+        PruneNavigationHistory();
         if (_folderFilter is not null && !validFolderIds.Contains(_folderFilter))
             _folderFilter = null;
         _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
@@ -2798,6 +2895,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         PruneCollapsedFolders();
+        PruneNavigationHistory();
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
         {
@@ -2822,11 +2920,8 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = true;
         SearchQuery = string.Empty;
         _suppressViewRefresh = false;
-        _filterKind = "all";
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
         ResetDetailFilterSelections();
+        NavigateToLocation(new NavigationLocation("all", null, null, null), rebuild: false);
         _currentLinkId = linkId;
         UpdateSidebarSelectionFlags();
         await ReloadLinksAsync(linkId);
@@ -3136,11 +3231,10 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressViewRefresh = true;
         SearchQuery = string.Empty;
         _suppressViewRefresh = false;
-        _filterKind = record.IsArchived ? "archived" : "all";
-        _folderFilter = null;
-        _virtualFolderFilter = null;
-        _tagFilter = null;
         ResetDetailFilterSelections();
+        NavigateToLocation(
+            new NavigationLocation(record.IsArchived ? "archived" : "all", null, null, null),
+            rebuild: false);
         UpdateSidebarSelectionFlags();
         _currentLinkId = record.Id;
         RebuildView(resetScroll: true);

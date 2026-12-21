@@ -75,6 +75,7 @@ public partial class MainWindow : Window
 
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         Opened += (_, _) => StartAutoSyncLoop();
         Closing += (_, _) =>
         {
@@ -200,6 +201,25 @@ public partial class MainWindow : Window
         }
 
         base.OnKeyDown(e);
+    }
+
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_viewModel is null)
+            return;
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsXButton1Pressed)
+        {
+            if (_viewModel.CanGoBack)
+                _viewModel.NavigateBackCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (properties.IsXButton2Pressed)
+        {
+            if (_viewModel.CanGoForward)
+                _viewModel.NavigateForwardCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void FocusSearch()

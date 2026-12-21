@@ -50,6 +50,8 @@
   <x:String x:Key="FolderToggleTooltip">Expand or collapse subfolders</x:String>
   <x:String x:Key="FilterTagLabel">Tag</x:String>
   <x:String x:Key="ClearFilters">Clear</x:String>
+  <x:String x:Key="NavBackTooltip">Back (mouse side button 1)</x:String>
+  <x:String x:Key="NavForwardTooltip">Forward (mouse side button 2)</x:String>
   <x:String x:Key="AnalyzingProgressFormat">Analyzing {0} of {1}</x:String>
   <x:String x:Key="AnalyzingCancelingFormat">Cancelling… {0} of {1}</x:String>
   <x:String x:Key="AnalysisBatchTitle">Analysis queue</x:String>

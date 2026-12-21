@@ -346,6 +346,14 @@
         </Grid>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="icon" Command="{Binding NavigateBackCommand}" IsEnabled="{Binding CanGoBack}"
+                  ToolTip.Tip="{DynamicResource NavBackTooltip}">
+            <PathIcon Data="{StaticResource IconArrowLeft}" Width="17" Height="17" />
+          </Button>
+          <Button Classes="icon" Command="{Binding NavigateForwardCommand}" IsEnabled="{Binding CanGoForward}"
+                  ToolTip.Tip="{DynamicResource NavForwardTooltip}">
+            <PathIcon Data="{StaticResource IconArrowRight}" Width="17" Height="17" />
+          </Button>
           <Button Classes="icon" Command="{Binding CheckLinksCommand}" IsEnabled="{Binding !IsCheckingLinks}"
                   ToolTip.Tip="{DynamicResource CheckLinksTooltip}">
             <PathIcon Data="{StaticResource IconLinkVariant}" Width="17" Height="17" />

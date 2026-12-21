@@ -652,8 +652,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="11" />
-    <Setter Property="Padding" Value="10,8" />
-    <Setter Property="MinHeight" Value="68" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="MinHeight" Value="54" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Stretch" />

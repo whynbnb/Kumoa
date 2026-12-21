@@ -584,8 +584,8 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:MainFolderCardViewModel">
                     <Button Classes="subfolderCard" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tooltip}"
-                            Width="246" Height="76" Margin="0,0,8,8">
-                      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto">
+                            Width="246" Height="58" Margin="0,0,8,8">
+                      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                         <PathIcon Grid.RowSpan="2" Grid.Column="0" Data="{StaticResource IconFolder}"
                                   Width="16" Height="16" Margin="0,1,9,0" VerticalAlignment="Top"
                                   Foreground="{DynamicResource TextSecondaryBrush}"
@@ -596,10 +596,10 @@
                                   IsVisible="{Binding IsVirtual}" />
                         <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Name}" FontSize="12.5"
                                    FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                    ToolTip.Tip="{Binding Tooltip}" />
                         <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" Spacing="6"
-                                    VerticalAlignment="Center" Margin="0,2,0,0">
+                                    VerticalAlignment="Center" Margin="0,1,0,0">
                           <Border Classes="virtualBadge" IsVisible="{Binding IsVirtual}" Padding="5,1">
                             <TextBlock Text="{Binding BadgeText}" FontSize="9.5" />
                           </Border>

@@ -141,6 +141,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<AnalysisBatchItemViewModel> BatchItems { get; } = [];
     public BulkObservableCollection<FolderOptionViewModel> Folders { get; } = [];
     public BulkObservableCollection<VirtualFolderOptionViewModel> VirtualFolders { get; } = [];
+    public BulkObservableCollection<MainFolderCardViewModel> Subfolders { get; } = [];
     public BulkObservableCollection<FilterOptionViewModel> Tags { get; } = [];
     public ObservableCollection<SortOptionViewModel> SortOptions { get; } = [];
     public ObservableCollection<FilterChoiceViewModel> CategoryFilters { get; } = [];
@@ -308,8 +309,12 @@ public sealed partial class MainViewModel : ObservableObject
     public int ArchivedCount => _allLinks.Count(l => l.IsArchived);
     public int FilteredCount => Links.Count;
 
-    public bool IsLibraryEmpty => _allLinks.Count == 0;
-    public bool IsFilteredEmpty => _allLinks.Count > 0 && Links.Count == 0;
+    public bool HasSubfolders => Subfolders.Count > 0;
+    public string SubfoldersHeaderText => _loc.Format(
+        HasActiveLinkFilters() ? "MainSubfoldersFilteredCountFormat" : "MainSubfoldersHeaderFormat",
+        Subfolders.Count);
+    public bool IsLibraryEmpty => _allLinks.Count == 0 && !HasSubfolders;
+    public bool IsFilteredEmpty => _allLinks.Count > 0 && Links.Count == 0 && !HasSubfolders;
     public bool HasLinks => Links.Count > 0;
     public bool HasChecked => SelectedCount > 0;
     public bool ShowCancel => IsAnalyzing;
@@ -767,6 +772,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoFolders));
         OnPropertyChanged(nameof(HasVirtualFolders));
         OnPropertyChanged(nameof(HasNoVirtualFolders));
+        OnPropertyChanged(nameof(HasSubfolders));
+        OnPropertyChanged(nameof(SubfoldersHeaderText));
         OnPropertyChanged(nameof(HasTags));
         OnPropertyChanged(nameof(HasNoTags));
         OnPropertyChanged(nameof(HasFolderFilter));
@@ -1354,6 +1361,24 @@ public sealed partial class MainViewModel : ObservableObject
             PersistCollapsedFolders();
     }
 
+    private void OpenFolderFromMain(string folderId)
+    {
+        if (_allFolders.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+            return;
+        _folderFilter = folderId;
+        _virtualFolderFilter = null;
+        _tagFilter = null;
+        _filterKind = "all";
+        var parentId = _allFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal))?.ParentId;
+        if (!string.IsNullOrEmpty(parentId) && _collapsedFolderIds.Remove(parentId))
+        {
+            PersistCollapsedFolders();
+            RefreshFolderOptions();
+        }
+        UpdateSidebarSelectionFlags();
+        RebuildView(resetScroll: true);
+    }
+
     private void PruneCollapsedFolders(bool persist = true)
     {
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
@@ -1406,6 +1431,7 @@ public sealed partial class MainViewModel : ObservableObject
                 PersistCollapsedFolders();
             RefreshFolderOptions();
             NotifyFilterFlags();
+            RebuildView();
             ShowToast(_loc.Get("ToastFolderCreated"));
         }
         catch (Exception ex)
@@ -1591,6 +1617,24 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshVirtualFolderOptions();
     }
 
+    private void OpenVirtualFolderFromMain(string folderId)
+    {
+        if (_allVirtualFolders.All(f => !string.Equals(f.Id, folderId, StringComparison.Ordinal)))
+            return;
+        _virtualFolderFilter = folderId;
+        _folderFilter = null;
+        _tagFilter = null;
+        _filterKind = "all";
+        var parentId = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal))?.ParentId;
+        if (!string.IsNullOrEmpty(parentId) && _collapsedVirtualFolderIds.Remove(parentId))
+        {
+            PersistCollapsedFolders();
+            RefreshVirtualFolderOptions();
+        }
+        UpdateSidebarSelectionFlags();
+        RebuildView(resetScroll: true);
+    }
+
     private async Task ToggleVirtualFolderIncludeInTotalsAsync(string folderId)
     {
         var folder = _allVirtualFolders.FirstOrDefault(f => string.Equals(f.Id, folderId, StringComparison.Ordinal));
@@ -1642,6 +1686,7 @@ public sealed partial class MainViewModel : ObservableObject
                 PersistCollapsedFolders();
             RefreshVirtualFolderOptions();
             NotifyFilterFlags();
+            RebuildView();
             ShowToast(_loc.Get("ToastVirtualFolderCreated"));
         }
         catch (Exception ex)
@@ -1915,6 +1960,123 @@ public sealed partial class MainViewModel : ObservableObject
             string.Join(' ', link.GitHubTopics));
     }
 
+    private bool HasActiveLinkFilters()
+        => !string.IsNullOrWhiteSpace(SearchQuery)
+           || _categoryFilter is not null
+           || _domainFilter is not null
+           || _statusFilter is not null
+           || _onlyGitHubEnriched
+           || _advancedIncludeFolderIds.Count > 0
+           || _advancedExcludeFolderIds.Count > 0;
+
+    private static Dictionary<string, string> BuildChildFolderMap<T>(
+        IReadOnlyList<T> immediateChildren,
+        Func<T, string> idOf,
+        Func<string, IReadOnlyList<T>?> childrenOf)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var child in immediateChildren)
+        {
+            var childId = idOf(child);
+            var pending = new Stack<string>();
+            pending.Push(childId);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                if (!map.TryAdd(current, childId))
+                    continue;
+                var nested = childrenOf(current);
+                if (nested is null)
+                    continue;
+                foreach (var grandchild in nested)
+                    pending.Push(idOf(grandchild));
+            }
+        }
+        return map;
+    }
+
+    private void RefreshSubfolders(IReadOnlyList<LinkRecord> filtered)
+    {
+        var rows = new List<MainFolderCardViewModel>();
+        var hideEmpty = HasActiveLinkFilters();
+        if (_folderFilter is not null)
+        {
+            var childrenByParent = GetFolderChildren();
+            if (childrenByParent.TryGetValue(_folderFilter, out var children) && children.Count > 0)
+            {
+                var childOf = BuildChildFolderMap(
+                    children,
+                    child => child.Id,
+                    id => childrenByParent.TryGetValue(id, out var nested) ? nested : null);
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var link in filtered)
+                {
+                    if (!string.IsNullOrEmpty(link.FolderId) && childOf.TryGetValue(link.FolderId, out var childId))
+                        counts[childId] = counts.GetValueOrDefault(childId) + 1;
+                }
+                foreach (var child in children)
+                {
+                    var count = counts.GetValueOrDefault(child.Id);
+                    if (hideEmpty && count == 0)
+                        continue;
+                    rows.Add(new MainFolderCardViewModel(
+                        child.Id,
+                        child.Name,
+                        child.Path,
+                        count,
+                        _loc.Format("MainFolderCardCountFormat", count),
+                        isVirtual: false,
+                        badgeText: string.Empty,
+                        () => OpenFolderFromMain(child.Id)));
+                }
+            }
+        }
+        else if (_virtualFolderFilter is not null)
+        {
+            var childrenByParent = GetVirtualFolderChildren();
+            if (childrenByParent.TryGetValue(_virtualFolderFilter, out var children) && children.Count > 0)
+            {
+                var childOf = BuildChildFolderMap(
+                    children,
+                    child => child.Id,
+                    id => childrenByParent.TryGetValue(id, out var nested) ? nested : null);
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var link in filtered)
+                {
+                    foreach (var folderId in link.VirtualFolderIds.Distinct(StringComparer.Ordinal))
+                    {
+                        if (!childOf.TryGetValue(folderId, out var childId))
+                            continue;
+                        counts[childId] = counts.GetValueOrDefault(childId) + 1;
+                        break;
+                    }
+                }
+                var badge = _loc.Get("VirtualFolderBadge");
+                foreach (var child in children)
+                {
+                    var count = counts.GetValueOrDefault(child.Id);
+                    if (hideEmpty && count == 0)
+                        continue;
+                    rows.Add(new MainFolderCardViewModel(
+                        child.Id,
+                        child.Name,
+                        child.Path,
+                        count,
+                        _loc.Format("MainFolderCardCountFormat", count),
+                        isVirtual: true,
+                        badgeText: badge,
+                        () => OpenVirtualFolderFromMain(child.Id)));
+                }
+            }
+        }
+
+        if (rows.Count == 0 && Subfolders.Count == 0)
+            return;
+        Subfolders.ReplaceAll(rows);
+        OnPropertyChanged(nameof(HasSubfolders));
+        OnPropertyChanged(nameof(SubfoldersHeaderText));
+    }
+
     private void RebuildView(bool resetScroll = false)
     {
         if (_suppressViewRefresh)
@@ -1993,6 +2155,7 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         var filtered = query.ToList();
+        RefreshSubfolders(filtered);
         var useBulkReplace = resetScroll || Math.Abs(Links.Count - filtered.Count) > 80;
         if (!resetScroll)
             ListRebuildStarting?.Invoke();

@@ -647,6 +647,25 @@
     <Setter Property="BoxShadow" Value="0 5 16 0 #16000000" />
   </Style>
 
+  <Style Selector="Button.subfolderCard">
+    <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="MinHeight" Value="68" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.subfoldersPanel">
+    <Setter Property="Background" Value="{DynamicResource PanelBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="Padding" Value="12,10,12,4" />
+  </Style>
+
   <Style Selector="Border.tag">
     <Setter Property="Background" Value="{DynamicResource TagBgBrush}" />
     <Setter Property="CornerRadius" Value="7" />

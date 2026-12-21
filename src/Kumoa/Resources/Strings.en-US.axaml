@@ -25,6 +25,11 @@
   <x:String x:Key="HeaderFavoritesTitle">Favorites</x:String>
   <x:String x:Key="HeaderGitHubTitle">GitHub repositories</x:String>
   <x:String x:Key="HeaderSubtitleFormat">{0} analyzed · {1} pending</x:String>
+  <x:String x:Key="MainSubfoldersTitle">Subfolders</x:String>
+  <x:String x:Key="MainSubfoldersHeaderFormat">{0} subfolders</x:String>
+  <x:String x:Key="MainSubfoldersFilteredCountFormat">{0} matching subfolders</x:String>
+  <x:String x:Key="MainSubfoldersTooltip">Shows direct subfolders of the current folder; while searching or filtering, only subfolders with matching links are shown and opening one keeps the active filters.</x:String>
+  <x:String x:Key="MainFolderCardCountFormat">{0} links</x:String>
   <x:String x:Key="HeaderCountFormat">{0} links</x:String>
   <x:String x:Key="SearchPlaceholder">Search titles, URLs, tags or summaries…</x:String>
   <x:String x:Key="ImportButton">Import bookmarks</x:String>

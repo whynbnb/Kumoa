@@ -562,9 +562,62 @@
       </StackPanel>
 
       <!-- Link list & empty states -->
-      <Grid Grid.Row="3" RowDefinitions="Auto,*" Margin="0,8,0,0">
+      <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" Margin="0,8,0,0">
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" Margin="2,0,0,5"
+        <Border Grid.Row="0" Classes="subfoldersPanel" IsVisible="{Binding HasSubfolders}" Margin="0,0,0,10">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource MainSubfoldersTitle}" Classes="sectionLabel" VerticalAlignment="Center" />
+                <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" VerticalAlignment="Center"
+                          ToolTip.Tip="{DynamicResource MainSubfoldersTooltip}" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding SubfoldersHeaderText}" Classes="caption" VerticalAlignment="Center" />
+            </Grid>
+            <ScrollViewer MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Subfolders}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MainFolderCardViewModel">
+                    <Button Classes="subfolderCard" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tooltip}"
+                            Width="246" Height="76" Margin="0,0,8,8">
+                      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto">
+                        <PathIcon Grid.RowSpan="2" Grid.Column="0" Data="{StaticResource IconFolder}"
+                                  Width="16" Height="16" Margin="0,1,9,0" VerticalAlignment="Top"
+                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                  IsVisible="{Binding IsNormal}" />
+                        <PathIcon Grid.RowSpan="2" Grid.Column="0" Data="{StaticResource IconVirtualFolder}"
+                                  Width="16" Height="16" Margin="0,1,9,0" VerticalAlignment="Top"
+                                  Foreground="{DynamicResource AccentBrush}"
+                                  IsVisible="{Binding IsVirtual}" />
+                        <TextBlock Grid.Column="1" Grid.Row="0" Text="{Binding Name}" FontSize="12.5"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Tooltip}" />
+                        <StackPanel Grid.Column="1" Grid.Row="1" Orientation="Horizontal" Spacing="6"
+                                    VerticalAlignment="Center" Margin="0,2,0,0">
+                          <Border Classes="virtualBadge" IsVisible="{Binding IsVirtual}" Padding="5,1">
+                            <TextBlock Text="{Binding BadgeText}" FontSize="9.5" />
+                          </Border>
+                          <TextBlock Text="{Binding CountText}" Classes="caption" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <PathIcon Grid.Column="2" Grid.RowSpan="2" Data="{StaticResource IconChevronRight}"
+                                  Width="12" Height="12" Margin="6,0,0,0"
+                                  Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="2,0,0,5"
                     IsVisible="{Binding HasLinks}">
           <Button Classes="ghost small" Command="{Binding SelectAllVisibleCommand}" Content="{DynamicResource SelectAll}" />
           <Button Classes="ghost small" Command="{Binding InvertSelectionCommand}" Content="{DynamicResource InvertSelection}" />
@@ -574,7 +627,7 @@
                      VerticalAlignment="Center" Margin="4,0,0,0" />
         </StackPanel>
 
-        <ListBox Grid.Row="1" x:Name="LinkList" Classes="links" ItemsSource="{Binding Links}"
+        <ListBox Grid.Row="2" x:Name="LinkList" Classes="links" ItemsSource="{Binding Links}"
                  SelectedItem="{Binding SelectedLink, Mode=TwoWay}" IsVisible="{Binding HasLinks}"
                  AutoScrollToSelectedItem="False"
                  PointerPressed="OnLinkListPointerPressed" PointerMoved="OnLinkListPointerMoved"
@@ -746,7 +799,7 @@
           </ListBox.ItemTemplate>
         </ListBox>
 
-        <Border Grid.Row="1" IsVisible="{Binding HasChecked}" Background="{DynamicResource AccentSoftBrush}"
+        <Border Grid.Row="2" IsVisible="{Binding HasChecked}" Background="{DynamicResource AccentSoftBrush}"
                 BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="11"
                 Padding="12,8" Margin="0,0,0,14" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                 MaxWidth="600" BoxShadow="0 6 18 0 #26000000">
@@ -795,7 +848,7 @@
         </Border>
 
         <!-- Empty library -->
-        <StackPanel Grid.Row="1" IsVisible="{Binding IsLibraryEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <StackPanel Grid.Row="2" IsVisible="{Binding IsLibraryEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
                     MaxWidth="440" Spacing="12" Margin="20,0,20,36">
           <Border Width="60" Height="60" CornerRadius="18" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
             <PathIcon Data="{StaticResource IconBookmarks}" Width="27" Height="27" Foreground="{DynamicResource AccentBrush}" />
@@ -823,7 +876,7 @@
         </StackPanel>
 
         <!-- No results -->
-        <StackPanel Grid.Row="1" IsVisible="{Binding IsFilteredEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <StackPanel Grid.Row="2" IsVisible="{Binding IsFilteredEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
                     MaxWidth="400" Spacing="11" Margin="20,0,20,40">
           <Border Width="60" Height="60" CornerRadius="18" Background="{DynamicResource ChipBgBrush}" HorizontalAlignment="Center">
             <PathIcon Data="{StaticResource IconSearch}" Width="26" Height="26" Foreground="{DynamicResource TextMutedBrush}" />

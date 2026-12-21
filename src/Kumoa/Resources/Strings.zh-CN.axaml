@@ -25,6 +25,11 @@
   <x:String x:Key="HeaderFavoritesTitle">我的收藏</x:String>
   <x:String x:Key="HeaderGitHubTitle">GitHub 仓库</x:String>
   <x:String x:Key="HeaderSubtitleFormat">{0} 个已分析 · {1} 个待处理</x:String>
+  <x:String x:Key="MainSubfoldersTitle">子文件夹</x:String>
+  <x:String x:Key="MainSubfoldersHeaderFormat">共 {0} 个子文件夹</x:String>
+  <x:String x:Key="MainSubfoldersFilteredCountFormat">匹配 {0} 个子文件夹</x:String>
+  <x:String x:Key="MainSubfoldersTooltip">显示当前文件夹下的直接子文件夹；有搜索或筛选条件时只显示包含匹配链接的子文件夹，点击子文件夹会保留当前筛选条件。</x:String>
+  <x:String x:Key="MainFolderCardCountFormat">{0} 个链接</x:String>
   <x:String x:Key="HeaderCountFormat">{0} 个链接</x:String>
   <x:String x:Key="SearchPlaceholder">搜索标题、网址、标签或摘要…</x:String>
   <x:String x:Key="ImportButton">导入书签</x:String>

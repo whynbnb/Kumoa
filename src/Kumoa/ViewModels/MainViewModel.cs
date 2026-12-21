@@ -71,6 +71,9 @@ public sealed partial class MainViewModel : ObservableObject
         _allLinks.AddRange(initialLinks);
         _allFolders.AddRange(initialFolders ?? []);
         _allVirtualFolders.AddRange(initialVirtualFolders ?? []);
+        _collapsedFolderIds.UnionWith(_services.Settings.CollapsedFolderIds ?? []);
+        _collapsedVirtualFolderIds.UnionWith(_services.Settings.CollapsedVirtualFolderIds ?? []);
+        PruneCollapsedFolders(persist: false);
 
         _services.SettingsChanged += OnSettingsChanged;
         _services.ProvidersChanged += OnProvidersChanged;
@@ -1319,10 +1322,41 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!_collapsedFolderIds.Add(key))
             _collapsedFolderIds.Remove(key);
+        PersistCollapsedFolders();
         RefreshFolderOptions();
     }
 
-    public void ExpandFolder(string folderId) => _collapsedFolderIds.Remove(folderId);
+    public void ExpandFolder(string folderId)
+    {
+        if (_collapsedFolderIds.Remove(folderId))
+            PersistCollapsedFolders();
+    }
+
+    private void PruneCollapsedFolders(bool persist = true)
+    {
+        var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var changed = _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id)) > 0;
+        changed |= _collapsedVirtualFolderIds.RemoveWhere(id => !validVirtualFolderIds.Contains(id)) > 0;
+        if (changed && persist)
+            PersistCollapsedFolders();
+    }
+
+    private void PersistCollapsedFolders()
+    {
+        try
+        {
+            _services.SaveLocalSettings(settings =>
+            {
+                settings.CollapsedFolderIds = _collapsedFolderIds.OrderBy(id => id, StringComparer.Ordinal).ToList();
+                settings.CollapsedVirtualFolderIds = _collapsedVirtualFolderIds.OrderBy(id => id, StringComparer.Ordinal).ToList();
+            });
+        }
+        catch (Exception)
+        {
+            // Expansion state is a best-effort UI preference; the tree still works in memory.
+        }
+    }
 
     [RelayCommand]
     private Task CreateRootFolderAsync() => CreateFolderCoreAsync(null, string.Empty);
@@ -1346,8 +1380,8 @@ public sealed partial class MainViewModel : ObservableObject
             var created = await _services.Repository.AddFolderAsync(parentId, name.Trim());
             if (_allFolders.All(f => !string.Equals(f.Id, created.Id, StringComparison.Ordinal)))
                 _allFolders.Add(created);
-            if (!string.IsNullOrEmpty(parentId))
-                _collapsedFolderIds.Remove(parentId);
+            if (!string.IsNullOrEmpty(parentId) && _collapsedFolderIds.Remove(parentId))
+                PersistCollapsedFolders();
             RefreshFolderOptions();
             NotifyFilterFlags();
             ShowToast(_loc.Get("ToastFolderCreated"));
@@ -1398,8 +1432,8 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.MoveFolderAsync(folderId, targetId);
-            if (!string.IsNullOrEmpty(targetId))
-                _collapsedFolderIds.Remove(targetId);
+            if (!string.IsNullOrEmpty(targetId) && _collapsedFolderIds.Remove(targetId))
+                PersistCollapsedFolders();
             await RefreshFoldersAndLinkPathsAsync();
             ShowToast(_loc.Get("ToastFolderMoved"));
         }
@@ -1531,6 +1565,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!_collapsedVirtualFolderIds.Add(key))
             _collapsedVirtualFolderIds.Remove(key);
+        PersistCollapsedFolders();
         RefreshVirtualFolderOptions();
     }
 
@@ -1556,8 +1591,8 @@ public sealed partial class MainViewModel : ObservableObject
             var created = await _services.Repository.AddVirtualFolderAsync(parentId, name.Trim());
             if (_allVirtualFolders.All(f => !string.Equals(f.Id, created.Id, StringComparison.Ordinal)))
                 _allVirtualFolders.Add(created);
-            if (!string.IsNullOrEmpty(parentId))
-                _collapsedVirtualFolderIds.Remove(parentId);
+            if (!string.IsNullOrEmpty(parentId) && _collapsedVirtualFolderIds.Remove(parentId))
+                PersistCollapsedFolders();
             RefreshVirtualFolderOptions();
             NotifyFilterFlags();
             ShowToast(_loc.Get("ToastVirtualFolderCreated"));
@@ -1608,8 +1643,8 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             await _services.Repository.MoveVirtualFolderAsync(folderId, targetId);
-            if (!string.IsNullOrEmpty(targetId))
-                _collapsedVirtualFolderIds.Remove(targetId);
+            if (!string.IsNullOrEmpty(targetId) && _collapsedVirtualFolderIds.Remove(targetId))
+                PersistCollapsedFolders();
             await ReloadLinksAsync();
             ShowToast(_loc.Get("ToastVirtualFolderMoved"));
         }
@@ -2247,7 +2282,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         var idSet = ids as HashSet<string> ?? ids.ToHashSet(StringComparer.Ordinal);
         _allFolders.RemoveAll(folder => idSet.Contains(folder.Id));
-        _collapsedFolderIds.RemoveWhere(idSet.Contains);
+        if (_collapsedFolderIds.RemoveWhere(idSet.Contains) > 0)
+            PersistCollapsedFolders();
         _advancedIncludeFolderIds.RemoveWhere(idSet.Contains);
         _advancedExcludeFolderIds.RemoveWhere(idSet.Contains);
         if (_folderFilter is not null && idSet.Contains(_folderFilter))
@@ -2259,13 +2295,12 @@ public sealed partial class MainViewModel : ObservableObject
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         if (_folderFilter is not null && !validFolderIds.Contains(_folderFilter))
             _folderFilter = null;
-        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         _advancedExcludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         if (_virtualFolderFilter is not null && !validVirtualFolderIds.Contains(_virtualFolderFilter))
             _virtualFolderFilter = null;
-        _collapsedVirtualFolderIds.RemoveWhere(id => !validVirtualFolderIds.Contains(id));
+        PruneCollapsedFolders();
 
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
@@ -2303,7 +2338,7 @@ public sealed partial class MainViewModel : ObservableObject
         _allFolders.Clear();
         _allFolders.AddRange(folders);
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
+        PruneCollapsedFolders();
         if (_folderFilter is not null && !validFolderIds.Contains(_folderFilter))
             _folderFilter = null;
         _advancedIncludeFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
@@ -2524,14 +2559,13 @@ public sealed partial class MainViewModel : ObservableObject
             _folderFilter = null;
         }
         var validFolderIds = _allFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        _collapsedFolderIds.RemoveWhere(id => !validFolderIds.Contains(id));
         if (_virtualFolderFilter is not null &&
             !_allVirtualFolders.Any(f => string.Equals(f.Id, _virtualFolderFilter, StringComparison.Ordinal)))
         {
             _virtualFolderFilter = null;
         }
         var validVirtualFolderIds = _allVirtualFolders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        _collapsedVirtualFolderIds.RemoveWhere(id => !validVirtualFolderIds.Contains(id));
+        PruneCollapsedFolders();
         if (_tagFilter is not null &&
             !_allLinks.Any(l => l.Tags.Any(t => string.Equals(t, _tagFilter, StringComparison.OrdinalIgnoreCase))))
         {

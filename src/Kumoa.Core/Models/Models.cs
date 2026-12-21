@@ -502,6 +502,12 @@ public sealed class SettingsModel
     /// <summary>When true, newly added or imported links are selected and focused automatically.</summary>
     public bool FocusImportedLink { get; set; } = true;
 
+    /// <summary>Ids of normal folders collapsed in the sidebar; stored locally and not included in config packs.</summary>
+    public List<string> CollapsedFolderIds { get; set; } = [];
+
+    /// <summary>Ids of virtual folders collapsed in the sidebar; stored locally and not included in config packs.</summary>
+    public List<string> CollapsedVirtualFolderIds { get; set; } = [];
+
     public string GitHubToken { get; set; } = string.Empty;
 
     /// <summary>Maximum number of concurrent LLM requests during batch analysis (1–8, default 3).</summary>

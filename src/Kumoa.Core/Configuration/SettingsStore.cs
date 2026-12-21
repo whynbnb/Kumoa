@@ -56,6 +56,8 @@ public sealed class SettingsStore
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(50)
             .ToList();
+        settings.CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds);
+        settings.CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds);
 
         // Secrets are stored encrypted; legacy plaintext values pass through unchanged.
         settings.GitHubToken = _protector.Unprotect(settings.GitHubToken);
@@ -75,6 +77,8 @@ public sealed class SettingsStore
             BrowserRenderFallback = settings.BrowserRenderFallback,
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
             FocusImportedLink = settings.FocusImportedLink,
+            CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds),
+            CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds),
             GitHubToken = _protector.Protect(settings.GitHubToken),
             AnalysisConcurrency = settings.AnalysisConcurrency is >= 1 and <= 8 ? settings.AnalysisConcurrency : 3,
             GitHubConcurrency = settings.GitHubConcurrency is >= 1 and <= 8 ? settings.GitHubConcurrency : 1,
@@ -87,6 +91,14 @@ public sealed class SettingsStore
         };
         WriteJson(_paths.SettingsPath, stored);
     }
+
+    private static List<string> NormalizeIds(IEnumerable<string>? ids)
+        => (ids ?? [])
+            .Select(id => (id ?? string.Empty).Trim())
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Take(20_000)
+            .ToList();
 
     public ProviderStore LoadProviders()
     {

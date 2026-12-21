@@ -438,6 +438,8 @@ public class SettingsStoreTests
             BrowserRenderFallback = false,
             AutoAnalyzeAfterImport = true,
             FocusImportedLink = false,
+            CollapsedFolderIds = ["folder-a", "folder-b", " folder-a "],
+            CollapsedVirtualFolderIds = ["virtual-a"],
             GitHubToken = "ghp_secret",
             ProxyEnabled = true,
             ProxyUrl = "socks5://127.0.0.1:1080",
@@ -454,6 +456,8 @@ public class SettingsStoreTests
         Assert.False(loaded.BrowserRenderFallback);
         Assert.True(loaded.AutoAnalyzeAfterImport);
         Assert.False(loaded.FocusImportedLink);
+        Assert.Equal(["folder-a", "folder-b"], loaded.CollapsedFolderIds);
+        Assert.Equal(["virtual-a"], loaded.CollapsedVirtualFolderIds);
         Assert.Equal("ghp_secret", loaded.GitHubToken);
         Assert.Equal("socks5://127.0.0.1:1080", loaded.ProxyUrl);
         Assert.True(loaded.ProxyEnabled);
@@ -470,6 +474,18 @@ public class SettingsStoreTests
     public void SettingsModel_FocusImportedLinkDefaultsToTrue()
     {
         Assert.True(new SettingsModel().FocusImportedLink);
+    }
+
+    [Fact]
+    public void SettingsStore_MissingCollapsedFolderStateDefaultsToAllExpanded()
+    {
+        using var temp = new TempDirectory();
+        var store = new SettingsStore(new AppPaths(temp.Path));
+
+        var loaded = store.LoadSettings();
+
+        Assert.Empty(loaded.CollapsedFolderIds);
+        Assert.Empty(loaded.CollapsedVirtualFolderIds);
     }
 
     [Fact]

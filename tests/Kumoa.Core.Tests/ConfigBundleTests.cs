@@ -64,6 +64,22 @@ public class ConfigBundleTests
     }
 
     [Fact]
+    public void Export_ExcludesLocalSidebarExpansionState()
+    {
+        var settings = Settings();
+        settings.CollapsedFolderIds = ["folder-local"];
+        settings.CollapsedVirtualFolderIds = ["virtual-local"];
+
+        var json = ConfigBundleService.Export(settings, Providers(), includeSecrets: false, "1.4.0");
+        var bundle = ConfigBundleService.Parse(json);
+
+        Assert.DoesNotContain("folder-local", json);
+        Assert.DoesNotContain("virtual-local", json);
+        Assert.Empty(bundle.Settings.CollapsedFolderIds);
+        Assert.Empty(bundle.Settings.CollapsedVirtualFolderIds);
+    }
+
+    [Fact]
     public void ExportWithSecrets_KeepsSecrets()
     {
         var json = ConfigBundleService.Export(Settings(), Providers(), includeSecrets: true, "1.4.0");

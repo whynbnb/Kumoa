@@ -118,6 +118,13 @@ public sealed class AppServices
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Persists local-only UI state (such as sidebar folder expansion) without raising SettingsChanged.</summary>
+    public void SaveLocalSettings(Action<SettingsModel> mutate)
+    {
+        mutate(Settings);
+        Store.SaveSettings(Settings);
+    }
+
     public void SetLanguage(string language)
     {
         var normalized = language == LocalizationService.English ? LocalizationService.English : LocalizationService.Chinese;

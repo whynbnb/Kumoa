@@ -29,6 +29,7 @@
   <x:String x:Key="MainSubfoldersHeaderFormat">{0} subfolders</x:String>
   <x:String x:Key="MainSubfoldersFilteredCountFormat">{0} matching subfolders</x:String>
   <x:String x:Key="MainSubfoldersTooltip">Shows direct subfolders of the current folder; while searching or filtering, only subfolders with matching links are shown and opening one keeps the active filters.</x:String>
+  <x:String x:Key="MainSubfoldersToggleFormat">Subfolders · {0}</x:String>
   <x:String x:Key="MainSubfoldersCollapseTooltip">Collapse subfolders</x:String>
   <x:String x:Key="MainSubfoldersExpandTooltip">Expand subfolders</x:String>
   <x:String x:Key="MainFolderCardCountFormat">{0} links</x:String>

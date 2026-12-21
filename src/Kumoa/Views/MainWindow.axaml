@@ -555,6 +555,21 @@
               <TextBlock Text="{Binding AdvancedExcludeFilterText}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Border>
+          <Button Classes="ghost small" Command="{Binding ToggleMainSubfoldersCommand}"
+                  IsVisible="{Binding HasSubfolders}" ToolTip.Tip="{Binding MainSubfoldersToggleTooltip}"
+                  Padding="8,3" MinHeight="26">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <PathIcon Data="{StaticResource IconFolderOpen}" Width="12" Height="12" VerticalAlignment="Center"
+                        IsVisible="{Binding IsMainSubfoldersExpanded}" />
+              <PathIcon Data="{StaticResource IconFolder}" Width="12" Height="12" VerticalAlignment="Center"
+                        IsVisible="{Binding IsMainSubfoldersCollapsed}" />
+              <TextBlock Text="{Binding SubfoldersToggleText}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+              <PathIcon Data="{StaticResource IconChevronDown}" Width="11" Height="11" VerticalAlignment="Center"
+                        IsVisible="{Binding IsMainSubfoldersExpanded}" />
+              <PathIcon Data="{StaticResource IconChevronRight}" Width="11" Height="11" VerticalAlignment="Center"
+                        IsVisible="{Binding IsMainSubfoldersCollapsed}" />
+            </StackPanel>
+          </Button>
           <Button Classes="ghost small" Command="{Binding ClearExtraFiltersCommand}" Content="{DynamicResource ClearFilters}"
                   Padding="8,3" MinHeight="26" />
         </StackPanel>
@@ -564,7 +579,7 @@
       <!-- Link list & empty states -->
       <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" Margin="0,8,0,0">
 
-        <Border Grid.Row="0" Classes="subfoldersPanel" IsVisible="{Binding HasSubfolders}" Margin="0,0,0,10">
+        <Border Grid.Row="0" Classes="subfoldersPanel" IsVisible="{Binding ShowSubfoldersPanel}" Margin="0,0,0,10">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -572,21 +587,9 @@
                 <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" VerticalAlignment="Center"
                           ToolTip.Tip="{DynamicResource MainSubfoldersTooltip}" />
               </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="{Binding SubfoldersHeaderText}" Classes="caption" VerticalAlignment="Center" />
-                <Button Classes="treeToggle" Command="{Binding ToggleMainSubfoldersCommand}"
-                        ToolTip.Tip="{Binding MainSubfoldersToggleTooltip}">
-                  <Panel>
-                    <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
-                              IsVisible="{Binding IsMainSubfoldersExpanded}" />
-                    <PathIcon Data="{StaticResource IconChevronRight}" Width="12" Height="12"
-                              IsVisible="{Binding IsMainSubfoldersCollapsed}" />
-                  </Panel>
-                </Button>
-              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding SubfoldersHeaderText}" Classes="caption" VerticalAlignment="Center" />
             </Grid>
-            <ScrollViewer MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          IsVisible="{Binding IsMainSubfoldersExpanded}">
+            <ScrollViewer MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <ItemsControl ItemsSource="{Binding Subfolders}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>

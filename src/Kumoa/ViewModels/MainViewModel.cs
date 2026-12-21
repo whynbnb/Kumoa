@@ -314,8 +314,10 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasSubfolders => Subfolders.Count > 0;
     public bool IsMainSubfoldersCollapsed => _isMainSubfoldersCollapsed;
     public bool IsMainSubfoldersExpanded => !_isMainSubfoldersCollapsed;
+    public bool ShowSubfoldersPanel => HasSubfolders && IsMainSubfoldersExpanded;
     public string MainSubfoldersToggleTooltip => _loc.Get(
         _isMainSubfoldersCollapsed ? "MainSubfoldersExpandTooltip" : "MainSubfoldersCollapseTooltip");
+    public string SubfoldersToggleText => _loc.Format("MainSubfoldersToggleFormat", Subfolders.Count);
     public string SubfoldersHeaderText => _loc.Format(
         HasActiveLinkFilters() ? "MainSubfoldersFilteredCountFormat" : "MainSubfoldersHeaderFormat",
         Subfolders.Count);
@@ -779,6 +781,8 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasVirtualFolders));
         OnPropertyChanged(nameof(HasNoVirtualFolders));
         OnPropertyChanged(nameof(HasSubfolders));
+        OnPropertyChanged(nameof(ShowSubfoldersPanel));
+        OnPropertyChanged(nameof(SubfoldersToggleText));
         OnPropertyChanged(nameof(SubfoldersHeaderText));
         OnPropertyChanged(nameof(HasTags));
         OnPropertyChanged(nameof(HasNoTags));
@@ -1417,6 +1421,7 @@ public sealed partial class MainViewModel : ObservableObject
         _isMainSubfoldersCollapsed = !_isMainSubfoldersCollapsed;
         OnPropertyChanged(nameof(IsMainSubfoldersCollapsed));
         OnPropertyChanged(nameof(IsMainSubfoldersExpanded));
+        OnPropertyChanged(nameof(ShowSubfoldersPanel));
         OnPropertyChanged(nameof(MainSubfoldersToggleTooltip));
         try
         {
@@ -2097,6 +2102,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         Subfolders.ReplaceAll(rows);
         OnPropertyChanged(nameof(HasSubfolders));
+        OnPropertyChanged(nameof(ShowSubfoldersPanel));
+        OnPropertyChanged(nameof(SubfoldersToggleText));
         OnPropertyChanged(nameof(SubfoldersHeaderText));
     }
 

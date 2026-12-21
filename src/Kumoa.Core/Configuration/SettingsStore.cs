@@ -77,6 +77,7 @@ public sealed class SettingsStore
             BrowserRenderFallback = settings.BrowserRenderFallback,
             AutoAnalyzeAfterImport = settings.AutoAnalyzeAfterImport,
             FocusImportedLink = settings.FocusImportedLink,
+            UseNativeTitleBar = settings.UseNativeTitleBar,
             CollapsedFolderIds = NormalizeIds(settings.CollapsedFolderIds),
             CollapsedVirtualFolderIds = NormalizeIds(settings.CollapsedVirtualFolderIds),
             MainSubfoldersCollapsed = settings.MainSubfoldersCollapsed,

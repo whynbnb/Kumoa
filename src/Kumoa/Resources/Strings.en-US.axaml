@@ -193,6 +193,13 @@
   <x:String x:Key="LanguageEnglish">English</x:String>
   <x:String x:Key="SettingsTheme">Appearance</x:String>
   <x:String x:Key="SettingsThemeDesc">Choose light, dark, or follow your system appearance.</x:String>
+  <x:String x:Key="SettingsWindowSection">Window</x:String>
+  <x:String x:Key="SettingsUseNativeTitleBar">Use native window bar</x:String>
+  <x:String x:Key="SettingsUseNativeTitleBarDesc">When off, the integrated header toolbar acts as the title bar: macOS keeps the native traffic lights on the left, while Windows and Linux show minimize, maximize and close buttons on the right with native dragging, double-click maximizing and Windows Snap layouts. When on, the system title bar is restored and the toolbar remains below it. Changes apply immediately.</x:String>
+  <x:String x:Key="WindowMinimizeTooltip">Minimize</x:String>
+  <x:String x:Key="WindowMaximizeTooltip">Maximize</x:String>
+  <x:String x:Key="WindowRestoreTooltip">Restore</x:String>
+  <x:String x:Key="WindowCloseTooltip">Close</x:String>
   <x:String x:Key="ThemeSystem">System</x:String>
   <x:String x:Key="ThemeLight">Light</x:String>
   <x:String x:Key="ThemeDark">Dark</x:String>

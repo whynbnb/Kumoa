@@ -20,6 +20,9 @@
   <StreamGeometry x:Key="IconEdit">M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z</StreamGeometry>
   <StreamGeometry x:Key="IconTrash">M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z</StreamGeometry>
   <StreamGeometry x:Key="IconClose">M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z</StreamGeometry>
+  <StreamGeometry x:Key="IconWindowMinimize">M2048,1229v-205h-2048v205h2048z</StreamGeometry>
+  <StreamGeometry x:Key="IconWindowMaximize">M2048,2048v-2048h-2048v2048h2048zM1843,1843h-1638v-1638h1638v1638z</StreamGeometry>
+  <StreamGeometry x:Key="IconWindowRestore">M2048,410h-410v-410h-1638v1638h410v410h1638v-1638zM1434,1434h-1229v-1229h1229v1229zM1843,1843h-1229v-205h1024v-1024h205v1229z</StreamGeometry>
   <StreamGeometry x:Key="IconChevronRight">M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z</StreamGeometry>
   <StreamGeometry x:Key="IconArrowLeft">M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z</StreamGeometry>
   <StreamGeometry x:Key="IconArrowRight">M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z</StreamGeometry>

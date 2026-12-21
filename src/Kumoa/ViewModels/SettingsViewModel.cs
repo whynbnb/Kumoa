@@ -81,6 +81,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _initializingSettings = true;
         AutoAnalyze = services.Settings.AutoAnalyzeAfterImport;
         FocusImportedLink = services.Settings.FocusImportedLink;
+        UseNativeTitleBar = services.Settings.UseNativeTitleBar;
         FetchPageMetadata = services.Settings.FetchPageMetadata;
         BrowserRenderFallback = services.Settings.BrowserRenderFallback;
         GitHubTokenInput = services.Settings.GitHubToken;
@@ -247,6 +248,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial bool FocusImportedLink { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool UseNativeTitleBar { get; set; }
+
+    [ObservableProperty]
     public partial bool FetchPageMetadata { get; set; }
 
     [ObservableProperty]
@@ -271,6 +275,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (_initializingSettings)
             return;
         UpdateSettingsSafely(s => s.FocusImportedLink = value);
+    }
+
+    partial void OnUseNativeTitleBarChanged(bool value)
+    {
+        if (_initializingSettings)
+            return;
+        UpdateSettingsSafely(s => s.UseNativeTitleBar = value);
     }
 
     partial void OnFetchPageMetadataChanged(bool value)
@@ -1287,6 +1298,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void OnExternalSettingsChanged(object? sender, EventArgs e)
     {
+        if (UseNativeTitleBar != _services.Settings.UseNativeTitleBar)
+        {
+            _initializingSettings = true;
+            try
+            {
+                UseNativeTitleBar = _services.Settings.UseNativeTitleBar;
+            }
+            finally
+            {
+                _initializingSettings = false;
+            }
+        }
         RefreshGitHubState();
         RefreshProxyState();
         OnPropertyChanged(nameof(IsChinese));

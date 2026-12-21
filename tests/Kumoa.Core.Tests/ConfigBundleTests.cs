@@ -20,6 +20,7 @@ public class ConfigBundleTests
         AnalysisCategories = ["Tools", "Learning"],
         BrowserRenderFallback = false,
         FocusImportedLink = false,
+        UseNativeTitleBar = true,
     };
 
     private static ProviderStore Providers() => new()
@@ -56,6 +57,7 @@ public class ConfigBundleTests
         Assert.Equal(["Tools", "Learning"], bundle.Settings.AnalysisCategories);
         Assert.False(bundle.Settings.BrowserRenderFallback);
         Assert.False(bundle.Settings.FocusImportedLink);
+        Assert.True(bundle.Settings.UseNativeTitleBar);
         var provider = Assert.Single(bundle.Providers.Providers);
         Assert.Equal(string.Empty, provider.ApiKey);
         Assert.Equal(0.4, provider.Temperature);

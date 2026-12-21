@@ -172,6 +172,21 @@
 
             <Border Classes="sectionCard">
               <StackPanel Spacing="13">
+                <TextBlock Classes="h3" Text="{DynamicResource SettingsWindowSection}" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource SettingsUseNativeTitleBar}" FontSize="13"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    <PathIcon Classes="info" Data="{StaticResource IconInfoOutline}" ToolTip.Tip="{DynamicResource SettingsUseNativeTitleBarDesc}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding UseNativeTitleBar, Mode=TwoWay}" VerticalAlignment="Center"
+                                OnContent="{DynamicResource ToggleOn}" OffContent="{DynamicResource ToggleOff}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="sectionCard">
+              <StackPanel Spacing="13">
                 <TextBlock Classes="h3" Text="{DynamicResource SettingsBehavior}" />
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

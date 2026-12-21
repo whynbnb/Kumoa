@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Kumoa.ViewModels"
         xmlns:sys="using:System"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Kumoa.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Kumoa"
@@ -11,23 +12,114 @@
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
 
-  <Grid ColumnDefinitions="236,*,408" RowDefinitions="*,Auto">
+  <Grid ColumnDefinitions="236,*,408" RowDefinitions="Auto,*,Auto">
 
-    <!-- ============================== Sidebar ============================== -->
-    <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
-            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-      <Grid RowDefinitions="Auto,*,Auto" Margin="14,20,14,14">
-
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="11" Margin="6,0,0,18">
-          <Image Source="/Assets/icon.png" Width="42" Height="42" VerticalAlignment="Center" />
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{DynamicResource AppName}" FontSize="20" FontWeight="Bold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" LetterSpacing="-0.3" />
-            <TextBlock Text="{DynamicResource BrandTagline}" Classes="caption" Margin="0,1,0,0" />
+    <!-- ============================== Title bar / header toolbar ============================== -->
+    <Border Grid.Row="0" Grid.ColumnSpan="3" x:Name="TitleBarRoot" Height="44"
+            Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,0,0,1"
+            chrome:WindowDecorationProperties.ElementRole="TitleBar"
+            PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Stretch">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="14,0,0,0">
+          <Border x:Name="TrafficLightSpacer" Width="72" IsVisible="False" IsHitTestVisible="False" />
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Image Source="/Assets/icon.png" Width="22" Height="22" IsHitTestVisible="False" />
+            <TextBlock Text="{DynamicResource AppName}" FontSize="14.5" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" LetterSpacing="-0.2" VerticalAlignment="Center"
+                       IsHitTestVisible="False" />
+          </StackPanel>
+          <Border Width="1" Height="17" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center"
+                  IsHitTestVisible="False" />
+          <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsHitTestVisible="False">
+            <TextBlock Text="{Binding HeaderTitle}" FontSize="13.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                       MaxWidth="190" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding HeaderTitle}"
+                       chrome:WindowDecorationProperties.ElementRole="TitleBar" />
+            <Border Classes="badge" Padding="7,1" VerticalAlignment="Center" IsHitTestVisible="False">
+              <TextBlock Text="{Binding HeaderCountText}" IsHitTestVisible="False" />
+            </Border>
+            <TextBlock Classes="caption" Text="{Binding HeaderSubtitle}" MaxWidth="170"
+                       VerticalAlignment="Center" TextWrapping="NoWrap" MaxLines="1"
+                       TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
           </StackPanel>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,10,0"
+                      chrome:WindowDecorationProperties.ElementRole="User">
+            <Button Classes="headerIcon" Command="{Binding NavigateBackCommand}" IsEnabled="{Binding CanGoBack}"
+                    ToolTip.Tip="{DynamicResource NavBackTooltip}">
+              <PathIcon Data="{StaticResource IconArrowLeft}" Width="16" Height="16" />
+            </Button>
+            <Button Classes="headerIcon" Command="{Binding NavigateForwardCommand}" IsEnabled="{Binding CanGoForward}"
+                    ToolTip.Tip="{DynamicResource NavForwardTooltip}">
+              <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" />
+            </Button>
+            <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="3,0" VerticalAlignment="Center" />
+            <Button Classes="headerIcon accent" Click="OnAddClick" ToolTip.Tip="{DynamicResource AddButton}">
+              <PathIcon Data="{StaticResource IconPlus}" Width="16" Height="16" />
+            </Button>
+            <Button Classes="headerIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
+              <PathIcon Data="{StaticResource IconImport}" Width="16" Height="16" />
+            </Button>
+            <Button Classes="headerIcon" Click="OnSyncClick" ToolTip.Tip="{DynamicResource SyncButtonTooltip}">
+              <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" />
+            </Button>
+            <Button Classes="headerIcon" Command="{Binding CheckLinksCommand}" IsEnabled="{Binding !IsCheckingLinks}"
+                    ToolTip.Tip="{DynamicResource CheckLinksTooltip}">
+              <PathIcon Data="{StaticResource IconLinkVariant}" Width="16" Height="16" />
+            </Button>
+            <Button Classes="headerIcon" ToolTip.Tip="{DynamicResource ExportButton}">
+              <PathIcon Data="{StaticResource IconDownload}" Width="16" Height="16" />
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuItem Header="{DynamicResource ExportMarkdownAction}" Click="OnExportMarkdownClick" />
+                  <MenuItem Header="{DynamicResource ExportCsvAction}" Click="OnExportCsvClick" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="headerRun" Command="{Binding AnalyzePrimaryCommand}" IsEnabled="{Binding PrimaryButtonEnabled}"
+                    IsVisible="{Binding ShowAnalyzeButton}" ToolTip.Tip="{Binding CurrentModelText}" Margin="4,0,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource IconPlay}" Width="12" Height="12" />
+                <TextBlock Text="{Binding AnalyzePrimaryLabel}" FontWeight="SemiBold" />
+              </StackPanel>
+            </Button>
+            <Button Classes="headerDanger" Command="{Binding CancelAnalysisCommand}" IsVisible="{Binding ShowCancel}"
+                    Content="{DynamicResource Cancel}" />
+          </StackPanel>
+          <StackPanel x:Name="WindowControls" Orientation="Horizontal" VerticalAlignment="Stretch" IsVisible="False">
+            <Button x:Name="MinimizeWindowButton" Classes="captionButton" Click="OnMinimizeWindowClick"
+                    chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                    ToolTip.Tip="{DynamicResource WindowMinimizeTooltip}">
+              <PathIcon Data="{StaticResource IconWindowMinimize}" Width="11" Height="11" />
+            </Button>
+            <Button x:Name="MaximizeWindowButton" Classes="captionButton" Click="OnMaximizeWindowClick"
+                    chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                    ToolTip.Tip="{DynamicResource WindowMaximizeTooltip}">
+              <Panel Width="11" Height="11">
+                <PathIcon x:Name="MaximizeGlyph" Data="{StaticResource IconWindowMaximize}" Width="11" Height="11" />
+                <PathIcon x:Name="RestoreGlyph" Data="{StaticResource IconWindowRestore}" Width="11" Height="11" IsVisible="False" />
+              </Panel>
+            </Button>
+            <Button x:Name="CloseWindowButton" Classes="captionButton closeButton" Click="OnCloseWindowClick"
+                    chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                    ToolTip.Tip="{DynamicResource WindowCloseTooltip}">
+              <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============================== Sidebar ============================== -->
+    <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="*,Auto" Margin="14,14,14,14">
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,4,12">
 
             <TextBlock Text="{DynamicResource NavLibrary}" Classes="sectionLabel" Margin="11,0,0,8" />
@@ -298,7 +390,7 @@
           </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2" Spacing="8">
+        <StackPanel Grid.Row="1" Spacing="8">
           <Border Classes="divider" Margin="8,0,8,4" />
           <Button Classes="ghost" Click="OnManageClick" HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Stretch" Padding="11,9">
@@ -325,71 +417,10 @@
     </Border>
 
     <!-- ============================== Center column ============================== -->
-    <Grid Grid.Row="0" Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" Margin="24,12,20,0">
-
-      <!-- Header -->
-      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-        <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Classes="h1" Text="{Binding HeaderTitle}"
-                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="{Binding HeaderTitle}" />
-            <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Margin="10,4,0,0">
-              <TextBlock Text="{Binding HeaderCountText}" />
-            </Border>
-          </Grid>
-          <TextBlock Grid.Row="1" Classes="caption" Text="{Binding HeaderSubtitle}" Margin="1,1,0,0" />
-        </Grid>
-
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Classes="icon" Command="{Binding NavigateBackCommand}" IsEnabled="{Binding CanGoBack}"
-                  ToolTip.Tip="{DynamicResource NavBackTooltip}">
-            <PathIcon Data="{StaticResource IconArrowLeft}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="icon" Command="{Binding NavigateForwardCommand}" IsEnabled="{Binding CanGoForward}"
-                  ToolTip.Tip="{DynamicResource NavForwardTooltip}">
-            <PathIcon Data="{StaticResource IconArrowRight}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="icon" Command="{Binding CheckLinksCommand}" IsEnabled="{Binding !IsCheckingLinks}"
-                  ToolTip.Tip="{DynamicResource CheckLinksTooltip}">
-            <PathIcon Data="{StaticResource IconLinkVariant}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="icon" ToolTip.Tip="{DynamicResource ExportButton}">
-            <PathIcon Data="{StaticResource IconDownload}" Width="17" Height="17" />
-            <Button.Flyout>
-              <MenuFlyout>
-                <MenuItem Header="{DynamicResource ExportMarkdownAction}" Click="OnExportMarkdownClick" />
-                <MenuItem Header="{DynamicResource ExportCsvAction}" Click="OnExportCsvClick" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <Button Classes="icon addIcon" Click="OnSyncClick" ToolTip.Tip="{DynamicResource SyncButtonTooltip}">
-            <PathIcon Data="{StaticResource IconRefresh}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="icon importIcon" Click="OnImportClick" ToolTip.Tip="{DynamicResource ImportButton}">
-            <PathIcon Data="{StaticResource IconImport}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="icon addIcon" Click="OnAddClick" ToolTip.Tip="{DynamicResource AddButton}">
-            <PathIcon Data="{StaticResource IconPlus}" Width="17" Height="17" />
-          </Button>
-          <Button Classes="run" Command="{Binding AnalyzePrimaryCommand}" IsEnabled="{Binding PrimaryButtonEnabled}"
-                  IsVisible="{Binding ShowAnalyzeButton}" ToolTip.Tip="{Binding CurrentModelText}" Margin="4,0,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14" />
-              <TextBlock Text="{Binding AnalyzePrimaryLabel}" FontWeight="SemiBold" />
-            </StackPanel>
-          </Button>
-          <Button Classes="danger" Command="{Binding CancelAnalysisCommand}" IsVisible="{Binding ShowCancel}"
-                  Content="{DynamicResource Cancel}" Padding="12,8" />
-        </StackPanel>
-      </Grid>
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="24,10,20,0">
 
       <!-- Search & sort -->
-      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,9,0,0">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
         <Border Grid.Column="0" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1" CornerRadius="11" Height="36" Padding="10,0,4,0">
           <Grid ColumnDefinitions="Auto,*">
@@ -414,7 +445,7 @@
       </Grid>
 
       <!-- Filters & batch bar -->
-      <StackPanel Grid.Row="2">
+      <StackPanel Grid.Row="1">
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
           <ComboBox Classes="compact" Width="148" ItemsSource="{Binding CategoryFilters}" SelectedItem="{Binding SelectedCategoryFilter, Mode=TwoWay}"
                     ToolTip.Tip="{DynamicResource FilterCategoryTooltip}">
@@ -585,7 +616,7 @@
       </StackPanel>
 
       <!-- Link list & empty states -->
-      <Grid Grid.Row="3" RowDefinitions="Auto,Auto,*" Margin="0,8,0,0">
+      <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" Margin="0,8,0,0">
 
         <Border Grid.Row="0" Classes="subfoldersPanel" IsVisible="{Binding ShowSubfoldersPanel}" Margin="0,0,0,10">
           <StackPanel Spacing="8">
@@ -914,7 +945,7 @@
     </Grid>
 
     <!-- ============================== Detail panel ============================== -->
-    <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource PanelBgBrush}"
+    <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource PanelBgBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
       <Grid>
 
@@ -1404,7 +1435,7 @@
     </Border>
 
     <!-- ============================== Status bar ============================== -->
-    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="statusBar">
+    <Border Grid.Row="2" Grid.ColumnSpan="3" Classes="statusBar">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
           <Button Classes="statusActivity" Classes.active="{Binding CanToggleBatchPanel}"
@@ -1438,7 +1469,7 @@
     </Border>
 
     <!-- ============================== Floating analysis queue ============================== -->
-    <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Classes="batchPanel"
+    <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Classes="batchPanel"
             IsVisible="{Binding IsBatchPanelVisible}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
             Width="360" MaxHeight="390" Margin="14,0,0,12">
       <Grid RowDefinitions="Auto,Auto,*">
@@ -1507,7 +1538,7 @@
     </Border>
 
     <!-- ============================== Toast ============================== -->
-    <Border Grid.Row="0" Grid.ColumnSpan="3" Classes="toast" Classes.error="{Binding IsToastError}"
+    <Border Grid.Row="1" Grid.ColumnSpan="3" Classes="toast" Classes.error="{Binding IsToastError}"
             IsVisible="{Binding IsToastVisible}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
             Margin="0,0,0,26" MaxWidth="760">
       <StackPanel Orientation="Horizontal" Spacing="10">

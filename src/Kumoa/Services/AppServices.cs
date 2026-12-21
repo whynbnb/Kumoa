@@ -174,6 +174,7 @@ public sealed class AppServices
         Settings.BrowserRenderFallback = incoming.BrowserRenderFallback;
         Settings.AutoAnalyzeAfterImport = incoming.AutoAnalyzeAfterImport;
         Settings.FocusImportedLink = incoming.FocusImportedLink;
+        Settings.UseNativeTitleBar = incoming.UseNativeTitleBar;
         Settings.GitHubToken = incoming.GitHubToken ?? string.Empty;
         Settings.AnalysisConcurrency = incoming.AnalysisConcurrency is >= 1 and <= 8 ? incoming.AnalysisConcurrency : 3;
         Settings.GitHubConcurrency = incoming.GitHubConcurrency is >= 1 and <= 8 ? incoming.GitHubConcurrency : 1;

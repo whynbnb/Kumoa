@@ -438,6 +438,7 @@ public class SettingsStoreTests
             BrowserRenderFallback = false,
             AutoAnalyzeAfterImport = true,
             FocusImportedLink = false,
+            UseNativeTitleBar = true,
             CollapsedFolderIds = ["folder-a", "folder-b", " folder-a "],
             CollapsedVirtualFolderIds = ["virtual-a"],
             MainSubfoldersCollapsed = true,
@@ -457,6 +458,7 @@ public class SettingsStoreTests
         Assert.False(loaded.BrowserRenderFallback);
         Assert.True(loaded.AutoAnalyzeAfterImport);
         Assert.False(loaded.FocusImportedLink);
+        Assert.True(loaded.UseNativeTitleBar);
         Assert.Equal(["folder-a", "folder-b"], loaded.CollapsedFolderIds);
         Assert.Equal(["virtual-a"], loaded.CollapsedVirtualFolderIds);
         Assert.True(loaded.MainSubfoldersCollapsed);
@@ -476,6 +478,12 @@ public class SettingsStoreTests
     public void SettingsModel_FocusImportedLinkDefaultsToTrue()
     {
         Assert.True(new SettingsModel().FocusImportedLink);
+    }
+
+    [Fact]
+    public void SettingsModel_UseNativeTitleBarDefaultsToFalse()
+    {
+        Assert.False(new SettingsModel().UseNativeTitleBar);
     }
 
     [Fact]

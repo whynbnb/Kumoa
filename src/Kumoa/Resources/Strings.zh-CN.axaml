@@ -193,6 +193,13 @@
   <x:String x:Key="LanguageEnglish">English</x:String>
   <x:String x:Key="SettingsTheme">外观主题</x:String>
   <x:String x:Key="SettingsThemeDesc">选择浅色、深色，或跟随系统外观自动切换。</x:String>
+  <x:String x:Key="SettingsWindowSection">窗口</x:String>
+  <x:String x:Key="SettingsUseNativeTitleBar">使用原生窗口栏</x:String>
+  <x:String x:Key="SettingsUseNativeTitleBarDesc">关闭时使用应用内标题栏工具条：macOS 保留左上角系统红绿灯，Windows / Linux 在右上角显示最小化、最大化与关闭按钮，并支持原生拖动、双击最大化和 Windows Snap 分屏；开启后恢复系统标题栏，工具条仍保留在下方。更改立即生效。</x:String>
+  <x:String x:Key="WindowMinimizeTooltip">最小化</x:String>
+  <x:String x:Key="WindowMaximizeTooltip">最大化</x:String>
+  <x:String x:Key="WindowRestoreTooltip">还原</x:String>
+  <x:String x:Key="WindowCloseTooltip">关闭</x:String>
   <x:String x:Key="ThemeSystem">跟随系统</x:String>
   <x:String x:Key="ThemeLight">浅色</x:String>
   <x:String x:Key="ThemeDark">深色</x:String>

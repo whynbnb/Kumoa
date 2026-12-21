@@ -505,6 +505,9 @@ public sealed class SettingsModel
     /// <summary>When true, newly added or imported links are selected and focused automatically.</summary>
     public bool FocusImportedLink { get; set; } = true;
 
+    /// <summary>When true, use the system title bar; otherwise use the integrated header toolbar as the title bar.</summary>
+    public bool UseNativeTitleBar { get; set; }
+
     /// <summary>Ids of normal folders collapsed in the sidebar; stored locally and not included in config packs.</summary>
     public List<string> CollapsedFolderIds { get; set; } = [];
 

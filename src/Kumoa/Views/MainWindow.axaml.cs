@@ -29,6 +29,14 @@ public partial class MainWindow : Window
     private double _scrollAnchorTop;
     private int _scrollAnchorGeneration;
     private CancellationTokenSource? _autoSyncCts;
+    private const double CustomTitleBarHeight = 44;
+    private static readonly bool IsMacOS = OperatingSystem.IsMacOS();
+    private static readonly bool IsWindows = OperatingSystem.IsWindows();
+    private bool? _appliedCustomChrome;
+    private const uint Win32SystemMenuStyle = 0x00080000;
+
+    private static (uint Style, uint ExStyle) EnsureWindowsSystemMenuStyle(uint style, uint exStyle)
+        => (style | Win32SystemMenuStyle, exStyle);
 
     // Parameterless constructor for the XAML designer.
     public MainWindow()
@@ -76,6 +84,10 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _services.SettingsChanged += OnSettingsChanged;
+        if (IsWindows)
+            Win32Properties.AddWindowStylesCallback(this, EnsureWindowsSystemMenuStyle);
+        ApplyWindowChrome(force: true);
         Opened += (_, _) => StartAutoSyncLoop();
         Closing += (_, _) =>
         {
@@ -83,6 +95,135 @@ public partial class MainWindow : Window
             if (_viewModel.IsAnalyzing)
                 _viewModel.CancelAnalysisCommand.Execute(null);
         };
+        Closed += (_, _) =>
+        {
+            _services.SettingsChanged -= OnSettingsChanged;
+            if (IsWindows)
+                Win32Properties.RemoveWindowStylesCallback(this, EnsureWindowsSystemMenuStyle);
+        };
+    }
+
+    private void OnSettingsChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            ApplyWindowChrome();
+        else
+            Dispatcher.UIThread.Post(() => ApplyWindowChrome());
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty)
+            UpdateTitleBarLayout();
+    }
+
+    /// <summary>
+    /// Applies either the integrated header title bar or the system title bar. On macOS the
+    /// extended client area keeps native traffic lights on the left; on Windows/Linux the
+    /// header draws caption buttons on the right and uses Avalonia's chrome hit-test roles
+    /// (TitleBar/User/MinimizeButton/MaximizeButton/CloseButton) for native drag, double-click
+    /// maximize and Windows 11 Snap layouts.
+    /// </summary>
+    private void ApplyWindowChrome(bool force = false)
+    {
+        if (_services is null)
+            return;
+        var custom = !_services.Settings.UseNativeTitleBar;
+        if (force || _appliedCustomChrome != custom)
+        {
+            _appliedCustomChrome = custom;
+            if (custom)
+            {
+                if (IsMacOS)
+                {
+                    ExtendClientAreaTitleBarHeightHint = CustomTitleBarHeight;
+                    ExtendClientAreaToDecorationsHint = true;
+                    WindowDecorations = WindowDecorations.Full;
+                }
+                else
+                {
+                    WindowDecorations = WindowDecorations.BorderOnly;
+                    ExtendClientAreaTitleBarHeightHint = CustomTitleBarHeight;
+                    ExtendClientAreaToDecorationsHint = true;
+                }
+            }
+            else
+            {
+                ExtendClientAreaToDecorationsHint = false;
+                ExtendClientAreaTitleBarHeightHint = -1;
+                WindowDecorations = WindowDecorations.Full;
+            }
+        }
+        UpdateTitleBarLayout();
+    }
+
+    private void UpdateTitleBarLayout()
+    {
+        if (TitleBarRoot is null)
+            return;
+        var custom = _appliedCustomChrome == true;
+        var fullscreen = WindowState == WindowState.FullScreen;
+        if (TrafficLightSpacer is not null)
+        {
+            var showTrafficLights = custom && IsMacOS;
+            TrafficLightSpacer.IsVisible = showTrafficLights;
+            TrafficLightSpacer.Width = showTrafficLights ? (fullscreen ? 12 : 72) : 0;
+        }
+        if (WindowControls is not null)
+            WindowControls.IsVisible = custom && !IsMacOS;
+        UpdateWindowStateGlyphs();
+    }
+
+    private void UpdateWindowStateGlyphs()
+    {
+        if (MaximizeGlyph is null || RestoreGlyph is null || MaximizeWindowButton is null)
+            return;
+        var maximized = WindowState == WindowState.Maximized;
+        MaximizeGlyph.IsVisible = !maximized;
+        RestoreGlyph.IsVisible = maximized;
+        if (_services is not null)
+        {
+            ToolTip.SetTip(MaximizeWindowButton, _services.Localization.Get(
+                maximized ? "WindowRestoreTooltip" : "WindowMaximizeTooltip"));
+        }
+    }
+
+    private void OnMinimizeWindowClick(object? sender, RoutedEventArgs e)
+        => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeWindowClick(object? sender, RoutedEventArgs e)
+    {
+        if (!CanResize)
+            return;
+        WindowState = WindowState is WindowState.Maximized or WindowState.FullScreen
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void OnCloseWindowClick(object? sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Linux uses Avalonia's move drag instead of OS-level title bar hit testing.</summary>
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_services is null || _appliedCustomChrome != true || IsMacOS || IsWindows)
+            return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().OfType<Button>().Any())
+            return;
+        if (e.ClickCount == 2)
+        {
+            if (CanResize)
+                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            e.Handled = true;
+            return;
+        }
+        if (e.ClickCount == 1)
+        {
+            BeginMoveDrag(e);
+            e.Handled = true;
+        }
     }
 
     private void StartAutoSyncLoop()
